@@ -389,7 +389,7 @@ static tCopSlots cwBand(tAgkCopWriter *pW, UWORD uwGameY, const tBitMap *pBm) {
 // of this line's fetch: where the next row starts, so all three PF2 planes
 // move with one MOVE). floorSet() fills in the scroll each frame. Then the
 // hills, from their row 2.
-__attribute__((noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission) {
+__attribute__((unused, noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission) {
 	// (raw MOVEs by register offset: small code, the A500's slow RAM is full)
 	agkCopWait(pW, FLOOR_Y - 1, SWITCH_WAIT_X);
 	s_pFloorPtr[ubBfr] = pW->uwPos;
@@ -409,7 +409,7 @@ __attribute__((noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW,
 // Each frame the camera moves: every floor line's BPLCON1 and modulo, straight
 // into the back list (logic.c: an add, a mask and a table a line), then row 0's
 // pointers. AGA keeps BPLCON1's quarter pixels, OCS drops them.
-__attribute__((noinline, optimize("Os"))) static void floorSet(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
+__attribute__((unused, noinline, optimize("Os"))) static void floorSet(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
 	UWORD *pVal = (UWORD *)&pList[s_pFloorCon1[ubBfr]] + 1;   // (a MOVE: register, value)
 	WORD wOff = logicFloorScroll(wCam, s_isAga ? 0xFFFF : 0xFFFC,
 		(UWORD)(s_pPlainFloor->BytesPerRow - FETCH_BYTES), pVal, (UBYTE)(2 * s_ubFloorStride));
@@ -555,6 +555,15 @@ static void cwTitleLogo(tAgkCopWriter *pW, UWORD y, const tBitMap *pFb) {
 }
 
 static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE isTitle);
+#define STRIP_Y 130
+#define STRIP_ROWS (256 - STRIP_Y)                  // 126: lines 130-255
+#define STRIP_RB 44                                 // 22 words: 21 fetched + 1
+#define STRIP_COLS (WORLD_W / 16)
+#define STRIP_PLANE_BYTES ((ULONG)STRIP_RB * (STRIP_ROWS + 1) + STRIP_COLS * 2 + 2)
+#define STRIP_GROUND_ROW (GROUND_Y - STRIP_Y)       // 106: the flat ground's first row
+#define STRIP_TEX_W 64                              // the rock texture: 4 words, 3 planes
+#define STRIP_COP (2 * STRIP_ROWS + 16)             // the haze (WAIT + MOVE a line) + the switch
+static void cwStrip(tAgkCopWriter *pW, UBYTE ubBfr);
 static void musicFor(UBYTE ubState);
 static void routeCreate(void);
 static void diskArtLoad(void);
@@ -676,7 +685,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		// switch to dual playfield
 		UWORD uwPrev = 0xFFFF;
 		ULONG ulPrev24 = ~0UL;
-		for(UWORD y = PLAY_TOP; y < FLOOR_Y; ++y) {
+		for(UWORD y = PLAY_TOP; y < STRIP_Y; ++y) {
 			UWORD uwColor = s_pSky[ubMission][y - PLAY_TOP];
 			if(s_isAga) {
 				// 24 bits: nearly every line differs
@@ -742,8 +751,8 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		cwPf2Palette(&sW, g_pMissionLandPal[ubMission]);
 		s_sHillSlots[1][ubBfr] = cwBand(&sW, HILLS_Y, s_pHills);
 	}
-	else cwFloor(&sW, ubBfr, ubMission);
-	s_sGndSlots[isTitle][ubBfr] = cwBand(&sW, GROUND_BAND_Y, s_pGround);
+	else cwStrip(&sW, ubBfr);   // SPIKE: the terrain strip, no floor, hills or ground
+	if(isTitle) s_sGndSlots[isTitle][ubBfr] = cwBand(&sW, GROUND_BAND_Y, s_pGround);
 
 	if(isTitle) {
 		s_uwTitleCopUsed = sW.uwPos;
@@ -801,6 +810,154 @@ __attribute__((noinline, optimize("Os"))) static UWORD bandSet4(tCopCmd *pList, 
 	return uwCon1;
 }
 
+// ------------------------------------------------------- terrain strip ---
+// SPIKE (docs/spikes/terrain-height.md; not for main): a 1:1 terrain strip in
+// PF2 on game lines STRIP_Y..255, the camera's own speed, drawn from a height
+// map a 16 px column at a time. Pointer creep, no copper wrap: map column j's
+// rows live at plane + 2 j + r * STRIP_RB, so scrolling only moves the
+// bitplane pointers (2 bytes a column) and a column that comes into view is
+// drawn over the one 22 columns away, which left the view long ago. The whole
+// world (WORLD_W / 16 columns) creeps WORLD_W / 8 bytes: no wrap is needed.
+// Planes are separate (not interleaved: a creeping pointer would cross into
+// the next plane's row). Behind the strip, COLOR00 a haze gradient a line.
+#define STRIP_Y 130
+#define STRIP_ROWS (256 - STRIP_Y)                  // 126: lines 130-255
+#define STRIP_RB 44                                 // 22 words: 21 fetched + 1
+#define STRIP_COLS (WORLD_W / 16)
+#define STRIP_PLANE_BYTES ((ULONG)STRIP_RB * (STRIP_ROWS + 1) + STRIP_COLS * 2 + 2)
+#define STRIP_GROUND_ROW (GROUND_Y - STRIP_Y)       // 106: the flat ground's first row
+#define STRIP_TEX_W 64                              // the rock texture: 4 words, 3 planes
+#define STRIP_COP (2 * STRIP_ROWS + 16)             // the haze (WAIT + MOVE a line) + the switch
+
+static UBYTE *s_pStripMem;
+static tBitMap s_sStrip;                            // (Planes = row 0, column 0 of each plane)
+static UBYTE *s_pStripTex;                          // (chip) 3 planes x STRIP_ROWS x 8 bytes
+static UBYTE s_pStripTop[STRIP_COLS];               // the rock's first row in each column
+static tCopSlots s_sStripSlots[2];
+static WORD s_wStripLo = -100;                      // columns lo .. lo + 21 are drawn
+static UWORD s_uwStripBlits;                        // (for the perf line: columns drawn)
+
+// A made-up range: two ridges, a pass, a valley, peaks up to 104 px, a
+// plateau (a barracks on a mountain top) and the home pad's flat ground.
+__attribute__((noinline, optimize("Os"))) static void stripCreate(void) {
+	s_pStripMem = memAllocChipClear(3 * STRIP_PLANE_BYTES);
+	s_sStrip.BytesPerRow = STRIP_RB;
+	s_sStrip.Rows = STRIP_ROWS;
+	s_sStrip.Depth = 3;
+	for(UBYTE p = 0; p < 3; ++p) s_sStrip.Planes[p] = (void *)(s_pStripMem + p * STRIP_PLANE_BYTES + 2);
+	s_pStripTex = memAllocChipClear(3 * STRIP_ROWS * (STRIP_TEX_W / 8));
+	ULONG ulSeed = 0x1234567;
+	for(UWORD r = 0; r < STRIP_ROWS; ++r) {
+		for(UWORD x = 0; x < STRIP_TEX_W; ++x) {
+			ulSeed = ulSeed * 1103515245UL + 12345;
+			// pens 1-7, darker towards the ground, a little noise: opaque rock
+			WORD wPen = 7 - (WORD)(r / 22) + (WORD)((ulSeed >> 16) & 1) - (WORD)((ulSeed >> 18) & 1);
+			if(wPen < 1) wPen = 1;
+			if(wPen > 7) wPen = 7;
+			for(UBYTE p = 0; p < 3; ++p)
+				if(wPen & (1 << p)) s_pStripTex[(p * STRIP_ROWS + r) * (STRIP_TEX_W / 8) + x / 8] |= (UBYTE)(0x80 >> (x & 7));
+		}
+	}
+	for(UWORD j = 0; j < STRIP_COLS; ++j) {
+		WORD h;
+		UWORD x = j * 16;
+		if(x < 400 || x > 2700) h = 0;                                        // the home pad, the far end
+		else if(x < 900) h = (WORD)((x - 400) / 5);                           // up to the first ridge (100)
+		else if(x < 1100) h = 100;                                            // a plateau: a barracks up there
+		else if(x < 1300) h = (WORD)(100 - (x - 1100) * 70 / 200);            // down to the pass (30)
+		else if(x < 1500) h = 30;                                             // the pass
+		else if(x < 1800) h = (WORD)(30 + (x - 1500) * 74 / 300);             // the second ridge (104)
+		else if(x < 2100) h = (WORD)(104 - (x - 1800) * 104 / 300);           // into the valley
+		else if(x < 2400) h = 0;                                              // the valley floor
+		else h = (WORD)((x - 2400) / 6);                                      // a last slope
+		if(h > 104) h = 104;
+		s_pStripTop[j] = (UBYTE)(STRIP_GROUND_ROW - h);
+	}
+}
+
+static void stripDestroy(void) {
+	memFree(s_pStripMem, 3 * STRIP_PLANE_BYTES);
+	memFree(s_pStripTex, 3 * STRIP_ROWS * (STRIP_TEX_W / 8));
+}
+
+static UBYTE s_isStripDirect;
+static WORD s_wStripFill = 22;                      // after a jump: columns drawn so far                       // a jump: blit now, not queued
+
+static void stripBlit(const tAgkBlit *pB) {
+	if(s_isStripDirect) {
+		blitWait();
+		agkBlitGo(pB);
+	}
+	else agkBlitqAdd(pB);
+}
+
+// Column j into the strip: per plane, a clear above the rock (D) and the rock
+// from the texture (A -> D), queued with the BOBs. 6 blits, 126 words a plane.
+static void stripColumn(WORD j) {
+	if(j < -1 || j >= STRIP_COLS) return;
+	UBYTE ubTop = j < 0 ? STRIP_GROUND_ROW : s_pStripTop[j];
+	for(UBYTE p = 0; p < 3; ++p) {
+		UBYTE *pCol = (UBYTE *)s_sStrip.Planes[p] + 2 * j;
+		tAgkBlit sB;
+		if(ubTop) {
+			sB.uwCon0 = USED;
+			sB.uwCon1 = 0;
+			sB.uwAlwm = 0xFFFF;
+			sB.pA = sB.pB = 0;
+			sB.pCD = pCol;
+			sB.wSrcMod = 0;
+			sB.wDstMod = STRIP_RB - 2;
+			sB.uwSize = (UWORD)((ubTop << 6) | 1);
+			stripBlit(&sB);
+		}
+		sB.uwCon0 = USEA | USED | MINTERM_A;
+		sB.uwCon1 = 0;
+		sB.uwAlwm = 0xFFFF;
+		sB.pA = s_pStripTex + (p * STRIP_ROWS + ubTop) * (STRIP_TEX_W / 8) + ((j & 3) << 1);
+		sB.pB = 0;
+		sB.pCD = pCol + (UWORD)(ubTop * STRIP_RB);
+		sB.wSrcMod = STRIP_TEX_W / 8 - 2;
+		sB.wDstMod = STRIP_RB - 2;
+		sB.uwSize = (UWORD)(((STRIP_ROWS - ubTop) << 6) | 1);
+		stripBlit(&sB);
+	}
+	++s_uwStripBlits;
+}
+
+// Keep the columns both pictures show drawn (the front one's and the back
+// one's: the camera moves less than 16 px a frame), then point the back list
+// at the camera. A jump (a new mission) draws all 22.
+__attribute__((noinline)) static void stripUpdate(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
+	static WORD wPrevFirst = -100;
+	WORD wFirst = (WORD)(((WORD)wCam - 1) >> 4);          // logicScrollByteOffset's word
+	WORD wLo = wPrevFirst < wFirst ? wPrevFirst : wFirst;
+	UBYTE isJump = wFirst - wPrevFirst > 1 || wPrevFirst - wFirst > 1;
+	if(isJump) wLo = wFirst;
+	wPrevFirst = wFirst;
+	if(wLo != s_wStripLo) {
+		WORD wOldLo = s_wStripLo;
+		s_wStripLo = wLo;
+		if(isJump) s_wStripFill = 0;   // a new mission: 22 columns, 4 a frame (below)
+		else for(WORD j = wLo; j < wLo + 22; ++j)
+			if(j < wOldLo || j >= wOldLo + 22) stripColumn(j);
+	}
+	// after a jump: 4 columns (24 blits) a frame, not 132 blits in one frame
+	// (that frame took 135%); the mission card covers the 6 frames
+	for(UBYTE k = 0; k < 4 && s_wStripFill < 22; ++k, ++s_wStripFill) stripColumn(s_wStripLo + s_wStripFill);
+	bandSet(pList, &s_sStripSlots[ubBfr], &s_sStrip, (UWORD)wCam);
+}
+
+// In the game list at STRIP_Y - 1: PF2 to the strip (the mountains' palette:
+// no MOVEs), then COLOR00 a line, a haze down to the ground
+static void cwStrip(tAgkCopWriter *pW, UBYTE ubBfr) {
+	s_sStripSlots[ubBfr] = cwBand(pW, STRIP_Y, &s_sStrip);
+	for(UWORD y = STRIP_Y; y < 256; ++y) {
+		agkCopWait(pW, y, 0);
+		UWORD uwT = (UWORD)((y - STRIP_Y) >> 3);   // 0-15
+		agkCopMove(pW, &g_pCustom->color[0], (UWORD)(0x579 + ((uwT >> 2) << 8) + ((uwT >> 2) << 4) - (uwT >> 3)));
+	}
+}
+
 static UWORD s_uwMtnX, s_uwHillX, s_uwGndX;
 
 // The back list: the jump to the title list or not; this mission's colours
@@ -826,8 +983,17 @@ __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 	}
 	if(wCam == pListCam[isTitle][ubBfr]) return;   // a still camera: nothing to scroll (chip RAM writes are slow)
 	pListCam[isTitle][ubBfr] = wCam;
+	if(!isTitle) {
+		// SPIKE: clouds, mountains, the strip (OCS scroll on the A1200 too)
+		bandSet(pList, &s_sCloudSlots[ubBfr], s_pCloudsBm, logicBandOffset(wCam, 3, ART_CLOUDS_LOOP_W));
+		s_uwMtnX = logicBandOffset(wCam, 2, ART_MOUNTAINS_LOOP_W);
+		bandSet(pList, &s_sMtnSlots[0][ubBfr], s_pMountains, s_uwMtnX);
+		s_uwMtnCon1 = (UWORD)(logicScrollDelay(s_uwMtnX) << 4);
+		s_uwMtnX4 = (UWORD)(s_uwMtnX << 2);
+		stripUpdate(pList, ubBfr, wCam);
+		return;
+	}
 	const tBitMap *pHills = isTitle ? s_pHills : &s_sHillsPlay;
-	if(!isTitle) floorSet(pList, ubBfr, wCam);
 	if(s_isAga) {
 		// the far bands in quarter pixels: no judder at 1/8, 1/4, 1/2 speed
 		if(!isTitle) bandSet4(pList, &s_sCloudSlots[ubBfr], s_pCloudsBm, wCam, 3, ART_CLOUDS_LOOP_W);
@@ -2101,6 +2267,7 @@ void genericCreate(void) {
 	joyOpen();
 
 	diskArtCreate();   // the bands and the chopper's frames: blank until diskArtLoad
+	stripCreate();     // SPIKE
 	// The sky per mission and line: OCS line-dithered (a MOVE on most lines
 	// where the sky shows, down to the plain: the list grows by the changes
 	// beyond the plain gradient's, which COP_RAW_COUNT has room for), the
@@ -2124,6 +2291,7 @@ void genericCreate(void) {
 	// Kickstart 3.1, so no more slack than that)
 	if(!s_isAga) s_uwCopCount = (UWORD)(COP_RAW_COUNT - 120 + 2 * wSkyMoves + FLOOR_COP_OCS);   // (a WAIT and a MOVE each)
 	else s_ubFloorStride = 7;
+	s_uwCopCount = (UWORD)(s_uwCopCount + STRIP_COP);   // SPIKE
 
 	s_pView = viewCreate(0,
 		TAG_VIEW_GLOBAL_PALETTE, 1,
@@ -2425,6 +2593,7 @@ void genericDestroy(void) {
 	skyDestroy();
 	weatherDestroy();
 	chopperDestroy();
+	stripDestroy();
 	memFree(s_pDiskArt, DISK_ART_BYTES);   // (the bands, the BOBs and the chopper's frames)
 	for(UBYTE b = 0; b < 2; ++b) memFree(s_pTitleList[b], s_uwTitleCopCount * sizeof(tCopCmd));
 	if(s_pTitleLogo) memFree(s_pTitleLogo, s_ulTitleLogoBytes);
