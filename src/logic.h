@@ -16,7 +16,6 @@
 
 #include <stdint.h>
 #include "hiscore.h"   // the kit's hall of fame (the table, the initials editor)
-#include "world3_art.h"   // world 3's palettes (art/tools/make_world3_disk.py)
 
 // ------------------------------------------------------------- the world ---
 #define SCREEN_W 320
@@ -46,20 +45,6 @@
 // islands, pads, barracks, water and boats (SPEC 4.4, 6; docs/STYLE-world2.md);
 // the mission after world 1's third is its first. MISSIONS_TOTAL: missions 1-6.
 #define WORLD_COUNT 2
-// World 3, the Highlands (SPEC 13): the hardware pilot, reached only by the debug entry (Ctrl+L, W, 7), so WORLD_COUNT
-// (the worlds the game walks through) stays 2. g->world is 2 there; every world-2-only rule asks logicIsW2().
-#define W3_WORLD 2
-#define WORLD_DEBUG_COUNT 3
-#define W3_W 4096
-#define W3_COLS (W3_W / 16)      // 256 columns of 16 px: the height map has W3_COLS + 1 joints
-#define W3_PEAK 100              // the highest surface, px above GROUND_Y
-#define W3_WALL_RISE 28          // a flank rising this much (or more) in 16 px (60 degrees) is a wall
-#define W3_SKID_HALF 10          // the skids are x - 10 and x + 10
-#define W3_BODY_HALF 16          // the body's half width: a wall stops it
-#define W3_DECK_CLEAR 20         // the chopper's height: its skids stop this far under a deck's base
-#define W3_MIN_GAP 70            // the least air between a deck and the crest under it on the route (SPEC 13.2)
-#define W3_FLAG_PAD 1            // a column flag: a pad bed (flat, landable)
-#define W3_FLAG_MASSIF 2         // a column flag: a mass the route goes round (exempt from the air-gap rule)
 #define MISSIONS_TOTAL (WORLD_COUNT * MISSION_COUNT)
 #define W2_W 4608            // 288 tile columns of 16 px
 #define W2_START_X 4136      // on the base island's pad (art/world2/tilemap.txt: pad column 256, 80 px)
@@ -110,17 +95,11 @@ enum {
 	BOB_HOSTAGE, BOB_SHOT, BOB_BOMB, BOB_SHELL, BOB_BOOM, BOB_SHADOW, BOB_SMOKE, BOB_HANGAR,
 	BOB_FENCE, BOB_BARRACKS, BOB_TANK, BOB_JET, BOB_MINE, BOB_FLAG,
 	BOB_W2_BARRACKS, BOB_PATROL, BOB_GUNBOAT, BOB_PAD48, BOB_PAD64, BOB_PAD80, BOB_PAD96,
-	BOB_PAD_LAMP, BOB_SPLASH, BOB_W2_JET, BOB_RADAR, BOB_SOCK, BOB_ROPE, BOB_HOOK, BOB_CLIMB,   // (slice 2's common set: both missions)
-	BOB_DECK,                                                                                   // (mission 5's part, loaded at its card)
-	BOB_FRTR, BOB_SPRAY, BOB_DHULL, BOB_DHULL0, BOB_DHULL1, BOB_DHULL2, BOB_DHULL3, BOB_TURRET, BOB_THIT, BOB_AAGUN, BOB_BARRAGE, BOB_CAP,   // (mission 6's part)
-	BOB_W3_LODGE, BOB_W3_NEST,   // world 3's own (its pad is BOB_PAD64 again, in its own art), after the missions' parts so world 2's ranges stay whole
+	BOB_PAD_LAMP, BOB_SPLASH, BOB_W2_JET,
 	BOB_TYPES
 };
-#define BOB_M5_FIRST BOB_DECK        // mission 5's own BOBs: BOB_DECK only
-#define BOB_M6_FIRST BOB_FRTR        // mission 6's: BOB_FRTR .. BOB_CAP (the freighter, the strait destroyer, the whitecaps)
 #define BOB_W1_FIRST BOB_FENCE       // world 1's own BOBs: BOB_FENCE .. BOB_FLAG
-#define BOB_W2_FIRST BOB_W2_BARRACKS // world 2's: BOB_W2_BARRACKS .. BOB_CAP (the jet is world 1's, a copy in the set; from BOB_M5_FIRST a mission's own)
-#define BOB_W3_FIRST BOB_W3_LODGE    // world 3's: BOB_W3_LODGE, BOB_W3_NEST (and BOB_PAD64)
+#define BOB_W2_FIRST BOB_W2_BARRACKS // world 2's: BOB_W2_BARRACKS .. BOB_W2_JET (the jet is world 1's, a copy in the set)
 // The chopper's shadow on the track: frame = size * 2 + dither phase (x & 1),
 // size 0 (on the ground) .. SHADOW_SIZES - 1 (high up)
 #define SHADOW_Y (GROUND_Y + 1)
@@ -140,12 +119,6 @@ enum { JET_L, JET_R, JET_FLASH_L, JET_FLASH_R };   // the tell: nose and engine 
 // patrol boat's (missions 5 and 6) is its bow gun up and its lamp lit, held until the shot
 enum { PATROL_L, PATROL_R, PATROL_TELL_L, PATROL_TELL_R };
 enum { GUNBOAT_L, GUNBOAT_TELL_L, GUNBOAT_FIRE_L, GUNBOAT_R, GUNBOAT_TELL_R, GUNBOAT_FIRE_R };
-// The radar site's dish turns: wide, half, thin, half (the red lamp blinks on the even frames)
-enum { RADAR_F0, RADAR_F1, RADAR_F2, RADAR_F3 };
-enum { DECK_F0, DECK_F1 };                       // the cargo ship: idle, bow wake
-enum { ROPE_HANG, ROPE_LADDER_L, ROPE_LADDER_R };   // the winch rope, the ladder swaying left, right
-enum { CLIMB_F0, CLIMB_F1 };                     // a person climbing
-enum { SOCK_LIMP, SOCK_FULL };   // the windsock: it fills (and whips) for a gust
 enum { PAD_LAMP_RED, PAD_LAMP_YELLOW };                  // off the pad, over it (no green in PF1)
 // A pad is one BOB a width (BOB_PAD48 + (px - 48) / 16: PAD_ROWS tall, an end cap with its pylon, the
 // units with their chevrons, the H, the other cap: main.c puts it together at the card, padCompose); its
@@ -254,104 +227,6 @@ typedef struct {
 	uint8_t fx, fy;
 } tMine;
 
-// World 2's radar sites (missions 5 and 6; SPEC 11, "World 2, slice 2"): static, on an island, never shooting. While one
-// is alive the 1200 px stretch around it (its zone) is where jets may start; destroying it ends jets there.
-#define RADAR_MAX 3
-#define RADAR_HP 4               // a cannon hit is 1, a bomb kills
-#define RADAR_ZONE_HALF 600      // the zone is x - 600 .. x + 600 (1200 px), cut at W2_JET_SAFE_X
-#define RADAR_SCORE 150
-#define RADAR_W_PX 34            // its hit box: 34 x 38, standing on FEET_Y
-#define RADAR_H_PX 38
-typedef struct {
-	int16_t x;               // centre
-	uint8_t alive, hp;
-} tRadar;
-typedef struct { int16_t lo, hi; } tZone;
-
-// World 2's wind gusts (missions 5 and 6; SPEC 11, "World 2, slice 2", slice B): a gust pushes the chopper toward +x, 0.25 px a frame
-// for 3 s, after a 50 frame tell (the windsocks whip); one at a time; never while landed, just after take-off or in a mission's
-// first 18 s; none on skill 1; skill 2-3 not near a barracks. Its own sub-pixel accumulator and random seed.
-#define GUST_PUSH 4              // 1/16 px a frame
-#define GUST_FRAMES 150          // 3 s of push
-#define GUST_TELL_FRAMES 50      // the windsocks whip this long first
-#define GUST_FIRST 900           // frames of a mission before its first tell may begin (18 s), plus up to the gap's spread
-#define GUST_GAP_MIN 600         // frames from one gust's end to the next one's tell: 12-20 s
-#define GUST_GAP_MAX 1000
-#define GUST_BARRACKS_CLEAR 100  // skill 2-3: no gust within this many px of a barracks
-// World 2's ship deck (mission 5; SPEC 11, "World 2, slice 2", slice C): a moored cargo ship replaces the third island's barracks. 16
-// people wait on it; the chopper hovers in a 24 x 20 px box above its flat deck and a rope brings one up every DECK_PERSON_FRAMES
-#define DECK_X 1730              // the hull's left edge, world px (124 x 30, art/world2/deck_ship.txt); its top is DECK_TOP
-#define DECK_TOP 219             // (the waterline row is BOAT_BOTTOM_Y 248 at the hull's last row, 29 below it)
-#define DECK_Y 227               // the flat deck edge: the skids stop here over the hull (not a landing)
-#define DECK_BARRACKS 2          // the barracks slot (and the people's slots) it takes in mission 5
-#define DECK_PEOPLE HOSTAGES_PER_BARRACKS
-#define DECK_BOX_X0 (DECK_X + 47)   // the hover box: hull x 47-70, the skids' y 207 .. 227
-#define DECK_BOX_X1 (DECK_X + 70)
-#define DECK_BOX_Y0 (DECK_Y - 20)
-#define DECK_HOVER_SPEED 8       // the most the chopper may move (1/16 px a frame, each axis) and still be hovering
-#define DECK_ROPE_SET 12         // frames of hover before the rope is down and a person starts to climb (the hook falls 2 px a frame)
-#define DECK_PERSON_FRAMES 50    // a person's climb: 8 people take 8 s
-#define DECK_WALK_FRAMES 22      // of those 50, the run from the group to the rope's foot (the rest is the climb)
-#define DECK_GROUP_MAX 3         // people drawn waving on deck, for all those waiting (the BOBs are blitter time: 3 as before; 5 dropped frames)
-// World 2's sinking freighter (mission 6; SPEC 11, "World 2, slice 2", slice D): in the same sea gap, in place of the third barracks. A timer
-// (SINK_SECONDS by skill, in four stages: the BOB's frames) runs from the start of play; the winch box is the ship's hold, 20 px above the
-// coaming, and follows the tilt; when it sinks the people still aboard are lost
-#define FRTR_X 1728              // the hull's left edge (128 x 36, art/world2/freighter.txt); its top is FRTR_TOP
-#define FRTR_TOP 213             // (the waterline row, 33, is y 246)
-#define FRTR_BOX_DX 52           // the hover box: hull x 52-75
-#define FRTR_STAGES 4
-#define SINK_BAR_PX 192          // the timer bar's length (HUD row 22-23, from RADAR_X0): the whole timer
-enum { SPRAY_F0, SPRAY_F1, SPRAY_F2 };
-// World 2's strait destroyer (mission 6; SPEC 11, "World 2, slice 2", slice E): a set piece in the sea between the third and the fourth island,
-// one facing (bow left), not moving: two turrets of 6 HP, four AA guns without HP, a barrage at 40 s and its turrets open at 90 s
-#define DEST_X 2560              // the hull's left edge (154 x 44, art/world2/hull_list.txt, cut into 4 BOBs of at most 48 px); its top is DEST_TOP
-#define DEST_W 154
-// The BOB blitter does not clip: a BOB is drawn only whole inside the buffer's margins (48 px left of the screen, 48 px right of it). The whole hull
-// (BOB_DHULL, 154 px) is drawn while its left edge is on the screen between these; beyond them its four 48 px pieces (BOB_DHULL0-3, views of the
-// same bitmap, drawn right to left) are, which appear and vanish off screen. main.c asserts the numbers against its buffer.
-#define DEST_WHOLE_MIN -48
-#define DEST_WHOLE_MAX 214
-#define DEST_TOP 205             // (the last row, 43, is the waterline row BOAT_BOTTOM_Y 248)
-#define DEST_TURRETS 2
-#define DEST_HP 6
-#define DEST_OPEN_HP 2           // a turret at this many HP or fewer smokes; the 90 s opening cuts them to it
-#define DEST_TURRET_SCORE 150
-#define DEST_DISABLED_SCORE 100  // both turrets down: 150 + 150 + 100 = the plan's 400
-#define DEST_ENGAGE 360          // the barrage's clock counts while the chopper is within this of the hull's centre
-#define DEST_BARRAGE_AT 2000     // frames of that clock to the first barrage (40 s) ...
-#define DEST_BARRAGE_EVERY 1500  // ... and the next ones (30 s)
-#define DEST_OPEN_AT 4500        // frames of it to the turrets opening (90 s)
-#define BARRAGE_TELL_FRAMES 30
-#define BARRAGE_MARKERS 3
-#define BARRAGE_STAGGER 4        // the markers burst this many frames apart (a salvo: three explosions at once on one picture cost more than a frame has)
-#define BARRAGE_SALVO (BARRAGE_STAGGER * (BARRAGE_MARKERS - 1))   // frames of the salvo after the tell: barTell counts BARRAGE_TELL_FRAMES + this
-#define BARRAGE_SPREAD 36        // the markers' distance apart (the chopper's x, +- this)
-#define BARRAGE_HALF 14          // a burst's half width, px
-#define BARRAGE_TOP 232          // a marker's top y (the BOB is 24 x 12)
-#define BARRAGE_LOW_Y 150        // a burst reaches a chopper whose skids are below this
-#define AA_COUNT 4
-#define AA_RANGE 180             // less than the cannon's reach (216): a turret can be shot from outside the guns
-#define AA_FLOOR_Y 212           // a gun takes only a chopper above this: more than 24 px above the sea
-#define AA_MIN_DIST 56
-#define AA_PUFF_MAX 14           // the ranging puff shows this many frames before the burst (or the whole tell when it is shorter)
-#define AA_FLASH 5               // the muzzle flash when the puff appears
-#define AA_PAIR_GAP 40           // no two guns start a tell closer than this
-#define FLAK_MAX 2
-#define FLAK_RADIUS 18
-#define ZONE_CLEAR_SCORE 100
-#define BONUS_MSG_FRAMES 150     // the HUD's left slot says ZONE CLR or DEST DWN this long ...
-#define BONUS_DELAY 8            // ... starting this many frames after the event (the picture of a kill is already a heavy one: the score's digits, the boom)
-enum { BONUS_NONE, BONUS_ZONE, BONUS_DEST };
-// BOB_TURRET (the left facing): idle, the tell's two blinking frames, the shot; BOB_THIT: smoking, dead; BOB_AAGUN; BOB_DHULL0-3 frame: as played, listing
-enum { TURRET_IDLE, TURRET_TELL1, TURRET_TELL2, TURRET_FIRE };
-enum { THIT_SMOKING, THIT_DEAD };
-enum { AA_IDLE, AA_TELL, AA_PUFF };
-enum { HULL_OK, HULL_LIST };
-extern const int16_t g_pTurretDx[DEST_TURRETS];   // the turrets' top-left x on the hull: forward -7, aft 122 (y 11)
-typedef struct { int16_t x, y; uint8_t life, active; } tFlak;   // a flak shot's ranging puff: where it will burst, frames to go
-extern const uint8_t g_pFrtrFloor[FRTR_STAGES];   // the skids' floor over the hold by stage (the coaming's top): 230 230 230 229
-#define SOCK_DX 60               // a windsock stands this far right of each island's pad centre
-
 enum { SHOT_CANNON, SHOT_BOMB };
 enum { ESHOT_SHELL, ESHOT_MISSILE, ESHOT_BOMB };
 
@@ -423,11 +298,6 @@ typedef struct {
 	uint8_t demoRun, demoLeft;   // where it is in its input stream
 	uint8_t demoDifficulty;      // the player's, put back after it
 	uint8_t scoresNext;  // after the hall of fame: GS_INTRO (the demo) or GS_TITLE
-	// the first-use bomb prompt (hintUpdate): what shows now (HINT_*), its frames left, the spacing, and
-	// the shows and bombs dropped so far (over the game: a continue keeps them, a new game resets them)
-	uint8_t hint, hintT, hintHold;
-	uint16_t hintCoolB, hintCoolS;
-	uint8_t hintShowsB, hintShowsS, bombUses;
 	// the hall of fame, and a new entry
 	tHiTable hi;
 	tHiEdit edit;        // the initials being typed (edit.ubPos: the letter being chosen)
@@ -445,23 +315,6 @@ typedef struct {
 	tMine pMines[MINE_MAX];
 	uint8_t padPx[W2_ISLANDS];   // each island's pad width by the skill (logicPadPx)
 	tBoat pBoats[BOAT_MAX];
-	tRadar pRadars[RADAR_MAX];   // world 2 missions 5 and 6: the radar sites (radarCount placed, alive or not)
-	uint8_t radarCount;
-	uint8_t evRadar;     // a radar site went down this frame (index + 1)
-	uint16_t gustTimer;  // frames to the next gust's tell (counts always; at 0 it waits until the chopper is where a gust may begin)
-	uint8_t gustTell, gustOn;   // frames left of the tell, of the push (never both)
-	uint8_t gustFx;      // the push's sub-pixel accumulator (1/16)
-	uint16_t gustSeed;   // its own random sequence: the game's LFSR is not disturbed
-	uint16_t events3;    // EV3_* and EV4_* (one word: clearing it each frame costs what the byte did)
-	uint8_t deckOn;      // mission 5: the ship deck stands
-	uint8_t deckLeft;    // people still on it
-	uint8_t deckTimer;   // frames of the current person's climb (kept when the chopper drifts out)
-	uint8_t winch;       // frames the chopper has hovered in the box (0: not winching): a landed-class state
-	uint8_t winchSlip;   // frames the chopper has been out of the box with the rope still down (the skill's grace)
-	uint16_t sinkTimer, sinkTotal;   // the freighter: frames of play so far, and the whole timer (fixed at the mission's start)
-	uint8_t sinkStage;   // 0-3, a quarter of the timer each
-	uint8_t sunk;        // it has gone down
-	uint8_t deckLost;    // the people lost with it
 	uint8_t atkWait;     // frames until another boat may start a tell (one attack at a time, 3 s apart)
 	uint8_t atkLast;     // the boat that started the latest one (it may go on by its own gap)
 	uint8_t wet;         // the skids are in the water (a splash made; rises again when they lift)
@@ -479,27 +332,7 @@ typedef struct {
 	// events of the latest frame (sound, serial): bit flags
 	uint16_t events;
 	uint8_t events2;     // more event bits (EV2_*)
-	uint8_t events5;     // EV5_* (world 3: slice 2 already owns events3/events4)
 	uint8_t evBarracks;  // which barracks opened (index + 1)
-	// the strait destroyer (mission 6, slice E)
-	uint8_t destOn;      // mission 6: it lies in the strait
-	uint8_t turHp[DEST_TURRETS];     // forward, aft: 6 .. 0
-	uint8_t turTell[DEST_TURRETS];   // frames left of the wind-up before a shell (0: none)
-	uint8_t turFire[DEST_TURRETS];   // frames of muzzle flash
-	uint8_t turCool[DEST_TURRETS];   // frames to the next tell
-	uint8_t destOpen;    // the 90 s opening happened
-	uint8_t destDown;    // both turrets are dead: the ship is disabled, listing, silent
-	uint16_t destClock;  // frames the chopper has spent alive within DEST_ENGAGE
-	uint16_t barNext;    // the clock value at which the next barrage starts
-	uint8_t barTell;     // frames left of the barrage's tell (0: none)
-	int16_t barX[BARRAGE_MARKERS];   // the markers' centres
-	uint8_t barN;        // markers placed (the others were over land)
-	uint8_t aaTell[AA_COUNT], aaCool[AA_COUNT], aaFlash[AA_COUNT];   // a gun's frames left: the tell, the rest, the muzzle flash
-	uint8_t aaWait;      // frames until another gun may start a tell
-	tFlak pFlak[FLAK_MAX];
-	uint8_t zoneDone;    // the radar zone bonus was paid this mission
-	uint8_t quotaKind;   // what the HUD's quota line says while quotaMsg runs: 0 QUOTA 10, BONUS_ZONE, BONUS_DEST
-	uint8_t bonusMsg, bonusKind;     // the HUD line for a bonus: frames left, BONUS_*
 } tGame;
 
 // events bits
@@ -520,24 +353,6 @@ typedef struct {
 #define EV_SHRUG     0x4000   // invincible: a hit that would have destroyed the chopper
 #define EV_TANKTELL  0x8000   // a tank started its wind-up (a shell follows)
 
-#define EV3_GUSTTELL 0x01     // a gust's tell began
-#define EV3_GUST     0x02     // its push began
-#define EV3_WINCHSTART 0x04   // the chopper began a winch hover
-#define EV3_WINCHBOARD 0x08   // a person came aboard up the rope
-#define EV3_SINKSTAGE 0x10    // the freighter reached the next stage
-#define EV3_SUNK     0x20     // it sank
-
-#define EV4_TURTELL 0x0040   // a turret started its wind-up
-#define EV4_TURFIRE 0x0080   // a turret fired
-#define EV4_TURDOWN 0x0100   // a turret was destroyed
-#define EV4_DESTDOWN 0x0200   // both are: the ship is disabled
-#define EV4_DESTOPEN 0x0400   // the 90 s opening
-#define EV4_BARTELL 0x0800   // a barrage's tell began
-#define EV4_BARFIRE 0x1000   // its markers burst
-#define EV4_AATELL 0x2000   // a gun started its tell
-#define EV4_AABURST 0x4000   // a flak shot burst
-#define EV4_ZONE 0x8000   // the last radar site fell: the zone bonus
-
 #define EV2_JETTELL  0x01     // a jet started its flash (a missile or bomb follows)
 #define EV2_JETFIRE  0x02     // a jet launched one
 #define EV2_DAMAGE   0x04     // the chopper took its first hit
@@ -546,7 +361,6 @@ typedef struct {
 #define EV2_SPLASH   0x20     // the skids touched the water (world 2): a soft stop
 #define EV2_BOATTELL 0x40     // a gunboat started its wind-up (a shell follows)
 #define EV2_BOATFIRE 0x80     // a gunboat fired
-#define EV5_BUMP     0x01     // the chopper's body met a wall (world 3): speed lost, no damage
 
 // --------------------------------------------------------------- tuning ---
 #define VX_MAX 48            // 3 px/frame
@@ -585,28 +399,6 @@ typedef struct {
 #define SWAY_PHASE 24        // front-facing hover: front, lean, front, lean, each this long
 #define BOMB_ARM_FRAMES 20   // stick down this long with no fire: the next fire press is the bomb stance
 #define BOMB_STANCE_FRAMES 75 // the stick's bomb stance turns back to the cannon this long after the last bomb
-// The first-use bomb prompt (SPEC 3: Paul could not find how to bomb with the keyboard). A timed line
-// while a bombable target (a tank, a closed barracks) is on screen ahead of the cannon-stance chopper,
-// and one while it is in the bomb stance. Like F-35's: HINT_FRAMES long, at most HINT_SHOWS a kind a game,
-// HINT_COOL frames from one's start to the next's, off for good after HINT_USES bombs dropped. The
-// counts are kept through a continue and the next mission, reset by a new game.
-#define HINT_NONE 0
-#define HINT_BOMB 1          // a target ahead, the cannon: how to get to the bombs
-#define HINT_STANCE 2        // in the bomb stance: fire bombs, up + fire is the cannon
-// logicHintKey: what the line says (0: nothing). The first two alternate every HINT_ALT_FRAMES
-#define HINT_KEY_NONE 0
-#define HINT_KEY_DOWN 1      // HOLD DOWN, THEN FIRE: BOMB   (the stick and the keys)
-#define HINT_KEY_BUTTON 2    // BTN 2, THEN FIRE: BOMB       (the second button)
-#define HINT_KEY_STANCE 3
-#define HINT_USES 3          // bombs dropped in a game after which the prompts stop
-#define HINT_SHOWS 4         // timed prompts of each kind in a game
-#define HINT_FRAMES 150      // how long one lasts
-#define HINT_COOL 500        // frames from one prompt's start to the next of its kind
-#define HINT_HOLD 60         // frames from the start of play (a card, a continue) before a prompt may begin: the card's letters are typed away by then
-#define HINT_ALT_FRAMES 50   // the two ways to the bombs swap this often
-_Static_assert(HINT_FRAMES <= 3 * HINT_ALT_FRAMES, "logicHintKey: down, button, down");
-#define HINT_RANGE 160       // px ahead of the chopper a target counts (and it must be on screen)
-#define HINT_BEHIND 24       // ... and this far behind it (still under it)
 #define TURN_HOLD_FRAMES 5   // stick against the facing this long starts a turn
 #define FIRE_REPEAT 10
 #define CANNON_SPEED 96      // 6 px/frame
@@ -638,9 +430,7 @@ void logicStartMission(tGame *g, uint8_t ubMission);
 void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission);
 void logicUpdate(tGame *g, const tInput *pIn);
 // The battlefield's width: WORLD_W, or W2_W in world 2
-static inline int16_t logicWorldW(const tGame *g) { return g->world ? (g->world == W3_WORLD ? W3_W : W2_W) : WORLD_W; }   // (world 1 first: the hot paths pay one test)
-static inline uint8_t logicIsW2(const tGame *g) { return g->world == 1; }
-static inline uint8_t logicIsW3(const tGame *g) { return g->world == W3_WORLD; }
+static inline int16_t logicWorldW(const tGame *g) { return g->world ? W2_W : WORLD_W; }
 
 // The chopper on its own (exposed for unit tests)
 void logicChopperUpdate(tGame *g, const tInput *pIn);
@@ -690,8 +480,6 @@ uint8_t logicPatrolTell(const tGame *g);
 #define BOAT_MIN_RANGE 56    // and no shot from closer than this
 #define BOAT_ATTACK_GAP 150  // 3 s between one boat's tell starting and the next boat's
 #define ATK_JET 0xFE         // atkLast when a jet started the attack (world 2: jets and boats take turns)
-#define ATK_TURRET 0xF0      // atkLast when a destroyer's turret did (+ its index), and ATK_BARRAGE for its barrage
-#define ATK_BARRAGE 0xF2
 #define BOAT_BOTTOM_Y 248    // the waterline: a boat's last row
 #define BOAT_MUZZLE_Y 224    // where a gunboat's shell leaves
 #define SPLASH_FRAMES 20     // the splash's life (5 frames of 4)
@@ -713,36 +501,6 @@ uint16_t logicGroundDwell(const tGame *g);
 // How many jets may be out at once: 1 on skill 1-2, and on 3 until mission 3; 2 above
 uint8_t logicJetsMax(const tGame *g);
 uint8_t logicJetsTripMax(const tGame *g);   // most jets that may appear in one trip (base to base)
-// The strait destroyer's tables by skill (SPEC 11, slice E): the turret's tell 28 / 24 / 20 / 18 / 16 and the rest between its shells (tell included);
-// a gun's tell 26 / 22 / 18 / 15 / 12 and its rest after a burst 120 / 100 / 85 / 70 / 60, and the flak shots live at once
-uint8_t logicDestTell(const tGame *g);
-uint8_t logicDestGap(const tGame *g);
-uint8_t logicAaTell(const tGame *g);
-uint8_t logicAaGap(const tGame *g);
-uint8_t logicAaLive(const tGame *g);
-void logicKillRadars(tGame *g);   // (the test hook Ctrl+L, R) every standing radar site down at once: the zone bonus
-// A turret's housing centre (its hit box and its target point), world x
-static inline int16_t logicTurretX(uint8_t i) { return (int16_t)(DEST_X + g_pTurretDx[i] + 24); }
-// The radar sites' jet zones (SPEC 11, "World 2, slice 2"): may a jet START with the chopper at x? 1 in world 1 and in a
-// mission with no radar sites (mission 4); otherwise only inside the zone of a live site
-uint8_t logicJetZone(const tGame *g, int16_t x);
-// Gusts may happen in this mission at this skill (missions 5 and 6, not skill 1)
-uint8_t logicGustsOn(const tGame *g);
-// The freighter's timer bar: 0 .. SINK_BAR_PX px for the time left (0 when there is no freighter or nobody aboard); the timer in seconds by skill
-uint8_t logicSinkBar(const tGame *g);
-uint8_t logicSinkSeconds(uint8_t ubDifficulty);
-// The winch window by skill (SPEC 11, "Winch and loading polish"; entry 0 = GODMODE = entry 3): px added to each side of slice C's 24 px box, px the
-// box's top is above its floor (20 on skill 5), the hover speed limit (1/16 px a frame), the frames the rope is kept out of the box, the capture
-// ring (px; 0 = no pull and no settle)
-extern const uint8_t g_pWinchGrow[6], g_pWinchUp[6], g_pWinchTol[6], g_pWinchGrace[6], g_pWinchCatch[6];
-void logicWinchBox(const tGame *g, int16_t *pX0, int16_t *pX1, int16_t *pTopY);   // the box at this skill: x0 .. x1 (the chopper's x) and its top y (its floor is the site's)
-uint8_t logicDeckGroup(const tGame *g);   // the people drawn waving on the deck: ceil(waiting * DECK_GROUP_MAX / DECK_PEOPLE)
-// The zones of the live sites (ubAll: of every site, for the card), cut to 0 .. W2_JET_SAFE_X: how many, in pOut (RADAR_MAX)
-uint8_t logicRadarZones(const tGame *g, tZone *pOut, uint8_t ubAll);
-// A mission's sites (0-2 within world 2: the x of each, up to RADAR_MAX; how many) and the zone of a site at x: for the card's
-// map, which is made for every mission of the world at its load
-uint8_t logicRadarSites(uint8_t ubMission, int16_t *pX);
-void logicRadarZoneOf(int16_t x, tZone *pZ);
 
 // Drawing: what's on screen, back to front, in screen coordinates (top-left)
 typedef struct {
@@ -750,7 +508,6 @@ typedef struct {
 	uint8_t bob, frame;
 } tDraw;
 #define DRAW_MAX 96
-extern uint8_t g_ubDrawPeople0, g_ubDrawPeople1;   // (set by logicDraw: where its people are in the list, for main.c's merged erases)
 uint8_t logicDraw(const tGame *g, tDraw *pOut);
 uint8_t logicChopperFrame(const tGame *g);   // CHOP_*, + 0x80 if facing left
 uint8_t logicChopperVisible(const tGame *g);
@@ -845,69 +602,8 @@ uint32_t logicFloorGround24(uint8_t ubMission, uint8_t j);   // the same in 24 b
 #define SEA_PERIOD 448
 #define STRIP_Y (SEA_Y + SEA_LINES)   // 208: the terrain strip, 48 rows, 1:1
 #define STRIP_ROWS (SCREEN_H - STRIP_Y)
-// The animated sea (SPEC 11, "Sea animation"): a swell runs toward the player, a
-// per-line horizontal drift of the water, deterministic from the game frame counter
-// alone. Phase = SEA_PHASES steps of 2^SEA_PHASE_SHIFT frames (a cycle of 128 frames,
-// a power of two so the 16-bit counter wraps seamlessly); line j drifts
-// A_j sin(2 pi (phase - j) / 32) quarter pixels, A_j = (28 + 3 j) / 7 (the camera's own
-// 1/z ratio: the near water swings most, 3.8 px at line 26) times a ramp: lines 1-11, the
-// far water, are still (it is calm at a distance, and each line moved costs a copper
-// write), line 12 moves 1/6 as far, line 17 and nearer all of it; rows 0 and 27 (bare)
-// none. ubPhase is logicSeaPhase(frame).
-#define SEA_PHASES 32
-#define SEA_PHASE_SHIFT 2
-uint8_t logicSeaPhase(uint16_t uwFrame);
-int8_t logicSeaDrift(uint8_t ubPhase, uint8_t ubLine);   // quarter pixels, signed
-// The sea's glints shimmer: pens 4-7 of the sea palette lighten 0-2 steps a channel on a
-// triangle ramp, a step every 2^SEA_PEN_SHIFT frames (a cycle of 256), each pen a
-// quarter of the cycle after the one before (a swell of light through the depth).
-// uwBase is the mission's pen colour (0xRGB), ubPen 1-7; pens 1-3 never change.
-#define SEA_PEN_SHIFT 3
-uint16_t logicSeaPen(uint16_t uwBase, uint8_t ubPen, uint16_t uwFrame);
-// ...as its two halves: the pen's level (0-2) at a frame, and a colour lightened by a level;
-// the game builds its table of the three colours a pen has (startup) and looks the level up
-uint8_t logicSeaPenLevel(uint8_t ubPen, uint16_t uwFrame);
-uint16_t logicSeaLighten(uint16_t uwBase, uint8_t ubLevel);
-// The base ocean (SPEC 11, "Base ocean animation"): the terrain strip's water, lines 208-255, in colour
-// cycling. The art draws each water stroke in one of the island palette's pens 1, 6 or 7 (class 0, 1, 2).
-// A pen's colour is the sum of three slow movements, all powers of two of the 16-bit frame counter so it
-// wraps with no jump: the swell, a crest of light rolling toward the player (32 steps of 2 frames, a cycle
-// of 64; the classes sit 0, 11, 21 steps apart); a counter-wave running the other way, a third as strong
-// (32 steps of 8 frames, 256); and the deep water's breathing (the dark's depth, 32 steps of 16 frames, 512).
-// uwDark, uwLight, uwWhite are the mission's island pens 1, 6, 7 (0xRGB); the colour runs from the dark
-// (pen 1, 3 to 7 sixteenths of the way to pen 6) through the light to near-white (13/16 of the way to pen 7, never above it).
-#define BASE_STEPS 32
-#define BASE_STEP_SHIFT 1
-uint8_t logicBaseStep(uint16_t uwFrame);
-uint16_t logicBaseWave(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint16_t uwFrame, uint8_t ubClass);
-// ...as the game runs it: the table of one mission's colours (BASE_TAB_N words, built once from logicBaseColor) and a lookup that
-// costs a few shifts; logicBaseWave is the same thing computed in full (the host's reference)
-#define BASE_TAB_N (4 * 17)
-uint16_t logicBaseColor(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint8_t ubDw, uint8_t ubS);
-uint16_t logicBaseWaveTab(const uint16_t *pTab, uint16_t uwFrame, uint8_t ubClass);
-uint8_t logicBaseIndex(uint16_t uwFrame, uint8_t ubClass);   // the table index a class has at a frame
-uint16_t logicBaseColorAt(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint8_t ubIdx);   // the colour an index stands for
-// Whether a picture writes the base ocean pens into its (back) list: ubHold is the list's first pictures (s_ubSeaHold), uwBlits
-// the blits the picture queued so far (a busy picture is the frame budget's worst, it writes nothing)
-#define BASE_BLIT_MAX 14   // = main.c's SEA_BLIT_MAX: the pens' writes cost 2 points of the worst picture on the a500 (w2play 85 -> 87 when every picture wrote)
-uint8_t logicBasePenWrite(uint8_t ubHold, uint16_t uwBlits);
-// The step (key, a frame / 2) a list shows when it is written. The two copper lists show the pens of two pictures in turn, so when
-// a busy picture skipped its write the lists once showed different steps, and the water flipped between them every picture, or
-// jumped many steps when a quiet picture caught up (tests/unit testBaseFlicker: up to 9 levels of a pen channel in a picture, the
-// wave moves 3 at most). The rule: a list never leaves the other list more than ONE step ahead, and a list behind goes only to the
-// other's step: so the shown pictures never differ by more than the wave's own step, and the wave runs slower while pictures are
-// busy (never faster than its own speed, so it falls behind the frame counter for good: invisible, it is a slow cycle).
-// uwTarget is the frame's step, uwMine and uwOther the lists' current ones (BASE_KEY_NONE: the list was just written)
-#define BASE_KEY_NONE 0xFFFF
-uint16_t logicBasePenKey(uint16_t uwTarget, uint16_t uwMine, uint16_t uwOther);
-// pBase (SEA_LINES words) takes the undrifted left edge of line SEA_SWELL_FROM - 1 and nearer, for logicSeaSwell: the swell
-// alone, same camera, lines SEA_SWELL_FROM and nearer (the far water is still)
-#define SEA_SWELL_FROM 12
-#define SEA_NO_SWELL 0xFF   // the game's phase for 'no swell' (a mission's first pictures hold it: they are the frame budget's worst)
-int16_t logicSeaScroll(int16_t wCam, uint16_t uwX4Mask, uint16_t uwModBase, uint16_t *pOut, uint8_t ubStride);   // the camera alone
-int16_t logicSeaScrollSwell(int16_t wCam, uint8_t ubPhase, uint16_t uwX4Mask, uint16_t uwModBase, uint16_t *pOut, uint8_t ubStride, uint16_t *pBase);   // ...and the swell
-void logicSeaSwell(uint8_t ubPhase, uint16_t uwX4Mask, uint16_t uwModBase, const uint16_t *pBase, uint16_t *pOut, uint8_t ubStride);
-uint16_t logicSeaX4(int16_t wCam, uint8_t j);   // (host reference) row j's left edge, 1/4 px, no drift
+int16_t logicSeaScroll(int16_t wCam, uint16_t uwX4Mask, uint16_t uwModBase, uint16_t *pOut, uint8_t ubStride);
+uint16_t logicSeaX4(int16_t wCam, uint8_t j);   // (host reference) row j's left edge, 1/4 px
 // A line-dithered COLOR00 gradient from uwA (line 0) to uwB (line ubLines - 1),
 // as the sky's (startup), and its 24-bit form (0xRRGGBB) for AGA
 void logicGradFill(uint16_t uwA, uint16_t uwB, uint8_t ubLines, uint16_t *pOut);
@@ -919,30 +615,6 @@ uint32_t logicGrad24(uint32_t ulA, uint32_t ulB, uint8_t ubLine, uint8_t ubLines
 // (tiles 0-7, 32-33) are not landable: TERRAIN_WATER. Off the map: water.
 #define TERRAIN_WATER 0xFF
 uint8_t logicTerrainFloorY(const uint8_t *pMap, int16_t x);
-
-// T3 (SPEC 13.3): the bands of each world's display, one table the copper builder reads (main.c) instead of
-// constants: the band's first game line, its rows, its camera speed as a shift (0 = 1:1, 1 = /2, 2 = /4, 3 = /8) and
-// the PF2 palette slot it loads (0 clouds or ceiling, 1 far, 2 land / sea / strip, 3 islands). rows 0: no such band.
-// World 0 and 1 are the lines the builder had as constants; world 2 (the Highlands) is STYLE-world3 section 2.
-enum { BK_CLOUDS, BK_FAR, BK_FLOOR, BK_HILLS, BK_GROUND, BK_COUNT };   // (the ground band is world 2's and world 3's terrain strip)
-typedef struct { uint8_t y, rows, shift, pal; } tBand;
-typedef struct { uint8_t skyEnd; tBand b[BK_COUNT]; } tBandLayout;   // skyEnd: the game line the sky's COLOR00 MOVEs stop at
-const tBandLayout *logicBands(uint8_t ubWorld);
-
-// World 3's terrain (SPEC 13.5): a map is the surface height at each 16 px joint (px above GROUND_Y), a flag a column and
-// the deck's base line a joint (0: no deck). logicW3UseMap(0, 0, 0): the built-in pilot map (world3_map.h, no deck).
-void logicW3UseMap(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil);
-uint8_t logicW3Joint(uint16_t uwJoint);                // the map's height at a joint
-int16_t logicW3SurfaceY(int16_t x);                    // the surface's y at x (the line between its joints)
-int16_t logicW3FloorAt(int16_t x);                     // the highest surface under the skids, as a y
-uint8_t logicW3IsPad(int16_t x);                       // x is over a pad bed
-int16_t logicW3CeilAt(int16_t x);                      // the highest y the skids can reach at x
-uint8_t logicW3WallAt(int16_t xEdge, int16_t y, int8_t bDir);   // the body's leading edge at xEdge, skids at y, heading bDir: in a wall?
-uint8_t logicW3GapOk(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil);   // SPEC 13.2 (0, 0, 0: the built-in map)
-
-// The terrain strip's ring (worlds 2 and 3) keeps ubSpan columns drawn, wLo .. wLo + ubSpan - 1: when wLo moves from wOldLo, the columns
-// that come into it are [*pFrom, *pTo) (one range; empty when *pFrom >= *pTo; a jump draws the whole span)
-void logicStripNew(int16_t wLo, int16_t wOldLo, uint8_t ubSpan, int16_t *pFrom, int16_t *pTo);
 
 // Radar: 0..RADAR_W-1 from a world x
 #define RADAR_W 192
@@ -1021,13 +693,6 @@ void logicStartDemo(tGame *g);
 uint8_t logicDemoInput(tGame *g, tInput *pOut);             // 0: the stream is over
 uint8_t logicIsMenu(const tGame *g);                        // the title or the hall of fame
 
-/** The bomb prompt now: HINT_NONE, HINT_BOMB or HINT_STANCE. */
-uint8_t logicHint(const tGame *g);
-/** The line to show, HINT_KEY_*: HINT_BOMB alternates its two wordings every HINT_ALT_FRAMES. */
-uint8_t logicHintKey(const tGame *g);
-/** Its text (at most 40 letters; "" for HINT_KEY_NONE). */
-const char *logicHintText(uint8_t ubKey);
-
 // The preview card before each mission (GS_INTRO, fire skips it): its one-line
 // brief - what's out there this time - and a strip map of the battlefield,
 // world x / ROUTE_SCALE, with a "you are here" marker at the chopper.
@@ -1036,12 +701,9 @@ const char *logicBrief(const tGame *g);
 #define ROUTE_W (WORLD_W / ROUTE_SCALE)   // 256 px
 // (World 2's map is world x / 18: ROUTE_ISLAND the land)
 enum { ROUTE_ENEMY, ROUTE_HOME, ROUTE_FENCE, ROUTE_BARRACKS, ROUTE_PAD, ROUTE_HANGAR, ROUTE_HERE,
-	ROUTE_ISLAND, ROUTE_ZONE, ROUTE_RADAR, ROUTE_DECK };   // (world 2 missions 5-6: a jet zone's red line, a radar site's tick)
+	ROUTE_ISLAND };
 typedef struct { uint8_t kind, x, w; } tRouteMark;   // x, w in map px
-#define ROUTE_MARKS (7 + 4 * BARRACKS_COUNT + 2 * RADAR_MAX)
+#define ROUTE_MARKS (6 + 4 * BARRACKS_COUNT)
 uint8_t logicRouteMap(const tGame *g, tRouteMark *pOut);   // back to front
-// World 2's map of mission ubMission (0-2) of the world, whatever mission g is in: the card's maps are made for all three at the world's load
-uint8_t logicRouteMapFor(const tGame *g, uint8_t ubMission, tRouteMark *pOut);
-uint8_t logicRouteX2(int16_t x);   // world 2's map x for a world x (x / 18): the card's jet zones and radar sites
 
 #endif // _LOGIC_H_
