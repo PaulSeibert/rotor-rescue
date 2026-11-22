@@ -12,7 +12,7 @@ wait 5
 key 0x11
 wait 5
 key 0x05
-wait-serial "AGK world 2 loaded" 525
+wait-serial "AGK world 2 loaded" 400
 press fire 2
 wait 40
 press up 20
@@ -27,5 +27,5 @@ screenshot fire
 expect-serial "boat tell[\s\S]*boat fire"
 expect-no-serial "chopper lost|ERR|missing"
 expect-no-dropped-frames
-expect-max-load 90
+expect-max-load 85
 expect-min-chip-free 96
