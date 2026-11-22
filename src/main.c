@@ -117,9 +117,6 @@ static inline void cwFastPtrs(tAgkCopWriter *pW, UBYTE ubPlane, ULONG ulAddr) {
 #define FLOOR_END (FLOOR_Y + FLOOR_LINES)    // 199
 #define PLAY_HILLS_ROW (FLOOR_END - HILLS_Y)  // 2
 _Static_assert(MTN_Y + ART_MOUNTAINS_H == FLOOR_Y, "the mountains band (with the far strip) ends where the floor starts");
-// T3: logic.c's band table (logicBands) is these constants for worlds 1 and 2 (the copper builder reads the table in play)
-_Static_assert(CLOUDS_Y == 72 && ART_CLOUDS_H == 40 && MTN_Y == 120 && ART_MOUNTAINS_H == 60 && FLOOR_Y == 180 && FLOOR_LINES == 19 &&
-	FLOOR_END == 199 && GROUND_BAND_Y == 224 && ART_GROUND_H == 32 && ART_HILLS_H - PLAY_HILLS_ROW == 25, "logic.c's band table, world 1");
 // The floor's art: disk/plainfloor.bin (art/tools/make_plain.py), 640 px rows,
 // 3 interleaved planes, loaded during the splash (titleLoad) like the logo:
 // in the program it would push AROS's first picture past the boot window
@@ -253,32 +250,9 @@ _Static_assert(ART_W2_CLOUDS_H == ART_CLOUDS_H && ART_W2_FAR_H == ART_MOUNTAINS_
 #define STRIP_PLANE_BYTES ((ULONG)STRIP_RB * (STRIP_ROWS + 1) + W2_MAP_COLS * 2 + 2)
 #define STRIP_FILL_PER_FRAME 4               // after a jump: 12 blits a picture, behind a blank strip
 #define SEA_PLANE_BYTES (ART_W2_SEA_BITMAP_W / 8)
-#define STRIP3_ROWS W3_STRIP_ROWS             // 126: lines 130-255
-#define STRIP3_PLANE_BYTES ((ULONG)STRIP_RB * (STRIP3_ROWS + 1) + W3_MAP_COLS * 2 + 2)
-#define W3_SKY_LINES (130 - PLAY_TOP)         // 106: COLOR00 lines 24-129
-#define W3_HAZE_LINES STRIP3_ROWS             // 126: lines 130-255
-#define W3_GRAD_WORDS (2 * (W3_SKY_LINES + W3_HAZE_LINES))
-#define WORLD3_GRAD_OFFS ((WORLD3_BYTES + 7UL) & ~7UL)
-#define WORLD3_RING_OFFS (WORLD3_GRAD_OFFS + 3UL * W3_GRAD_WORDS * 2)
-#define WORLD3_END (WORLD3_RING_OFFS + 3UL * STRIP3_PLANE_BYTES)
-_Static_assert(WORLD3_END <= WORLD1_BANDS_BYTES + WORLD2_EXTRA + WORLD2_PAD_COMPOSED_BYTES, "world 3's file, gradients and ring fit the arena world 2 sized");
-#define W3_COP_OCS 640    // measured: 631 entries used (a500), world 2's list (661) is the bigger one
-#define W3_COP_AGA 1340   // measured: 1333 used (a1200)
 static UBYTE s_ubWorld;             // the world whose art is in the arena and the game lists
 static UBYTE s_ubRasterOff;         // after a world's load: pictures until the bitplanes are back on
 static tBitMap s_sW2Clouds, s_sW2Far, s_sW2Sea, s_sStrip;
-// World 3 (the Highlands, SPEC 13; docs/STYLE-world3.md; art/tools/make_world3_disk.py). disk/world3.bin loads into the same arena as
-// world 2's: the far range (640 x 42), the tile bank and rock fills, the column plan (3 bytes a column: tile, fill, the tile's top row
-// in the ring); past the file come the gradients (sky and haze, per mission, made at the load) and the strip's ring. World 3 so
-// replaces world 2's art, BOBs and ring (a chip block of its own) and adds no chip to the game.
-static tBitMap s_sW3Far;
-static const UBYTE *s_pW3Tiles, *s_pW3Fills, *s_pW3Plan, *s_pW3TileTab;   // (in the arena)
-static const UWORD s_pW3GradOffs[3] = {0, W3_GRAD_WORDS, 2 * W3_GRAD_WORDS};   // (a mission's gradients: no multiply)
-static UWORD *s_pW3Grad;            // (in the arena) per mission W3_GRAD_WORDS: sky, sky low nibbles, haze, haze low nibbles
-static ULONG s_ulStripPlane = STRIP_PLANE_BYTES;   // the ring's plane bytes in the world on screen
-static UBYTE s_isRingAlloc;         // s_pStripMem is a chip block of its own (world 2's); world 3's ring is in the arena
-static UBYTE s_ubStripFillRate = STRIP_FILL_PER_FRAME;   // columns of the fill a picture (world 3's are 9 blits, world 2's 3)
-static UWORD s_uwHazeSlot[2], s_uwHazeStride = 2;        // per list: line 0's COLOR00 MOVE of the haze; entries a line
 static tBitMap *s_pFarBm;           // PF2 at line 120 in play: world 1's mountains, world 2's far islands
 static tBitMap *s_pW1CloudsBm;      // world 1's clouds (s_pCloudsBm is the world's)
 static const UBYTE *s_pW2Tiles, *s_pW2Map;   // (in the arena)
@@ -288,19 +262,6 @@ static UWORD s_pW2SkyLo[MISSION_COUNT][FLOOR_Y - PLAY_TOP];   // AGA: the low ni
 static UWORD s_pW2SeaBg[MISSION_COUNT][SEA_LINES];            // lines 180-207: H to C
 static UWORD s_pW2SeaBgLo[MISSION_COUNT][SEA_LINES];
 static UWORD s_pSkySlot[2][FLOOR_Y - PLAY_TOP];   // per game list, both worlds: each sky line's COLOR00 MOVE (copperMission)
-// The animated sea (SPEC 11, "Sea animation"), per list: the swell phase its lines show
-// and the 8-frame step its pens 4-7 show (0xFF / 0xFFFF: unknown: the list was just written
-// or patched with the mission's own palette, so the next picture writes them again)
-static UBYTE s_pSeaPhase[2] = {0xFF, 0xFF};
-static UWORD s_pSeaBase[SEA_LINES];               // each sea line's undrifted left edge at s_wSeaBaseCam (logicSeaScroll's, for the swell alone)
-static WORD s_wSeaBaseCam = -1;
-#define SEA_BLIT_MAX 14                            // the swell alone waits for a picture of at most this many queued blits (hover: 11-13, a fight 19-23)
-static UWORD s_pSeaPenCol[MISSION_COUNT][4][3];   // the sea's pens 4-7 per mission and level (world2Gradients)
-static UBYTE s_ubSeaHold;                         // pictures left that hold the swell and shimmer at frame 0 after a list is written or patched
-static UWORD s_pSeaPenStep[2] = {0xFFFF, 0xFFFF};
-static UWORD s_pBaseTab[MISSION_COUNT][BASE_TAB_N];   // the base ocean pens colours per mission (world2Gradients; logicBaseColor)
-static UWORD s_pBaseStep[2] = {BASE_KEY_NONE, BASE_KEY_NONE};   // the base ocean pens step each list shows (logicBaseWave)
-static UBYTE s_ubBaseSpread;                      // the most the two lists' steps have differed after a write: 1 at most, or the water flickers (tests/w2play.agk)
 static UWORD s_pPalSlot[2][4];   // its PF2 palettes: clouds, far band (mountains, far islands), land or sea, islands
 
 typedef struct {
@@ -344,7 +305,6 @@ static UBYTE s_ubAfterSplash;    // frames since it ended (its memory goes after
 static UBYTE s_isReady;
 static UBYTE s_ubSkillKeyWait;  // frames left to press 0-5 after Ctrl+L
 static UBYTE s_ubScrollTrace;   // Ctrl+L, T: frames left to print the far bands' BPLCON1 (tests)
-static UBYTE s_ubSeaStill;       // Ctrl+L, S: the sea's swell and shimmer held at frame 0 (tests/world2.agk measures the camera's scroll)
 static UWORD s_uwMtnCon1, s_uwHillCon1, s_uwMtnX4;   // what copperUpdate wrote last
 static UBYTE s_ubDiskStatus;    // HI_DISK_*: the hall of fame on the floppy (shown under it)
 
@@ -388,8 +348,8 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	if(keyCheck(KEY_CONTROL) && keyUse(KEY_L)) s_ubSkillKeyWait = 100;
 	if(s_ubWorldKeyWait) {
 		--s_ubWorldKeyWait;
-		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
-		for(UBYTE m = 0; m < 9; ++m) {
+		static const UBYTE pMissionKeys[6] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6};
+		for(UBYTE m = 0; m < 6; ++m) {
 			if(keyUse(pMissionKeys[m])) {
 				s_ubWorldKeyWait = 0;
 				logicStartAt(&s_sGame, (UBYTE)(m / MISSION_COUNT), (UBYTE)(m % MISSION_COUNT));
@@ -413,25 +373,12 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		s_ubSkillKeyWait = 0;
 		return;
 	}
-	if(keyUse(KEY_S)) {
-		s_ubSeaStill = !s_ubSeaStill;
-		s_ubSkillKeyWait = 0;
-		agkState("sea still", s_ubSeaStill);
-		agkEnd();
-		return;
-	}
 	if(keyUse(KEY_G)) {
 		// ghost: nothing destroys the chopper, at any difficulty (the pacing run)
 		s_sGame.ghost = !s_sGame.ghost;
 		s_ubSkillKeyWait = 0;
 		agkState("ghost", s_sGame.ghost);
 		agkEnd();
-		return;
-	}
-	if(keyUse(KEY_J)) {
-		// three equal-priority effects in one picture: the hangar drop-off's worst case (tests/hqsound.agk)
-		for(UBYTE i = 0; i < 3; ++i) soundPlay(SOUND_SFX_SAVED);
-		s_ubSkillKeyWait = 0;
 		return;
 	}
 	if(keyUse(KEY_Q)) {
@@ -457,54 +404,6 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		s_ubOverrun = 8;
 		s_ubSkillKeyWait = 0;
 		agkPrint("AGK overrun\n");
-		return;
-	}
-	if(keyUse(KEY_K)) {
-		// everyone rescued at once: the mission's clear and the next card (tests/w2clear.agk)
-		s_sGame.saved = HOSTAGE_COUNT;
-		s_sGame.killed = 0;
-		s_sGame.aboard = 0;
-		s_sGame.deckLeft = 0;
-		s_ubSkillKeyWait = 0;
-		return;
-	}
-	if(keyUse(KEY_Z)) {
-		// the freighter 3 s from sinking (tests/w2frtr.agk)
-		if(s_sGame.deckOn && s_sGame.sinkTotal) s_sGame.sinkTimer = (UWORD)(s_sGame.sinkTotal - 150);
-		s_ubSkillKeyWait = 0;
-		return;
-	}
-	if(keyUse(KEY_D)) {
-		// to the strait destroyer (tests/w2dest.agk, the playtest list): low over the water 94 px east of its aft turret, in the air, facing left
-		if(s_sGame.destOn) {
-			s_sGame.chop.x = 2800; s_sGame.chop.y = 228; s_sGame.chop.vx = s_sGame.chop.vy = 0; s_sGame.chop.landed = 0;
-			s_sGame.landFrames = 0; s_sGame.airGrace = 0;
-			s_sGame.chop.face = s_sGame.chop.faceTarget = FACE_LEFT;
-			logicCameraSnap(&s_sGame);
-		}
-		s_ubSkillKeyWait = 0;
-		return;
-	}
-	if(keyUse(KEY_B)) {
-		// the destroyer's clock 2 s from its barrage; Ctrl+L, Y: 2 s from the turrets opening (tests/w2dest.agk)
-		if(s_sGame.destOn && s_sGame.destClock < s_sGame.barNext - 100) s_sGame.destClock = (UWORD)(s_sGame.barNext - 100);
-		s_ubSkillKeyWait = 0;
-		agkState("dest clock", s_sGame.destClock);
-		agkEnd();
-		return;
-	}
-	if(keyUse(KEY_Y)) {
-		if(s_sGame.destOn && s_sGame.destClock < DEST_OPEN_AT - 100) s_sGame.destClock = DEST_OPEN_AT - 100;
-		s_ubSkillKeyWait = 0;
-		agkState("dest clock", s_sGame.destClock);
-		agkEnd();
-		return;
-	}
-	if(keyUse(KEY_R)) {
-		// every radar site down at once: the zone bonus and its HUD line (tests/w2dest.agk)
-		logicKillRadars(&s_sGame);
-		if(s_sGame.events3 & EV4_ZONE) agkPrint("AGK zone clear\n");   // (the next logicUpdate clears the events before the usual report)
-		s_ubSkillKeyWait = 0;
 		return;
 	}
 	if(keyUse(KEY_H)) {
@@ -654,8 +553,7 @@ static tCopSlots cwBand(tAgkCopWriter *pW, UWORD uwGameY, const tBitMap *pBm) {
 // of this line's fetch: where the next row starts, so all three PF2 planes
 // move with one MOVE). floorSet() fills in the scroll each frame. Then the
 // hills, from their row 2.
-__attribute__((noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission, const tBandLayout *pLay) {
-	const UWORD uwFloorY = pLay->b[BK_FLOOR].y, uwLines = pLay->b[BK_FLOOR].rows;
+__attribute__((noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission) {
 	// (raw MOVEs by register offset: small code, the A500's slow RAM is full)
 	// Line FLOOR_Y - 1, the far strip's last row (bare): the land palette at its
 	// start, before its fetch (after the sky's COLOR00 there). At the end of the
@@ -664,22 +562,22 @@ __attribute__((noinline, optimize("Os"))) static void cwFloor(tAgkCopWriter *pW,
 	// $30 6-plane fetch, where the copper gets a MOVE per 8 colour clocks (review
 	// A2; the kit's perspectivefloor, d4ba718). A red COLOR00 probe at the end of
 	// line FLOOR_Y's block started at full-frame x 140 (OCS) / 237 (AGA)
-	agkCopWait(pW, uwFloorY - 1, 0);
+	agkCopWait(pW, FLOOR_Y - 1, 0);
 	s_pPalSlot[ubBfr][2] = pW->uwPos;
 	for(UBYTE i = 1; i < 8; ++i) cwReg(pW, (UWORD)(REG_COLOR00 + 2 * (8 + i)), g_pMissionLandPal[ubMission][i]);
 	// its end: PF2 at floor row 0 (six MOVEs, done before line FLOOR_Y's block)
-	agkCopWait(pW, uwFloorY - 1, SWITCH_WAIT_X);
+	agkCopWait(pW, FLOOR_Y - 1, SWITCH_WAIT_X);
 	s_pFloorPtr[ubBfr] = pW->uwPos;
 	for(UBYTE p = 0; p < 3; ++p) cwPtr8(pW, (UBYTE)(1 + 2 * p), (ULONG)s_pPlainFloor->Planes[p]);
-	for(UBYTE j = 0; j < uwLines; ++j) {
-		agkCopWait(pW, uwFloorY + j, 0);
+	for(UBYTE j = 0; j < FLOOR_LINES; ++j) {
+		agkCopWait(pW, FLOOR_Y + j, 0);
 		if(s_isAga) cwSky24(pW, s_pFloorBg[ubMission][j], s_pFloorBgLo[ubMission][j]);
 		else cwReg(pW, REG_COLOR00, s_pFloorBg[ubMission][j]);
 		if(!j) s_pFloorCon1[ubBfr] = pW->uwPos;
 		cwReg(pW, REG_BPLCON1, 0);
 		cwReg(pW, REG_BPL2MOD, (UWORD)(s_pPlainFloor->BytesPerRow - FETCH_BYTES));
 	}
-	s_sHillSlots[0][ubBfr] = cwBand(pW, pLay->b[BK_HILLS].y, &s_sHillsPlay);
+	s_sHillSlots[0][ubBfr] = cwBand(pW, FLOOR_END, &s_sHillsPlay);
 }
 
 // Each frame the camera moves: every floor line's BPLCON1 and modulo, straight
@@ -707,16 +605,15 @@ __attribute__((noinline, optimize("Os"))) static void floorSet(tCopCmd *pList, U
 // shows there, and COLOR00 came first), then at $D8 PF2 to the terrain strip
 // (cwBand: 6 pointer MOVEs, BPLCON1, BPL2MOD, done before line 208's fetch).
 // COLOR00 stays the gradient's last colour, C, under the strip: no MOVE.
-__attribute__((noinline, optimize("Os"))) static void cwSea(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission, const tBandLayout *pLay) {
-	const UWORD uwSeaY = pLay->b[BK_FLOOR].y, uwLines = pLay->b[BK_FLOOR].rows, uwStripY = pLay->b[BK_GROUND].y;
-	agkCopWait(pW, uwSeaY - 1, 0);
+__attribute__((noinline, optimize("Os"))) static void cwSea(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission) {
+	agkCopWait(pW, SEA_Y - 1, 0);
 	s_pPalSlot[ubBfr][2] = pW->uwPos;
 	for(UBYTE i = 1; i < 8; ++i) cwReg(pW, (UWORD)(REG_COLOR00 + 2 * (8 + i)), g_pW2SeaPal[ubMission][i]);
-	agkCopWait(pW, uwSeaY - 1, SWITCH_WAIT_X);
+	agkCopWait(pW, SEA_Y - 1, SWITCH_WAIT_X);
 	s_pFloorPtr[ubBfr] = pW->uwPos;
 	for(UBYTE p = 0; p < 3; ++p) cwPtr8(pW, (UBYTE)(1 + 2 * p), (ULONG)s_sW2Sea.Planes[p]);
-	for(UBYTE j = 0; j < uwLines; ++j) {
-		agkCopWait(pW, uwSeaY + j, 0);
+	for(UBYTE j = 0; j < SEA_LINES; ++j) {
+		agkCopWait(pW, SEA_Y + j, 0);
 		if(s_isAga) cwSky24(pW, s_pW2SeaBg[ubMission][j], s_pW2SeaBgLo[ubMission][j]);
 		else cwReg(pW, REG_COLOR00, s_pW2SeaBg[ubMission][j]);
 		if(!j) s_pFloorCon1[ubBfr] = pW->uwPos;
@@ -731,76 +628,10 @@ __attribute__((noinline, optimize("Os"))) static void cwSea(tAgkCopWriter *pW, U
 #ifdef W2_COP_PROBE
 	cwReg(pW, REG_COLOR00, 0x0F0);
 #endif
-	s_sStripSlots[ubBfr] = cwBand(pW, uwStripY, &s_sStrip);
+	s_sStripSlots[ubBfr] = cwBand(pW, STRIP_Y, &s_sStrip);
 #ifdef W2_COP_PROBE
 	cwReg(pW, REG_COLOR00, 0x00F);
 #endif
-}
-
-// World 3's copper (docs/STYLE-world3.md section 2): the sky down to line 129 (a COLOR00 MOVE a line), PF2 from blank to the far range
-// at line 87 (its palette, slot 0, loads in the vertical blank: M7 has no ceiling strip yet), the strip's palette at the start of line 129
-// (the far range's bare last row), PF2 to the strip at its end, then the strip from line 130 with the haze behind it: COLOR00 a line.
-__attribute__((noinline, optimize("Os"))) static void cwWorld3(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission, const tBitMap *pFb, const tBandLayout *pLay) {
-	const UWORD *pG = s_pW3Grad + s_pW3GradOffs[ubMission];
-	const UWORD *pH = pG + 2 * W3_SKY_LINES;
-	const UWORD uwFarY = pLay->b[BK_FAR].y, uwStripY = pLay->b[BK_GROUND].y;
-	ULONG ulFbFarRow = (UWORD)((UWORD)(uwFarY * FB_ROW_BYTES) + FB_FETCH_OFFS);   // (16-bit maths: the row is under 64 KB)
-	tCopSlots *pFar = &s_sMtnSlots[0][ubBfr];
-	for(UWORD y = PLAY_TOP; y < pLay->skyEnd; ++y) {
-		agkCopWait(pW, y, 0);
-		s_pSkySlot[ubBfr][y - PLAY_TOP] = pW->uwPos;
-		if(s_isAga) cwSky24(pW, pG[y - PLAY_TOP], pG[W3_SKY_LINES + y - PLAY_TOP]);
-		else agkCopMove(pW, &g_pCustom->color[0], pG[y - PLAY_TOP]);
-		if(y == uwFarY - 3) {
-			// BPL4-6 aren't fetched yet: the far range's planes 2-3 early, PF1's third plane
-			agkCopWait(pW, y, SWITCH_WAIT_X);
-			pFar->pPtr[1] = pW->uwPos;
-			agkCopPtrs(pW, 3, (ULONG)s_sW3Far.Planes[1]);
-			pFar->pPtr[2] = pW->uwPos;
-			agkCopPtrs(pW, 5, (ULONG)s_sW3Far.Planes[2]);
-			agkCopPtrs(pW, 4, (ULONG)pFb->Planes[2] + ulFbFarRow);
-		}
-		if(y == uwFarY - 1) {
-			agkCopWait(pW, y, SWITCH_WAIT_X);
-			agkCopMove(pW, &g_pCustom->bplcon0, BPLCON0_DPF6);
-			pFar->pPtr[0] = pW->uwPos;
-			agkCopPtrs(pW, 1, (ULONG)s_sW3Far.Planes[0]);
-			agkCopPtrs(pW, 2, (ULONG)pFb->Planes[1] + ulFbFarRow);
-			pFar->uwCon1 = pW->uwPos;
-			agkCopMove(pW, &g_pCustom->bplcon1, 0);
-			agkCopMove(pW, &g_pCustom->bpl2mod, s_sW3Far.BytesPerRow - FETCH_BYTES);
-		}
-	}
-	agkCopWait(pW, uwStripY - 1, 0);
-	s_pPalSlot[ubBfr][1] = pW->uwPos;
-	for(UBYTE i = 1; i < 8; ++i) cwReg(pW, (UWORD)(REG_COLOR00 + 2 * (8 + i)), g_pW3StripPal[ubMission][i]);
-	s_sStripSlots[ubBfr] = cwBand(pW, uwStripY, &s_sStrip);
-	for(UWORD j = 0; j < W3_HAZE_LINES; ++j) {
-		agkCopWait(pW, uwStripY + j, 0);
-		if(!j) s_uwHazeSlot[ubBfr] = pW->uwPos;
-		if(s_isAga) cwSky24(pW, pH[j], pH[W3_HAZE_LINES + j]);
-		else cwReg(pW, REG_COLOR00, pH[j]);
-	}
-}
-
-// A new mission in world 3: the same layout, the sky, the haze and the two PF2 palettes patched
-__attribute__((noinline, optimize("Os"))) static void w3Mission(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission) {
-	const UWORD *pG = s_pW3Grad + s_pW3GradOffs[ubMission];
-	for(UBYTE y = 0; y < W3_SKY_LINES; ++y) {
-		UWORD i = s_pSkySlot[ubBfr][y];
-		copSetMoveVal(&pList[i].sMove, pG[y]);
-		if(s_isAga) copSetMoveVal(&pList[i + 2].sMove, pG[W3_SKY_LINES + y]);
-	}
-	const UWORD *pH = pG + 2 * W3_SKY_LINES;
-	UWORD uwBg = s_uwHazeSlot[ubBfr];
-	for(UBYTE j = 0; j < W3_HAZE_LINES; ++j, uwBg += s_uwHazeStride) {
-		copSetMoveVal(&pList[uwBg].sMove, pH[j]);
-		if(s_isAga) copSetMoveVal(&pList[uwBg + 2].sMove, pH[W3_HAZE_LINES + j]);
-	}
-	for(UBYTE i = 0; i < 7; ++i) {
-		copSetMoveVal(&pList[s_pPalSlot[ubBfr][0] + i].sMove, g_pW3FarPal[ubMission][i + 1]);
-		copSetMoveVal(&pList[s_pPalSlot[ubBfr][1] + i].sMove, g_pW3StripPal[ubMission][i + 1]);
-	}
 }
 
 // A world's three missions share one list layout (a sky MOVE on every line), so
@@ -810,15 +641,7 @@ __attribute__((noinline, optimize("Os"))) static void w3Mission(tCopCmd *pList, 
 // word writes, where writing the whole list again took ~0.9 A500 frame and a
 // mission card dropped 4 pictures (tests/w1card.agk)
 __attribute__((noinline, optimize("Os"))) static void copperMission(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission) {
-	if(s_ubWorld == W3_WORLD) {
-		w3Mission(pList, ubBfr, ubMission);
-		return;
-	}
 	UBYTE isW2 = s_ubWorld;
-	s_pSeaPhase[ubBfr] = 0xFF;
-	s_pSeaPenStep[ubBfr] = 0xFFFF;
-	s_pBaseStep[ubBfr] = 0xFFFF;
-	s_ubSeaHold = 12;
 	const UWORD *pSky = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
 	for(UBYTE y = 0; y < FLOOR_Y - PLAY_TOP; ++y) {
@@ -843,70 +666,17 @@ __attribute__((noinline, optimize("Os"))) static void copperMission(tCopCmd *pLi
 		for(UBYTE i = 0; i < 7; ++i) copSetMoveVal(&pList[s_pPalSlot[ubBfr][k] + i].sMove, pPal[k][i + 1]);
 }
 
-// Each picture the camera moved: the sea's lines (logicSeaScroll: the camera's per-line
-// scroll plus the swell's drift on the near water) and row 0's pointers
-__attribute__((noinline, optimize("Os"))) static void seaSet(tCopCmd *pList, UBYTE ubBfr, WORD wCam, UBYTE ubPhase) {
+// Each frame the camera moves: the sea's lines (logicSeaScroll) and row 0's pointers
+__attribute__((noinline, optimize("Os"))) static void seaSet(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
 	UWORD *pVal = (UWORD *)&pList[s_pFloorCon1[ubBfr]] + 1;
-	WORD wOff;
-	if(ubPhase == SEA_NO_SWELL) {
-		// (a mission's first pictures: the camera's scroll alone, as before the swell)
-		wOff = logicSeaScroll(wCam, s_isAga ? 0xFFFF : 0xFFFC, (UWORD)(s_sW2Sea.BytesPerRow - FETCH_BYTES), pVal, (UBYTE)(2 * s_ubFloorStride));
-		s_wSeaBaseCam = -1;
-	}
-	else {
-		wOff = logicSeaScrollSwell(wCam, ubPhase, s_isAga ? 0xFFFF : 0xFFFC,
-			(UWORD)(s_sW2Sea.BytesPerRow - FETCH_BYTES), pVal, (UBYTE)(2 * s_ubFloorStride), s_pSeaBase);
-		s_wSeaBaseCam = wCam;
-	}
+	WORD wOff = logicSeaScroll(wCam, s_isAga ? 0xFFFF : 0xFFFC,
+		(UWORD)(s_sW2Sea.BytesPerRow - FETCH_BYTES), pVal, (UBYTE)(2 * s_ubFloorStride));
 	UWORD *pPtr = (UWORD *)&pList[s_pFloorPtr[ubBfr]] + 1;
 	for(UBYTE p = 0; p < 3; ++p) {
 		ULONG ulAddr = (ULONG)s_sW2Sea.Planes[p] + wOff;
 		pPtr[0] = (UWORD)(ulAddr >> 16);
 		pPtr[2] = (UWORD)ulAddr;
 		pPtr += 4;
-	}
-}
-
-// The camera is where the sea last was: only the swell moves (its near lines' BPLCON1 and modulos)
-__attribute__((noinline, optimize("Os"))) static void seaSwell(tCopCmd *pList, UBYTE ubBfr, UBYTE ubPhase) {
-	logicSeaSwell(ubPhase, s_isAga ? 0xFFFF : 0xFFFC, (UWORD)(s_sW2Sea.BytesPerRow - FETCH_BYTES), s_pSeaBase,
-		(UWORD *)&pList[s_pFloorCon1[ubBfr]] + 1, (UBYTE)(2 * s_ubFloorStride));
-}
-
-// The glints' shimmer: the sea palette's pens 4-7 (the palette MOVEs after line 179's WAIT)
-// lighten and fall back in a swell of light, one step every 8 frames
-__attribute__((noinline, optimize("Os"))) static void seaPens(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UWORD uwFrame) {
-	UWORD uwStep = (UWORD)(uwFrame >> SEA_PEN_SHIFT);
-	if(uwStep == s_pSeaPenStep[ubBfr]) return;
-	s_pSeaPenStep[ubBfr] = uwStep;
-	for(UBYTE k = 4; k < 8; ++k)
-		copSetMoveVal(&pList[s_pPalSlot[ubBfr][2] + k - 1].sMove, s_pSeaPenCol[ubMission][k - 4][logicSeaPenLevel(k, uwFrame)]);
-}
-
-// The base ocean (the terrain strip's water, SPEC 11): its three water pens, 1, 6 and 7 of the island palette (the
-// palette MOVEs after line 207's WAIT), run through logicBaseWave's colours, a step every 2 frames. The step this list
-// shows comes from logicBasePenKey: never more than one step from the other list's (the lists are shown in turn, so a
-// bigger difference is a flicker; SPEC 11), which is the frame's step only while pictures are quiet
-__attribute__((noinline, optimize("Os"))) static void basePens(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UWORD uwFrame) {
-	UWORD uwKey = logicBasePenKey((UWORD)(uwFrame >> BASE_STEP_SHIFT), s_pBaseStep[ubBfr], s_pBaseStep[ubBfr ^ 1]);
-	if(uwKey == s_pBaseStep[ubBfr]) return;
-	s_pBaseStep[ubBfr] = uwKey;
-	UWORD uwOther = s_pBaseStep[ubBfr ^ 1];
-	if(uwOther != BASE_KEY_NONE) {
-		UWORD uwD = (UWORD)(uwKey - uwOther) & 0x7FFF;
-		if(uwD > 0x4000) uwD = (UWORD)(0x8000 - uwD);
-		if(uwD > s_ubBaseSpread) s_ubBaseSpread = uwD > 255 ? 255 : (UBYTE)uwD;
-	}
-	uwFrame = (UWORD)(uwKey << BASE_STEP_SHIFT);   // (the step this list shows: the other list's at most one step behind or ahead)
-	UWORD *pTab = s_pBaseTab[ubMission];
-	const UWORD *pIsl = g_pW2IslPal[ubMission];
-	UWORD uwSlot = s_pPalSlot[ubBfr][3];
-	static const UBYTE pPen[3] = {0, 5, 6};   // pens 1, 6, 7 of the palette's 7 MOVEs
-	for(UBYTE k = 0; k < 3; ++k) {
-		UBYTE ubIdx = logicBaseIndex(uwFrame, k);
-		UWORD uwCol = pTab[ubIdx];
-		if(uwCol == 0xFFFF) uwCol = pTab[ubIdx] = logicBaseColorAt(pIsl[1], pIsl[6], pIsl[7], ubIdx);
-		copSetMoveVal(&pList[uwSlot + pPen[k]].sMove, uwCol);
 	}
 }
 
@@ -1191,24 +961,20 @@ static void songsFree(void) {
 __attribute__((optimize("Os", "no-unswitch-loops")))
 static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE isTitle) {
 	tAgkCopWriter sW;
-	if(!isTitle) { s_pSeaPhase[ubBfr] = 0xFF; s_pSeaPenStep[ubBfr] = 0xFFFF; s_pBaseStep[ubBfr] = 0xFFFF; s_ubSeaHold = 12; }
 	// the game list starts after the sprite pointers, the title list jumped to
 	// from there
 	agkCopInit(&sW, pList, isTitle ? 0 : COP_TOP_POS, s_pView->ubPosY);
 	ULONG pBlank[3] = {(ULONG)s_pBlankRow, (ULONG)s_pBlankRow, (ULONG)s_pBlankRow};
 	const tBitMap *pFb = s_pFb[ubBfr];
 	ULONG ulFbRow = (ULONG)(PLAY_TOP * FB_ROW_BYTES + FB_FETCH_OFFS);
-	ULONG ulFbCloudRow = (ULONG)(logicBands(isTitle ? 0 : s_ubWorld)->b[BK_CLOUDS].y * FB_ROW_BYTES + FB_FETCH_OFFS);
+	ULONG ulFbCloudRow = (ULONG)(CLOUDS_Y * FB_ROW_BYTES + FB_FETCH_OFFS);
 	ULONG ulFbTitleRow = (ULONG)((TITLE_LOGO_END + 3) * FB_ROW_BYTES + FB_FETCH_OFFS);
 	tCopSlots *pCld = &s_sCloudSlots[ubBfr];
-	const tBandLayout *pLay = logicBands(isTitle ? 0 : s_ubWorld);   // (T3: the play list's bands; the title has its own layout)
-	const UWORD uwCldY = pLay->b[BK_CLOUDS].y, uwCldEnd = (UWORD)(uwCldY + pLay->b[BK_CLOUDS].rows), uwFarY = pLay->b[BK_FAR].y;
 	// the world's tables (world 2: STYLE-world2's sky, palettes and bands; the title is world 1's)
-	UBYTE isW3 = !isTitle && s_ubWorld == W3_WORLD;
-	UBYTE isW2 = !isTitle && s_ubWorld == 1;
+	UBYTE isW2 = !isTitle && s_ubWorld;
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
-	const UWORD *pSkyDots = isW3 ? g_pW3SkyDotPal[ubMission] : isW2 ? g_pW2SkyDotPal[ubMission] : g_pMissionSkyDotPal[ubMission];
+	const UWORD *pSkyDots = isW2 ? g_pW2SkyDotPal[ubMission] : g_pMissionSkyDotPal[ubMission];
 	const UWORD *pFarPal = isW2 ? g_pW2FarPal[ubMission] : g_pMissionMtnPal[ubMission];
 
 	if(!isTitle) {
@@ -1236,7 +1002,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	agkCopMove(&sW, &g_pCustom->color[0], s_pHudBg[0]);
 	agkCopMove(&sW, &g_pCustom->color[HUD_INK], s_pHudInk[0]);
 	if(!isTitle) s_pPalSlot[ubBfr][0] = sW.uwPos;
-	if(!isTitle) cwPf2Palette(&sW, isW3 ? g_pW3FarPal[ubMission] : isW2 ? g_pW2CloudPal[ubMission] : g_pMissionCloudPal[ubMission]);   // PF2 shows nothing until the clouds
+	if(!isTitle) cwPf2Palette(&sW, isW2 ? g_pW2CloudPal[ubMission] : g_pMissionCloudPal[ubMission]);   // PF2 shows nothing until the clouds
 	cwHudPanel(&sW);
 
 	// After the HUD: the frame buffer, still 3 planes; the ink back to PF1's colour 4
@@ -1280,19 +1046,18 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 			}
 		}
 	}
-	else if(isW3) cwWorld3(&sW, ubBfr, ubMission, pFb, pLay);   // (its sky, far range, strip and haze)
 	else {
 		// The sky down to the plain, a MOVE on every line (even where the
 		// mountains hide the sky: COLOR00 is also the overscan border either side
 		// of the picture), so a world's three missions share one list layout and
 		// a new one only patches the colours (copperMission); the switch to dual
 		// playfield
-		for(UWORD y = PLAY_TOP; y < pLay->skyEnd; ++y) {
+		for(UWORD y = PLAY_TOP; y < FLOOR_Y; ++y) {
 			agkCopWait(&sW, y, 0);
 			s_pSkySlot[ubBfr][y - PLAY_TOP] = sW.uwPos;
 			if(s_isAga) cwSky24(&sW, pSkyCol[y - PLAY_TOP], pSkyColLo[y - PLAY_TOP]);
 			else agkCopMove(&sW, &g_pCustom->color[0], pSkyCol[y - PLAY_TOP]);
-			if(y == uwCldY - 3) {
+			if(y == CLOUDS_Y - 3) {
 				// BPL4-6 aren't fetched yet: load them early (cloud planes 2-3,
 				// PF1's third plane at the clouds' first line)
 				agkCopWait(&sW, y, SWITCH_WAIT_X);
@@ -1302,7 +1067,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 				agkCopPtrs(&sW, 5, (ULONG)s_pCloudsBm->Planes[2]);
 				agkCopPtrs(&sW, 4, (ULONG)pFb->Planes[2] + ulFbCloudRow);
 			}
-			if(y == uwCldY - 1) {
+			if(y == CLOUDS_Y - 1) {
 				// 6 planes, dual playfield: BPL2 -> the clouds, BPL3 -> PF1's
 				// second plane (it was its third)
 				agkCopWait(&sW, y, SWITCH_WAIT_X);
@@ -1314,19 +1079,19 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 				agkCopMove(&sW, &g_pCustom->bplcon1, 0);
 				agkCopMove(&sW, &g_pCustom->bpl2mod, s_pCloudsBm->BytesPerRow - FETCH_BYTES);
 			}
-			if(y == uwCldEnd - 1) {
+			if(y == CLOUDS_END - 1) {
 				// clouds -> blank PF2 rows: the mountain palette loads unseen
 				agkCopWait(&sW, y, SWITCH_WAIT_X);
 				cwPlanePtrs(&sW, 1, pBlank);
 				agkCopMove(&sW, &g_pCustom->bpl2mod, (UWORD)-FETCH_BYTES);
 			}
-			if(y == uwCldEnd + 1) {
+			if(y == CLOUDS_END + 1) {
 				agkCopWait(&sW, y, SWITCH_WAIT_X);
 				s_pPalSlot[ubBfr][1] = sW.uwPos;
 				cwPf2Palette(&sW, pFarPal);
 			}
-			if(y == uwFarY - 1) {
-				s_sMtnSlots[0][ubBfr] = cwBand(&sW, uwFarY, s_pFarBm);
+			if(y == MTN_Y - 1) {
+				s_sMtnSlots[0][ubBfr] = cwBand(&sW, MTN_Y, s_pFarBm);
 			}
 		}
 	}
@@ -1340,10 +1105,9 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		cwPf2Palette(&sW, g_pMissionLandPal[ubMission]);
 		s_sHillSlots[1][ubBfr] = cwBand(&sW, HILLS_Y, s_pHills);
 	}
-	else if(isW3) { /* cwWorld3 wrote the strip and the haze */ }
-	else if(isW2) cwSea(&sW, ubBfr, ubMission, pLay);   // the sea, then the strip to the bottom
-	else cwFloor(&sW, ubBfr, ubMission, pLay);
-	if(!isW2 && !isW3) s_sGndSlots[isTitle][ubBfr] = cwBand(&sW, pLay->b[BK_GROUND].y, s_pGround);
+	else if(isW2) cwSea(&sW, ubBfr, ubMission);   // the sea, then the strip to the bottom
+	else cwFloor(&sW, ubBfr, ubMission);
+	if(!isW2) s_sGndSlots[isTitle][ubBfr] = cwBand(&sW, GROUND_BAND_Y, s_pGround);
 
 	if(isTitle) {
 		s_uwTitleCopUsed = sW.uwPos;
@@ -1417,7 +1181,7 @@ static UBYTE s_ubStripFill;         // columns of the span drawn since the jump 
 static UBYTE s_pStripLive[2];       // per list: its strip lines show the strip (1) or blank (0)
 static WORD s_pStripCam[2];         // the camera its strip pointers are for
 
-__attribute__((noinline, optimize("Os"))) static void stripColumn2(WORD j) {
+__attribute__((noinline, optimize("Os"))) static void stripColumn(WORD j) {
 	UBYTE t = (j < 0 || j >= W2_MAP_COLS) ? 0 : s_pW2Map[j];   // (off the map: water)
 	const UBYTE *pTile = s_pW2Tiles + (UWORD)t * (ART_W2_TILE_H * 6);
 	for(UBYTE p = 0; p < 3; ++p) {
@@ -1433,55 +1197,6 @@ __attribute__((noinline, optimize("Os"))) static void stripColumn2(WORD j) {
 		pB->uwSize = (UWORD)((ART_W2_TILE_H << 6) | 1);
 		agkBlitqPush();
 	}
-}
-
-// World 3's column (SPEC 13, the column plan of art/tools/make_world3_disk.py): per plane a clear above the tile, the tile's rows
-// (a top-edge tile, 16 px wide, its surface continuing the last joint) and the rock fill from where the tile ends down to the ring's
-// last row: 9 blits, A -> D from the arena. Off the map: all clear.
-__attribute__((noinline, optimize("Os"))) static void stripBlit3(UWORD uwCon0, const UBYTE *pA, UBYTE *pD, WORD wSrcMod, UWORD uwRows) {
-	tAgkBlit *pB = agkBlitqSlot();
-	pB->uwCon0 = uwCon0;
-	pB->uwCon1 = 0;
-	pB->uwAlwm = 0xFFFF;
-	pB->pA = (UBYTE *)pA;
-	pB->pB = 0;
-	pB->pCD = pD;
-	pB->wSrcMod = wSrcMod;
-	pB->wDstMod = STRIP_RB - 2;
-	pB->uwSize = (UWORD)((uwRows << 6) | 1);
-	agkBlitqPush();
-}
-
-__attribute__((noinline, optimize("Os"))) static void stripColumn3(WORD j) {
-	UWORD uwTop = STRIP3_ROWS, uwRows = 0, uwFrom = STRIP3_ROWS;
-	const UBYTE *pTile = 0, *pFill = 0;
-	if(j >= 0 && j < W3_MAP_COLS) {
-		const UBYTE *pP = s_pW3Plan + 3 * (UWORD)j;
-		const UBYTE *pT = s_pW3TileTab + 4 * (UWORD)pP[0];   // {UWORD offset, UBYTE rows, pad}, big endian
-		uwTop = pP[2];
-		uwRows = pT[2];
-		if(uwTop + uwRows > STRIP3_ROWS) uwRows = (UWORD)(STRIP3_ROWS - uwTop);
-		pTile = s_pW3Tiles + (UWORD)((pT[0] << 8) | pT[1]);
-		pFill = s_pW3Fills + (UWORD)((UWORD)pP[1] * (W3_FILL_ROWS * 6)) - W3_FILL_ROW0 * 6;   // (a fill stores rows W3_FILL_ROW0 .. 125)
-		uwFrom = (UWORD)(uwTop + uwRows);
-	}
-	for(UBYTE p = 0; p < 3; ++p) {
-		UBYTE *pCol = (UBYTE *)s_sStrip.Planes[p] + 2 * j;
-		if(uwTop) stripBlit3(USED, 0, pCol, 0, uwTop);
-		if(uwRows) stripBlit3(USEA | USED | MINTERM_A, pTile + 2 * p, pCol + (UWORD)(uwTop * STRIP_RB), 6 - 2, uwRows);
-		if(uwFrom < STRIP3_ROWS) stripBlit3(USEA | USED | MINTERM_A, pFill + (UWORD)(uwFrom * 6) + 2 * p, pCol + (UWORD)(uwFrom * STRIP_RB), 6 - 2, (UWORD)(STRIP3_ROWS - uwFrom));
-	}
-}
-
-static void stripColumn(WORD j) {
-	if(s_ubWorld == W3_WORLD) stripColumn3(j);
-	else stripColumn2(j);
-}
-
-static void stripNew(WORD wLo, WORD wOld) {
-	WORD wFrom, wTo;
-	logicStripNew(wLo, wOld, STRIP_SPAN, &wFrom, &wTo);
-	for(WORD j = wFrom; j < wTo; ++j) stripColumn(j);
 }
 
 __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
@@ -1500,7 +1215,7 @@ __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList
 		if(wLo != s_wStripLo) {
 			WORD wOld = s_wStripLo;
 			s_wStripLo = wLo;
-			stripNew(wLo, wOld);
+			for(WORD j = wLo; j < wLo + STRIP_SPAN; ++j) if(j < wOld || j >= wOld + STRIP_SPAN) stripColumn(j);
 		}
 	}
 	s_wStripFirst = wFirst;
@@ -1509,14 +1224,14 @@ __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList
 	if(s_ubStripFill < STRIP_SPAN && (!isJump || s_ubRasterOff)) {
 		// (with the bitplanes off after a world's load, nothing shows and the load's
 		// picture isn't timed: the whole span at once)
-		UBYTE ubN = s_ubRasterOff && s_ubWorld != W3_WORLD ? STRIP_SPAN : s_ubStripFillRate;   // (world 3's columns are 9 blits: the queue holds a few)
+		UBYTE ubN = s_ubRasterOff ? STRIP_SPAN : STRIP_FILL_PER_FRAME;
 		for(UBYTE k = 0; k < ubN && s_ubStripFill < STRIP_SPAN; ++k) stripColumn((WORD)(s_wStripLo + s_ubStripFill++));
 		// (the camera may have moved a few columns during the fill: no picture shows the
 		// strip yet, so the span is this picture's; queued after the fill's blits)
 		if(s_ubStripFill == STRIP_SPAN && wFirst != s_wStripLo) {
 			WORD wOld = s_wStripLo;
 			s_wStripLo = wFirst;
-			stripNew(wFirst, wOld);
+			for(WORD j = wFirst; j < wFirst + STRIP_SPAN; ++j) if(j < wOld || j >= wOld + STRIP_SPAN) stripColumn(j);
 		}
 	}
 	// this list's strip lines: blank until the span is whole (it is drawn by the
@@ -1540,38 +1255,12 @@ __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList
 }
 
 // World 2's bands for the back list: the strip every picture (its columns, its
-// fill); when the camera moved, the sea (with its swell) and the other bands; when it
-// did not, the swell alone every 4th picture (a phase step) and the pens' shimmer every
-// 8th, but only in a picture that queued at most SEA_BLIT_MAX blits (a quiet one: a
-// fight's pictures wait, they are the frame budget's worst). Deterministic: the blit
-// count is a function of the game, like the frame counter.
+// fill), the rest when the camera moved
 __attribute__((noinline, optimize("Os"))) static void w2Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
 	stripUpdate(pList, ubBfr, wCam);
-	UWORD uwFrame = s_ubSeaStill ? 0 : s_sGame.frame;
-	// (the base ocean's pens: only in a picture that queued at most SEA_BLIT_MAX blits and not in a list's first pictures (the sea's
-	// hold): those are the frame budget's worst (writing every picture cost 2 points of the a500's worst), and the wave is slow,
-	// it runs slower in busy pictures, with the lists kept one step apart at most; a list just written shows the palette's own
-	// three pens, a still frame of the wave, until then)
-	if(logicBasePenWrite(s_ubSeaHold, g_uwAgkBlitqCount)) basePens(pList, ubBfr, s_sGame.mission, uwFrame);
-	// (a list just written or patched: a mission's first pictures are the budget's worst, so the
-	// swell and the shimmer wait a few pictures, the water as the camera alone puts it)
-	UBYTE ubPhase = s_ubSeaHold ? SEA_NO_SWELL : logicSeaPhase(uwFrame);
-	if(s_ubSeaHold) --s_ubSeaHold;
-	UBYTE isMoved = wCam != *pCamShown;
-	if(!isMoved) {
-		if(g_uwAgkBlitqCount > SEA_BLIT_MAX || ubPhase == SEA_NO_SWELL) return;
-		if(ubPhase != s_pSeaPhase[ubBfr]) {
-			if(s_pSeaPhase[ubBfr] != 0xFF && s_wSeaBaseCam == wCam) seaSwell(pList, ubBfr, ubPhase);
-			else seaSet(pList, ubBfr, wCam, ubPhase);
-			s_pSeaPhase[ubBfr] = ubPhase;
-		}
-		seaPens(pList, ubBfr, s_sGame.mission, uwFrame);
-		return;
-	}
-	s_pSeaPhase[ubBfr] = ubPhase;
-	seaSet(pList, ubBfr, wCam, ubPhase);
-	if(ubPhase != SEA_NO_SWELL && g_uwAgkBlitqCount <= SEA_BLIT_MAX) seaPens(pList, ubBfr, s_sGame.mission, uwFrame);
+	if(wCam == *pCamShown) return;
 	*pCamShown = wCam;
+	seaSet(pList, ubBfr, wCam);
 	if(s_isAga) {
 		bandSet4(pList, &s_sCloudSlots[ubBfr], &s_sW2Clouds, wCam, 3, ART_W2_CLOUDS_LOOP_W);
 		s_uwMtnCon1 = bandSet4(pList, &s_sMtnSlots[0][ubBfr], &s_sW2Far, wCam, 2, ART_W2_FAR_LOOP_W);
@@ -1580,21 +1269,6 @@ __attribute__((noinline, optimize("Os"))) static void w2Update(tCopCmd *pList, U
 	bandSet(pList, &s_sCloudSlots[ubBfr], &s_sW2Clouds, logicBandOffset(wCam, 3, ART_W2_CLOUDS_LOOP_W));
 	s_uwMtnX = logicBandOffset(wCam, 2, ART_W2_FAR_LOOP_W);
 	bandSet(pList, &s_sMtnSlots[0][ubBfr], &s_sW2Far, s_uwMtnX);
-	s_uwMtnCon1 = (UWORD)(logicScrollDelay(s_uwMtnX) << 4);
-	s_uwMtnX4 = (UWORD)(s_uwMtnX << 2);
-}
-
-// World 3's bands for the back list: the strip every picture, the far range (1/4 speed) when the camera moved
-__attribute__((noinline, optimize("Os"))) static void w3Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
-	stripUpdate(pList, ubBfr, wCam);
-	if(wCam == *pCamShown) return;
-	*pCamShown = wCam;
-	if(s_isAga) {
-		s_uwMtnCon1 = bandSet4(pList, &s_sMtnSlots[0][ubBfr], &s_sW3Far, wCam, 2, W3_FAR_LOOP_W);
-		return;
-	}
-	s_uwMtnX = logicBandOffset(wCam, 2, W3_FAR_LOOP_W);
-	bandSet(pList, &s_sMtnSlots[0][ubBfr], &s_sW3Far, s_uwMtnX);
 	s_uwMtnCon1 = (UWORD)(logicScrollDelay(s_uwMtnX) << 4);
 	s_uwMtnX4 = (UWORD)(s_uwMtnX << 2);
 }
@@ -1635,7 +1309,7 @@ __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 		if(s_ubRasterOff) agkPerfSkip();
 		if(s_ubWorld) {
 			// world 2's list (its size: genericCreate)
-			agkState(s_ubWorld == W3_WORLD ? "world3 copper_used" : "world2 copper_used", s_uwCopUsed);
+			agkState("world2 copper_used", s_uwCopUsed);
 			agkState("copper_max", s_uwCopCount);
 			agkEnd();
 			if(s_uwCopUsed > s_uwCopCount) agkPrint("AGK ERR copper list overflow\n");
@@ -1649,8 +1323,7 @@ __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 		if(s_pTitleListMission[ubBfr] != s_sGame.mission) titleListMission(ubBfr, s_sGame.mission);
 	}
 	if(!isTitle && s_ubWorld) {
-		if(s_ubWorld == W3_WORLD) w3Update(pList, ubBfr, wCam, &pListCam[0][ubBfr]);
-		else w2Update(pList, ubBfr, wCam, &pListCam[0][ubBfr]);
+		w2Update(pList, ubBfr, wCam, &pListCam[0][ubBfr]);
 		return;
 	}
 	if(wCam == pListCam[isTitle][ubBfr]) return;   // a still camera: nothing to scroll (chip RAM writes are slow)
@@ -1718,17 +1391,14 @@ static ULONG s_pMsgFix[2][MSG_LINES][2];    // columns an erase crossed: redraw 
 static ULONG s_pMsgInk[2][MSG_LINES][2];    // columns with a letter staged (not a space): the only ones a fix redraws
 static UBYTE s_pMsgAnyFix[2];
 static UBYTE s_pMsgAnyCover[2];              // any bits in s_pMsgCover[buffer]
-static UWORD s_pMsgCoverLines[2], s_pMsgFixLines[2];   // per buffer, the lines (a bit each) that may hold cover or fix bits: objectsQueue visits only those
 static UWORD s_pMsgKey[2] = {0xFFFF, 0xFFFF};   // what the lines say (state, blink...) once settled
 
-#define TPL_MAX 104   // the shared BOBs' 28 frames + world 2's 29 and the common slice 2 set's 12 (world 1's own: 23) + the biggest mission part's 32 (mission 6: the freighter and the destroyer, the hull whole and in pieces); one more than the last template made
+#define TPL_MAX 58   // the shared BOBs' 28 frames + world 2's 29 (world 1's own: 23); one more than the last template made
 static tAgkBlitArea s_pErase[2][DRAW_MAX];
 static UBYTE s_pErased[2];
 static UBYTE s_ubLastDrawn;          // objects in the last picture (the HUD types less after a busy one)
 static tBitMap *s_pBobBm[BOB_TYPES], *s_pBobMask[BOB_TYPES];
 static UBYTE s_pTplFirst[BOB_TYPES];
-// the destroyer's hull is one BOB while it lies between these (logic.h): where objectsQueue draws a BOB whole inside its margins
-_Static_assert(FB_W - 16 - 154 - FB_X0 == DEST_WHOLE_MAX && -FB_X0 == DEST_WHOLE_MIN, "logic.h: the whole hull's range");
 static tAgkBlit s_pTpl[TPL_MAX][2];
 // Per BOB type, for objectsQueue's loop (src/objblits.s reads it: 16 bytes)
 typedef struct {
@@ -1791,28 +1461,6 @@ static UBYTE s_ubBobBms;
 #define BOB_W2(B, N) bobAdd(B, bobBm(ARENA_OFFS + WORLD2_##N##_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
 	bobBm(ARENA_OFFS + WORLD2_##N##MASK_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
 	ART_##N##_W, ART_##N##_H, ART_##N##_FRAMES)
-// World 2's slice 2 BOBs (missions 5 and 6), from disk/world2x.bin in the block s_pW2X (allocated at world 2's load): an
-// offset with W2X_BASE set is in that block, not in the art block. The mission's own part (the ship deck, or the freighter and
-// the destroyer's set: disk/world2x5.bin, world2x6.bin) is in a second block s_pW2M made at the mission's card: W2M_BASE
-#define W2X_BASE 0x40000000UL
-#define W2M_BASE 0x80000000UL
-#define BOB_W2X(B, N) bobAdd(B, bobBm(W2X_BASE + WORLD2X_##N##_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
-	bobBm(W2X_BASE + WORLD2X_##N##MASK_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
-	ART_##N##_W, ART_##N##_H, ART_##N##_FRAMES)
-#define BOB_W2M(B, N) bobAdd(B, bobBm(W2M_BASE + WORLD2M_##N##_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
-	bobBm(W2M_BASE + WORLD2M_##N##MASK_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), \
-	ART_##N##_W, ART_##N##_H, ART_##N##_FRAMES)
-#define BOB_W2M_NM(B, N) bobAdd(B, bobBm(W2M_BASE + WORLD2M_##N##_OFFS, ART_##N##_BITMAP_W, ART_##N##_H * ART_##N##_FRAMES), 0, \
-	ART_##N##_W, ART_##N##_H, ART_##N##_FRAMES)   // (no mask: a plain copy, bobIsCopy)
-static UBYTE *s_pW2X;                // (chip) world 2's slice 2 common BOBs: allocated when world 2 loads, freed when it is left
-static UBYTE *s_pW2M;                // (chip) the mission's own BOBs: made at its card (missionSetLoad), freed at the next
-static ULONG s_ulW2MBytes;           // its size (0: none made)
-static UBYTE s_ubMPart = 0xFF;       // the mission (1 or 2) whose part is in s_pW2M; 0xFF: none
-static UBYTE s_ubBmsCommon;          // bobBm stores used by the world's BOBs, the common slice 2 set included: a mission's part follows
-static UBYTE s_ubTplMission;         // the first blit template of a mission's own BOBs
-#define BOB_W3(B, N) bobAdd(B, bobBm(ARENA_OFFS + WORLD3_##N##_OFFS, ART_W3_##N##_BITMAP_W, ART_W3_##N##_H * ART_W3_##N##_FRAMES), \
-	bobBm(ARENA_OFFS + WORLD3_##N##MASK_OFFS, ART_W3_##N##_BITMAP_W, ART_W3_##N##_H * ART_W3_##N##_FRAMES), \
-	ART_W3_##N##_W, ART_W3_##N##_H, ART_W3_##N##_FRAMES)
 static UBYTE s_ubTplWorld;           // the first blit template of the world's own BOBs (after the shared ones)
 static UBYTE s_ubDiskArtLoaded;      // diskArtLoad has run: the BOBs' art is in the block
 static void padCompose(void);
@@ -1824,8 +1472,7 @@ static tBitMap *bobBm(ULONG ulOffs, UWORD uwW, UWORD uwRows) {
 	pBm->Rows = uwRows;
 	pBm->Flags = BMF_INTERLEAVED;
 	pBm->Depth = 3;
-	UBYTE *pBase = ulOffs >= W2M_BASE ? s_pW2M + (ulOffs - W2M_BASE) : ulOffs >= W2X_BASE ? s_pW2X + (ulOffs - W2X_BASE) : s_pDiskArt + ulOffs;
-	for(UBYTE p = 0; p < 3; ++p) pBm->Planes[p] = (void *)(pBase + p * (uwW / 8));
+	for(UBYTE p = 0; p < 3; ++p) pBm->Planes[p] = (void *)(s_pDiskArt + ulOffs + p * (uwW / 8));
 	return pBm;
 }
 
@@ -1833,7 +1480,7 @@ static tBitMap *bobBm(ULONG ulOffs, UWORD uwW, UWORD uwRows) {
 // Buildings are drawn first, onto an empty buffer: a plain copy too
 static UBYTE bobIsCopy(UBYTE b) {
 	return b == BOB_SHOT || b == BOB_SHELL || b == BOB_HANGAR || b == BOB_FENCE || b == BOB_BARRACKS || b == BOB_FLAG ||
-		b == BOB_W2_BARRACKS || b == BOB_W3_LODGE || (b >= BOB_PAD48 && b <= BOB_PAD96) || (b >= BOB_DHULL && b <= BOB_DHULL3);
+		b == BOB_W2_BARRACKS || (b >= BOB_PAD48 && b <= BOB_PAD96);
 }
 
 // A BOB's blit templates (from its frame 0 at template t on) and its tables for objectsQueue
@@ -1913,16 +1560,7 @@ __attribute__((noinline, optimize("Os"))) static void padCompose(void) {
 __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	s_ubBobBms = 2 * BOB_W1_FIRST;
 	UBYTE b0, b1;
-	if(ubWorld == W3_WORLD) {
-		// the lodge and the pad are plain copies (no mask), the nest is masked
-		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD3_LODGE_OFFS, ART_W3_LODGE_BITMAP_W, ART_W3_LODGE_H * ART_W3_LODGE_FRAMES), 0,
-			ART_W3_LODGE_W, ART_W3_LODGE_H, ART_W3_LODGE_FRAMES);
-		BOB_W3(BOB_W3_NEST, NEST);
-		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD3_PAD64_OFFS, ART_W3_PAD64_BITMAP_W, ART_W3_PAD64_H), 0, ART_W3_PAD64_W, ART_W3_PAD64_H, 1);
-		b0 = BOB_W3_FIRST;
-		b1 = BOB_TYPES;
-	}
-	else if(ubWorld) {
+	if(ubWorld) {
 		BOB_W2(BOB_W2_BARRACKS, W2_BARRACKS);
 		BOB_W2(BOB_PATROL, PATROL);
 		BOB_W2(BOB_GUNBOAT, GUNBOAT);
@@ -1930,14 +1568,8 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		BOB_W2(BOB_PAD_LAMP, PAD_LAMP);
 		BOB_W2(BOB_SPLASH, SPLASH);
 		BOB_W2(BOB_W2_JET, W2_JET);
-		BOB_W2X(BOB_RADAR, RADAR);   // (slice 2's common set, in its own block; a mission's part: bobsBindMission)
-		BOB_W2X(BOB_SOCK, SOCK);
-		BOB_W2X(BOB_ROPE, ROPE);
-		BOB_W2X(BOB_HOOK, HOOK);
-		BOB_W2X(BOB_CLIMB, CLIMB);
-		s_ubBmsCommon = s_ubBobBms;
 		b0 = BOB_W2_FIRST;
-		b1 = BOB_M5_FIRST;
+		b1 = BOB_TYPES;
 	}
 	else {
 		BOB_AT(BOB_FENCE, FENCE);
@@ -1951,44 +1583,8 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	}
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
-	if(ubWorld == W3_WORLD) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
-	if(ubWorld) s_ubTplMission = t;
 	if(s_ubDiskArtLoaded) bobsCrop(b0, b1);   // (the art is in the block: at boot diskArtLoad crops them)
-}
-
-// A mission's own BOBs (the ship deck in mission 5; the freighter, the strait destroyer and the whitecaps in mission 6), once their
-// part is in s_pW2M: their bitmaps and templates, over the same slots each time (the other mission's are not drawn)
-__attribute__((noinline, optimize("Os"))) static void bobsBindMission(UBYTE ubMission) {
-	s_ubBobBms = s_ubBmsCommon;
-	UBYTE b0, b1;
-	if(ubMission == 1) {
-		BOB_W2M(BOB_DECK, DECK);
-		b0 = BOB_M5_FIRST;
-		b1 = BOB_M6_FIRST;
-	}
-	else {
-		BOB_W2M(BOB_FRTR, FRTR);
-		BOB_W2M(BOB_SPRAY, SPRAY);
-		BOB_W2M_NM(BOB_DHULL, DHULL);
-		for(UBYTE k = 0; k < 4; ++k) {   // the four pieces: views of the hull's columns (the same bitmap, 3 words a piece, the last one 1)
-			tBitMap *pV = &s_pBobBmStore[s_ubBobBms++];
-			*pV = *s_pBobBm[BOB_DHULL];
-			for(UBYTE p = 0; p < 3; ++p) pV->Planes[p] += 6 * k;
-			bobAdd((UBYTE)(BOB_DHULL0 + k), pV, 0, g_pBobW[BOB_DHULL0 + k], g_pBobH[BOB_DHULL0 + k], g_pBobFrames[BOB_DHULL0 + k]);
-		}
-		BOB_W2M(BOB_TURRET, TURRET);
-		BOB_W2M(BOB_THIT, THIT);
-		BOB_W2M(BOB_AAGUN, AAGUN);
-		BOB_W2M(BOB_BARRAGE, BARRAGE);
-		BOB_W2M(BOB_CAP, CAP);
-		b0 = BOB_M6_FIRST;
-		b1 = BOB_W3_FIRST;
-	}
-	UBYTE t = s_ubTplMission;
-	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
-	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
-	bobsCrop(b0, b1);
 }
 
 static UBYTE s_ubDraws;              // objects in s_pDraw this picture (objectsQueue)
@@ -2056,7 +1652,6 @@ static void msgCoverBob(UBYTE ubBfr, WORD x, WORD y, UBYTE b, UBYTE ubFirst, UBY
 		if(y < s_pMsgY[l] + 8 && y + g_pBobH[b] > s_pMsgY[l]) {
 			s_pMsgCover[ubBfr][l][0] |= pCols[0];
 			s_pMsgCover[ubBfr][l][1] |= pCols[1];
-			s_pMsgCoverLines[ubBfr] |= (UWORD)(1 << l);
 		}
 	}
 }
@@ -2074,18 +1669,11 @@ __attribute__((noinline)) static void msgCoverAll(UBYTE ubBfr) {
 	if(!ulInk) return;
 	// the objects drawn (objectsQueue's test) across the layout's lines
 	WORD wTop = s_pMsgY[ubFirst], wEnd = (WORD)(s_pMsgY[ubEnd - 1] + 8);
-	// (from the last object back: in the play layout the lines are above everything on the ground,
-	// and logicDraw puts the ground first - structures, pads, the shadow, tanks, the people - and the
-	// air after them, so the walk stops at the last person: with 9 of 17 objects people, that
-	// was half the 9 raster lines this took in a crash's typing pictures)
-	UBYTE isPlay = ubLayout == LAYOUT_PLAY && s_sGame.world != W3_WORLD;   // (world 3 draws its own list: no ground-first order to lean on)
-	const tDraw *pD = s_pDraw + s_ubDraws;
-	for(UBYTE i = s_ubDraws; i--;) {
-		--pD;
-		UBYTE b = pD->bob;
-		if(isPlay && b == BOB_HOSTAGE) break;
+	const tDraw *pD = s_pDraw;
+	for(UBYTE i = s_ubDraws; i--; ++pD) {
 		WORD y = pD->y;
 		if(y >= wEnd) continue;
+		UBYTE b = pD->bob;
 		if(y + g_pBobH[b] <= wTop) continue;
 		WORD x = (WORD)(pD->x + FB_X0);
 		const tBobInfo *pI = &s_pBobInfo[b];
@@ -2113,55 +1701,11 @@ __attribute__((noinline)) static void erasesQueue(UBYTE ubBfr) {
 	}
 }
 
-// Erase areas side by side on the same rows near the ground (the people at a barracks, two
-// tanks): one clear of the box around them, a blit the CPU starts instead of up to sixteen
-// (each start was ~1 raster line of an A500 frame, and the heaviest pictures draw a crowd).
-// The erases all run before any object is drawn, so what the gap between two areas held (an
-// object's pixels, erased on its own, or nothing) goes either way: the picture is the same.
-// None of the text lives that low (ERASE_MERGE_Y: below the lowest message line), and the
-// box is at most ERASE_MERGE_BYTES wide, so a lone far-off object never grows a big clear.
-#define ERASE_MERGE_Y (TITLE_TEXT_Y + 46 + 8)
-#define ERASE_MERGE_BYTES 24
-#define ERASE_MERGE_MIN 4          // fewer people than this: the merge costs more than it saves
-#define ERASE_MERGE_ROWS (14 * FB_BPP)
-_Static_assert(ERASE_MERGE_Y <= FEET_Y - 14, "tanks and people stand below the lowest message line");
-#ifndef OBJ_BLITS_C
-UWORD erasesMergeAsm(AGK_REG(tAgkBlitArea *pE, "a0"), AGK_REG(UWORD n, "d0"), AGK_REG(const UBYTE *pFloor, "a1"));   // (src/objblits.s)
-#define erasesMerge(pE, n, pFloor) ((UBYTE)erasesMergeAsm(pE, n, pFloor))
-#else
-static UBYTE erasesMerge(tAgkBlitArea *pE, UBYTE n, const UBYTE *pFloor) {
-	if(n < 2) return n;
-	tAgkBlitArea *pLast = pE;
-	for(UBYTE i = 1; i < n; ++i) {
-		const tAgkBlitArea *pA = &pE[i];
-		UWORD uwRows = pA->uwSize & 0xFFC0;
-		if(uwRows == (pLast->uwSize & 0xFFC0) && uwRows <= (ERASE_MERGE_ROWS << 6) &&
-			pA->pD >= pFloor && pLast->pD >= pFloor) {
-			// (a different row is a whole row's bytes away: too wide, so not merged)
-			UBYTE *pS = pA->pD < pLast->pD ? pA->pD : pLast->pD;
-			UBYTE *pEnd = pA->pD + 2 * (pA->uwSize & 63);
-			UBYTE *pEndL = pLast->pD + 2 * (pLast->uwSize & 63);
-			if(pEndL > pEnd) pEnd = pEndL;
-			ULONG ulBytes = (ULONG)(pEnd - pS);
-			if(ulBytes <= ERASE_MERGE_BYTES) {
-				pLast->pD = pS;
-				pLast->uwSize = (UWORD)(uwRows | (ulBytes >> 1));
-				pLast->wMod = (WORD)(FB_PLANE_BYTES - ulBytes);
-				continue;
-			}
-		}
-		*++pLast = *pA;
-	}
-	return (UBYTE)(pLast - pE + 1);
-}
-#endif
-
 __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 	tBitMap *pFb = s_pFb[ubBfr];
 	// (the picture the world changes in: the new world's BOBs are loaded at the start of the next)
 	UBYTE n = s_sGame.world == s_ubWorld ? logicDraw(&s_sGame, s_pDraw) : 0;
 	tAgkBlitArea *pErase = s_pErase[ubBfr];
-	tAgkBlitArea *const pErase0 = pErase;
 	UBYTE ubDrawn = 0;
 	const tDraw *pD = s_pDraw;
 	// the lines this state writes in (only their letters need guarding)
@@ -2177,27 +1721,15 @@ __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 		ULONG *pCover = s_pMsgCover[ubBfr][0], *pFix = s_pMsgFix[ubBfr][0];
 		const ULONG *pInk = s_pMsgInk[ubBfr][0];
 		ULONG ulAny = 0;
-		// (only the lines that may hold bits: the sixteen lines' covers and fixes cleared or
-		// checked each time were 9 raster lines of a typing picture with a missile crossing the text)
-		UWORD uwLayout = (UWORD)(((1UL << ubMsgEnd) - 1) & ~((1UL << ubMsgFirst) - 1));
-		UWORD uwCov = s_pMsgCoverLines[ubBfr], uwFixOut = (UWORD)(s_pMsgFixLines[ubBfr] & ~uwLayout);
-		s_pMsgCoverLines[ubBfr] = 0;
-		s_pMsgFixLines[ubBfr] &= uwLayout;
-		for(UBYTE l = 0; uwFixOut; ++l, uwFixOut >>= 1) {
-			if(uwFixOut & 1) pFix[2 * l] = pFix[2 * l + 1] = 0;   // (the other layouts' lines keep no fix)
-		}
-		for(UBYTE l = 0; uwCov; ++l, uwCov >>= 1) {
-			if(!(uwCov & 1)) continue;
-			ULONG *pC = pCover + 2 * l, *pF = pFix + 2 * l;
-			if(uwLayout & (1 << l)) {
-				ULONG ulFix0 = pC[0] & pInk[2 * l], ulFix1 = pC[1] & pInk[2 * l + 1];
-				pF[0] |= ulFix0;
-				pF[1] |= ulFix1;
+		for(UBYTE l = 0; l < MSG_LINES; ++l, pCover += 2, pFix += 2, pInk += 2) {
+			if(l >= ubMsgFirst && l < ubMsgEnd) {
+				ULONG ulFix0 = pCover[0] & pInk[0], ulFix1 = pCover[1] & pInk[1];
+				pFix[0] |= ulFix0;
+				pFix[1] |= ulFix1;
 				ulAny |= ulFix0 | ulFix1;
-				if(ulFix0 | ulFix1) s_pMsgFixLines[ubBfr] |= (UWORD)(1 << l);
 			}
-			else pF[0] = pF[1] = 0;
-			pC[0] = pC[1] = 0;
+			else pFix[0] = pFix[1] = 0;
+			pCover[0] = pCover[1] = 0;
 		}
 		if(ulAny) s_pMsgAnyFix[ubBfr] = 1;
 	}
@@ -2254,22 +1786,7 @@ __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 		++ubDrawn;
 	}
 #endif
-	// the people's erases (logicDraw's run of them: a crowd at a barracks) merged; the rest move up
-	UBYTE ubErases = ubDrawn;
-	{
-		UBYTE ubP0 = g_ubDrawPeople0 < ubDrawn ? g_ubDrawPeople0 : ubDrawn, ubP1 = g_ubDrawPeople1 < ubDrawn ? g_ubDrawPeople1 : ubDrawn;
-		if(ubP1 >= ubP0 + ERASE_MERGE_MIN) {
-			tAgkBlitArea *pE = pErase0;
-			UBYTE ubKept = erasesMerge(pE + ubP0, (UBYTE)(ubP1 - ubP0), pFb->Planes[0] + s_pFbRowOffs[ERASE_MERGE_Y]);
-			UBYTE ubGone = (UBYTE)(ubP1 - ubP0 - ubKept);
-			if(ubGone) {
-				tAgkBlitArea *pTo = pE + ubP0 + ubKept, *pFrom = pE + ubP1;
-				for(UBYTE i = ubP1; i < ubDrawn; ++i) *pTo++ = *pFrom++;
-				ubErases = (UBYTE)(ubDrawn - ubGone);
-			}
-		}
-	}
-	s_pErased[ubBfr] = ubErases;
+	s_pErased[ubBfr] = ubDrawn;
 	s_ubLastDrawn = ubDrawn;
 }
 
@@ -2371,16 +1888,10 @@ static UBYTE textType(char *pStage, const char *szTarget, UBYTE ubLen, UBYTE *pB
 		for(UBYTE e = (UBYTE)(c + 4); c < e && c < ubLen; ++c) {
 			if(pStage[c] != szTarget[c]) {
 				if(ubBudget) { pStage[c] = szTarget[c]; --ubBudget; isChange = 1; pCols[c >> 5] |= 1UL << (c & 31); }
-				else {
-					// no letters left and one still differs: not done, whatever is further on
-					// (the rest of the line was scanned for nothing, on each picture of a HUD change)
-					isDone = 0;
-					goto out;
-				}
+				else isDone = 0;
 			}
 		}
 	}
-out:
 	if(isChange) *pDraw |= ubDrawBit;
 	*pBudget = ubBudget;
 	return isDone;
@@ -2456,16 +1967,13 @@ __attribute__((noinline, noclone)) static void hudUpdate(UBYTE ubBfr) {
 	UBYTE ubBudget = s_ubLastDrawn >= HUD_BUSY_BOBS ? HUD_TYPE_BUSY : HUD_TYPE_PER_FRAME;
 	// the left slot: the choppers left; for a while after the last scoring tank
 	// kill of a mission, the quota (later tanks pay nothing)
-	// (or a bonus: ZONE CLR when the last radar site fell, DEST DWN when the strait destroyer was disabled)
-	UBYTE ubLeft = (UBYTE)(g->lives | (g->quotaMsg ? 0x10 : 0));   // (the quota line's slot also says ZONE CLR and DEST DWN: quotaKind picks the text when it starts)
+	UBYTE ubLeft = (UBYTE)(g->lives | (g->quotaMsg ? 0x10 : 0));
 	if(ubLeft != pLives[ubBfr]) {
 		pLives[ubBfr] = ubLeft;
-		static const char *const s_pQuotaText[3] = {"QUOTA 10", "ZONE CLR", "DEST DWN"};
-		UBYTE isMsg = g->quotaMsg;
-		const char *szL = g->quotaMsg ? s_pQuotaText[g->quotaKind] : "HELI 3  ";
+		const char *szL = g->quotaMsg ? "QUOTA 10" : "HELI 3  ";
 		char *pL = s_pHudSlotLine[ubBfr][0];
 		for(UBYTE i = 0; i < HUD_SLOT_LEN; ++i) pL[i] = szL[i];
-		if(!isMsg) pL[5] = (char)('0' + g->lives);
+		if(!g->quotaMsg) pL[5] = (char)('0' + g->lives);
 		s_pHudSlotPending[ubBfr][0] = 1;
 	}
 	// the right slot: the skill; DAMAGED while the chopper is damaged (until the pad mends it)
@@ -2537,51 +2045,7 @@ static inline void radarDot(UBYTE *pRow, UBYTE ubX, UBYTE ubPen) {
 // The strip's rows 0..RADAR_DYN_H-1 are cleared by the blitter (radarClear(),
 // queued first in the picture); row RADAR_H-1 is the ground line, drawn once.
 static tAgkBlitArea s_pRadarArea[2];
-static void radarBar(UBYTE *pRow, UBYTE ubX0, UBYTE ubX1);
-static UBYTE s_pSinkBar[2];   // the freighter's timer bar as drawn (px) in each HUD buffer
-
-// The timer bar of the sinking freighter (SPEC 11, slice D): the two HUD rows under the radar (22-23), pen 5, ubLen px from the radar's left edge
-__attribute__((noinline, optimize("Os"))) static void sinkBarDraw(UBYTE *pRadarTop, UBYTE ubLen, UBYTE ubOld) {
-	if(ubLen < ubOld) {
-		// the bar only shrinks as the freighter sinks: the pixels it lost are cleared in both rows (the bar redrawn whole was 40 raster lines a picture)
-		for(UBYTE r = RADAR_H; r < RADAR_H + 2; ++r) {
-			UBYTE *p = pRadarTop + r * HUD_ROW_BYTES;
-			for(UBYTE ubByte = (UBYTE)(ubLen >> 3); ubByte <= (UBYTE)((ubOld - 1) >> 3); ++ubByte) {   // (a byte at a time: the bar can drop 100 pixels at a stage)
-				UBYTE ubLo = (UBYTE)(ubByte << 3) >= ubLen ? 0 : (UBYTE)(ubLen & 7);   // bits kept on the left
-				UBYTE ubHi = (UBYTE)((ubByte << 3) + 8) <= ubOld ? 8 : (UBYTE)(ubOld & 7);   // bits up to here are cleared
-				UBYTE ubMask = (UBYTE)~((0xFF >> ubLo) & (0xFF << (8 - ubHi)));
-				UBYTE *q = p + ubByte;
-				q[0] &= ubMask;
-				q[RADAR_P1] &= ubMask;
-				q[RADAR_P2] &= ubMask;
-			}
-		}
-		return;
-	}
-	for(UBYTE r = RADAR_H; r < RADAR_H + 2; ++r) {
-		UBYTE *p = pRadarTop + r * HUD_ROW_BYTES;
-		for(UBYTE k = 0; k < RADAR_W / 8; ++k) { p[k] = 0; p[RADAR_P1 + k] = 0; p[RADAR_P2 + k] = 0; }
-		if(ubLen) radarBar(p, 0, (UBYTE)(ubLen - 1));
-	}
-}
-
-static UBYTE s_ubRadarHeavy;   // this picture redrew a part of the radar strip (60-90 raster lines): msgUpdate lets its typing wait one picture
-static UBYTE s_pRadarZones[2];   // the same for the radar sites and their zones (0: none, world 1; else bit 6, the mission, the sites standing)
 static UBYTE s_pRadarBuildings[2] = {0xFF, 0xFF};   // which barracks were open when drawn
-
-// A run of pixels ubX0..ubX1 of the ground line in pen 5, red (planes 0 and 2 set, plane 1 clear: pen 2 was the stone line),
-// whole bytes where it can (the strip starts on a byte: RADAR_X0 + 16 is a multiple of 8)
-__attribute__((noinline, optimize("Os"))) static void radarBar(UBYTE *pRow, UBYTE ubX0, UBYTE ubX1) {
-	for(UWORD x = ubX0; x <= ubX1;) {
-		UBYTE *p = pRow + (x >> 3);
-		UBYTE ubMask;
-		if(!(x & 7) && x + 7 <= ubX1) { ubMask = 0xFF; x += 8; }
-		else { ubMask = (UBYTE)(0x80 >> (x & 7)); ++x; }
-		p[0] |= ubMask;
-		p[RADAR_P1] &= (UBYTE)~ubMask;
-		p[RADAR_P2] |= ubMask;
-	}
-}
 
 static void radarCreate(void) {
 	for(UBYTE b = 0; b < 2; ++b) {
@@ -2602,77 +2066,41 @@ static inline void radarClear(UBYTE ubBfr) {
 // After agkBlitqFinish(): the strip is clear
 __attribute__((noinline)) static void radarUpdate(UBYTE ubBfr) {
 	const tGame *g = &s_sGame;
-	UBYTE *pTop = s_pRadarArea[ubBfr].pD;   // (a row is its top plus a constant: no table of the eight)
-#define ROW(y) (pTop + (y) * HUD_ROW_BYTES)
+	UBYTE *pRow[RADAR_H];
+	UBYTE *pTop = s_pRadarArea[ubBfr].pD;
+	for(UBYTE y = 0; y < RADAR_H; ++y, pTop += HUD_ROW_BYTES) pRow[y] = pTop;
 	UBYTE isW2 = g->world;   // (its 4608 px at a 24th, not a 16th)
 	// the buildings (rows 5-6): only when a barracks has opened since
-	_Static_assert(BARRACKS_COUNT == 4, "radarUpdate: the open barracks, unrolled (a picture's cycles count)");
-	UBYTE ubOpen = (UBYTE)((g->pBarracks[0].hp == 0) | ((g->pBarracks[1].hp == 0) << 1) | ((g->pBarracks[2].hp == 0) << 2) |
-		((g->pBarracks[3].hp == 0) << 3) | (isW2 << 4));
-	// (a new mission's barracks are closed again: that redraw waits six pictures of its card, as the sites' below: the picture that starts a mission is the heaviest of the game)
-	if(ubOpen != s_pRadarBuildings[ubBfr] && !(g->state == GS_INTRO && g->stateTimer > INTRO_FRAMES - 6)) {
-		s_ubRadarHeavy = 1;
+	UBYTE ubOpen = 0;
+	for(UBYTE b = 0; b < BARRACKS_COUNT; ++b) ubOpen |= (UBYTE)((g->pBarracks[b].hp == 0) << b);
+	ubOpen |= (UBYTE)(isW2 << 4);
+	if(ubOpen != s_pRadarBuildings[ubBfr]) {
 		s_pRadarBuildings[ubBfr] = ubOpen;
-		s_pRadarZones[ubBfr] = 0xFF;   // (rows 5-6 are cleared: the radar sites' dots are drawn again with the zones)
 		for(UBYTE y = 5; y < 7; ++y) {
-			UBYTE *p = ROW(y);
+			UBYTE *p = pRow[y];
 			for(UBYTE i = 0; i < FB_BPP * RADAR_P1; i += RADAR_P1)
 				for(UBYTE k = 0; k < RADAR_W / 8 + 1; ++k) p[i + k] = 0;
 		}
 		UBYTE ubBase = isW2 ? logicRadarX2(W2_HANGAR_X) : logicRadarX(HANGAR_X);
-		radarDot(ROW(6), ubBase, 7);
-		radarDot(ROW(6), (UBYTE)(ubBase + 1), 7);
+		radarDot(pRow[6], ubBase, 7);
+		radarDot(pRow[6], (UBYTE)(ubBase + 1), 7);
 		if(!isW2) {
-			radarDot(ROW(5), logicRadarX(BORDER_X), 3);
-			radarDot(ROW(6), logicRadarX(BORDER_X), 3);
+			radarDot(pRow[5], logicRadarX(BORDER_X), 3);
+			radarDot(pRow[6], logicRadarX(BORDER_X), 3);
 		}
 		for(UBYTE b = 0; b < BARRACKS_COUNT; ++b) {
 			UBYTE x = isW2 ? logicRadarX2(g->pBarracks[b].x) : logicRadarX(g->pBarracks[b].x);
 			UBYTE pen = (ubOpen >> b) & 1 ? 5 : 7;
-			radarDot(ROW(5), x, pen);
-			radarDot(ROW(5), (UBYTE)(x + 1), pen);
-			radarDot(ROW(6), x, pen);
-			radarDot(ROW(6), (UBYTE)(x + 1), pen);
+			radarDot(pRow[5], x, pen);
+			radarDot(pRow[5], (UBYTE)(x + 1), pen);
+			radarDot(pRow[6], x, pen);
+			radarDot(pRow[6], (UBYTE)(x + 1), pen);
 		}
-	}
-	// World 2's radar sites (missions 5-6): each standing site a white dot (pen 3, two wide, row 6) and, on the ground line (row 7,
-	// pen 2), each live jet zone in red (pen 5), cut where the base's approach begins. Drawn when a site falls or the mission changes,
-	// not in the first pictures of a card: the picture that starts a mission is the heaviest of the game, and these a few pictures
-	// later are not seen to lag
-	UBYTE ubZoneKey = 0;   // (world 1: nothing to draw, one test a picture)
-	if(isW2) {
-		ubZoneKey = (UBYTE)(0x40 | ((g->mission + 1) << 3));
-		for(UBYTE i = 0; i < g->radarCount; ++i) ubZoneKey |= (UBYTE)(g->pRadars[i].alive << i);
-		UBYTE ubBar = logicSinkBar(g);   // (mission 6: the freighter's time left, 0 when there is none or nobody aboard)
-		if(ubBar != s_pSinkBar[ubBfr] && !(g->state == GS_INTRO && g->stateTimer > INTRO_FRAMES - 6)) {   // (not in the first pictures of the card, as the sites')
-			UBYTE ubOldBar = s_pSinkBar[ubBfr];
-			if(ubBar > ubOldBar) s_ubRadarHeavy = 1;   // (a shrinking bar is two pixels' work)
-			s_pSinkBar[ubBfr] = ubBar;
-			sinkBarDraw(pTop, ubBar, ubOldBar);
-		}
-	}
-	if(ubZoneKey != s_pRadarZones[ubBfr] && !(g->state == GS_INTRO && g->stateTimer > INTRO_FRAMES - 6)) {
-		s_ubRadarHeavy = 1;
-		s_pRadarZones[ubBfr] = ubZoneKey;
-		for(UBYTE i = 0; i < g->radarCount; ++i) {
-			UBYTE x = logicRadarX2(g->pRadars[i].x);
-			for(UBYTE d = 0; d < 2; ++d) {
-				UWORD uwX = (UWORD)(((RADAR_X0 + 16) & 7) + x + d);
-				UBYTE *pD = ROW(6) + (uwX >> 3);
-				UBYTE ubBit = (UBYTE)(0x80 >> (uwX & 7));
-				pD[0] &= (UBYTE)~ubBit; pD[RADAR_P1] &= (UBYTE)~ubBit; pD[RADAR_P2] &= (UBYTE)~ubBit;
-				if(g->pRadars[i].alive) radarDot(ROW(6), (UBYTE)(x + d), 3);
-			}
-		}
-		UBYTE *p = ROW(RADAR_H - 1);
-		for(UBYTE k = 0; k < RADAR_W / 8; ++k) { p[k] = 0; p[RADAR_P1 + k] = 0xFF; p[RADAR_P2 + k] = 0; }
-		tZone sZone[RADAR_MAX];
-		for(UBYTE i = 0, n = logicRadarZones(g, sZone, 0); i < n; ++i) radarBar(p, logicRadarX2(sZone[i].lo), logicRadarX2(sZone[i].hi));
 	}
 	UBYTE ubCam = isW2 ? logicRadarX2(g->cam) : logicRadarX(g->cam);
-	radarDot(ROW(0), ubCam, 3);
-	radarDot(ROW(0), (UBYTE)(ubCam + (isW2 ? SCREEN_W / 24 : SCREEN_W / 16)), 3);
-	UBYTE *pPeople = ROW(3) + RADAR_P2;   // pen 4: plane 3 only
+	radarDot(pRow[0], ubCam, 3);
+	radarDot(pRow[0], (UBYTE)(ubCam + (isW2 ? SCREEN_W / 24 : SCREEN_W / 16)), 3);
+	UBYTE *pPeople = pRow[3] + RADAR_P2;   // pen 4: plane 3 only
 	for(UBYTE k = 0; k < g->outCount; ++k) {
 		const tHostage *h = &g->pHostages[g->pOut[k]];
 		if(h->state != HS_DEAD) {
@@ -2681,11 +2109,11 @@ __attribute__((noinline)) static void radarUpdate(UBYTE ubBfr) {
 		}
 	}
 	for(UBYTE i = 0; !isW2 && i < TANK_MAX; ++i) {
-		if(g->pTanks[i].active) radarDot(ROW(4), logicRadarX(g->pTanks[i].x), 5);
+		if(g->pTanks[i].active) radarDot(pRow[4], logicRadarX(g->pTanks[i].x), 5);
 	}
 	for(UBYTE i = 0; isW2 && i < BOAT_MAX; ++i) {
 		const tBoat *b = &g->pBoats[i];   // (world 2's boats: a gunboat red, a patrol boat stone)
-		if(b->active) radarDot(ROW(4), logicRadarX2(b->x), b->kind == BOAT_GUN ? 5 : 3);
+		if(b->active) radarDot(pRow[4], logicRadarX2(b->x), b->kind == BOAT_GUN ? 5 : 3);
 	}
 	WORD wRadarW = isW2 ? W2_W : WORLD_W;   // (world 2's jets: the same blips on its 4608 px)
 	for(UBYTE i = 0; i < JET_MAX; ++i) {
@@ -2698,28 +2126,27 @@ __attribute__((noinline)) static void radarUpdate(UBYTE ubBfr) {
 			x = x < 0 ? 0 : x >= wRadarW ? wRadarW - 1 : x;
 			if(g->frame & 8) {
 				UBYTE ubX = isW2 ? logicRadarX2(x) : logicRadarX(x);
-				radarDot(ROW(1), ubX, 7);
-				radarDot(ROW(2), ubX, 7);
-				radarDot(ROW(1), (UBYTE)(ubX + 1), 7);
-				radarDot(ROW(2), (UBYTE)(ubX + 1), 7);
+				radarDot(pRow[1], ubX, 7);
+				radarDot(pRow[2], ubX, 7);
+				radarDot(pRow[1], (UBYTE)(ubX + 1), 7);
+				radarDot(pRow[2], (UBYTE)(ubX + 1), 7);
 				continue;
 			}
 		}
-		if(x >= 0 && x < wRadarW) radarDot(ROW(1), isW2 ? logicRadarX2(x) : logicRadarX(x), 5);
+		if(x >= 0 && x < wRadarW) radarDot(pRow[1], isW2 ? logicRadarX2(x) : logicRadarX(x), 5);
 	}
 	for(UBYTE i = 0; !isW2 && i < MINE_MAX; ++i) {
 		WORD x = g->pMines[i].x;
-		if(g->pMines[i].active && x >= 0 && x < WORLD_W) radarDot(ROW(1), logicRadarX(x), 3);
+		if(g->pMines[i].active && x >= 0 && x < WORLD_W) radarDot(pRow[1], logicRadarX(x), 3);
 	}
 	if(!logicIsMenu(g) && g->state != GS_ENTRY) {
 		UBYTE x = isW2 ? logicRadarX2(g->chop.x) : logicRadarX(g->chop.x);
 		UBYTE y = (UBYTE)((g->chop.y - CEIL_Y) >> 5);   // 0..6
 		if(y > RADAR_DYN_H - 1) y = RADAR_DYN_H - 1;
-		radarDot(ROW(y), x, 6);
-		radarDot(ROW(y), (UBYTE)(x + 1), 6);
+		radarDot(pRow[y], x, 6);
+		radarDot(pRow[y], (UBYTE)(x + 1), 6);
 	}
 }
-#undef ROW
 
 // --------------------------------------------------------------- messages ---
 // Lines of text in the play area (title, mission, game over), drawn into the
@@ -2856,151 +2283,22 @@ static UWORD msgKeyNow(void) {
 	return (UWORD)(g->state << 8 | g->world << 6 | g->mission << 4 | uwKeyLow |
 		(g->state == GS_TITLE ? (g->frame >> 5) & 1 : 0) |
 		(g->state == GS_INTRO && logicJetsPossible(g) ? 1 : 0) |   // (the card's brief follows the skill: "AND JETS")
-		(g->hint ? logicHintKey(g) : 0) |   // (in play: the bomb prompt, 0-3; its two wordings alternate)
 		(g->state == GS_LOST && g->stateTimer < LOST_FRAMES - 40 ? 2 : 0));
 }
 
-__attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey, UBYTE ubSpent);
+__attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey);
 
-// Typing text over many pictures (a lost chopper's lines, the hall of fame): the body sets it all
-// up again each picture (16 line pointers, the state's strings, each centred line) to find two
-// letters to draw: ~3/4 of the CPU of a typing picture, the heaviest ones of a crash. In the
-// states whose texts do not change under one key the body keeps each line's centred text (or
-// that it is blank) as it first needs it; the next pictures walk the lines here, as the body
-// does, and hand over to it (with the letters still to type) when a line has no plan yet or a
-// blank line has letters on it to clear. New key, or a letter an erase crossed: the body's.
-static UBYTE s_pPlanOn[2];                      // the plan below is for s_pMsgTypeKey
-static UWORD s_pPlanHave[2], s_pPlanBlank[2];   // per line (a bit): its text is planned / planned blank
-static char s_pPlan[2][MSG_LINES][MSG_LEN + 4] __attribute__((aligned(4)));
-static UBYTE s_pPlanCol[2][MSG_LINES];          // per line: typed up to here (a multiple of 4): where the scan resumes
-static void msgBodyFrom(UBYTE ubBfr, UWORD uwKey, UBYTE ubSpent);
-static const char s_szSpaces[MSG_LEN + 4] __attribute__((aligned(4))) = {[0 ... MSG_LEN + 2] = ' '};
-__attribute__((noinline)) static UBYTE msgTypeFast(UBYTE ubBfr, UWORD uwKey) {
-	if(!s_pPlanOn[ubBfr] || uwKey != s_pMsgTypeKey[ubBfr]) return 0;
-	UBYTE ubLayout = msgLayout();
-	UBYTE ubBudget = MSG_TYPE_PER_FRAME;
-	for(UBYTE l = s_pMsgFirst[ubLayout]; l < s_pMsgEnd[ubLayout] && ubBudget; ++l) {
-		UWORD uwLineBit = (UWORD)(1 << l);
-		if(s_pMsgDone[ubBfr] & uwLineBit) continue;
-		ULONG *pInk = s_pMsgInk[ubBfr][l];
-		const char *pLine;
-		if(s_pPlanBlank[ubBfr] & uwLineBit) {
-			if(!(pInk[0] | pInk[1])) {
-				s_pMsgDone[ubBfr] |= uwLineBit;
-				continue;
-			}
-			pLine = s_szSpaces;   // (a line to be blank with letters on it: spaces typed over them, as the body does)
-		}
-		else if(!(s_pPlanHave[ubBfr] & uwLineBit)) { msgBodyFrom(ubBfr, uwKey, (UBYTE)(MSG_TYPE_PER_FRAME - ubBudget)); return 1; }
-		else pLine = s_pPlan[ubBfr][l];
-		char *pStage = s_pMsgStage[ubBfr][l];
-		tAgkText *pT = &s_pMsg[ubBfr][l];
-		UBYTE c = s_pPlanCol[ubBfr][l], isChange = 0;
-		while(c < MSG_LEN && ubBudget) {
-			if(*(const tUlongAlias *)&pStage[c] == *(const tUlongAlias *)&pLine[c]) {
-				c += 4;
-				continue;
-			}
-			for(UBYTE e = (UBYTE)(c + 4); c < e && ubBudget; ++c) {
-				if(pStage[c] != pLine[c]) {
-					pStage[c] = pLine[c];
-					ULONG ulBit = 1UL << (c & 31);
-					if(pLine[c] != ' ') pInk[c >> 5] |= ulBit;
-					else pInk[c >> 5] &= ~ulBit;
-					msgChar(pT, c, pLine[c]);
-					--ubBudget;
-					isChange = 1;
-				}
-			}
-		}
-		if(c >= MSG_LEN) s_pMsgDone[ubBfr] |= uwLineBit;
-		else s_pPlanCol[ubBfr][l] = (UBYTE)(c & ~3);
-		if(isChange) s_pMsgLit[ubBfr] |= uwLineBit;
-	}
-	s_pMsgKey[ubBfr] = ubBudget ? uwKey : 0xFFFF;
-	return 1;
-}
-
-// A settled key (everything typed) and letters an erase crossed - an explosion over a line in play, a
-// missile across the typed prompt: those letters drawn again and nothing else, which is all the body does
-// then after its set-up (sixteen text pointers, the state's switch, the settings of four lines: 18-20
-// raster lines of the barrage's pictures in world 2). Only the lines flagged in s_pMsgFixLines.
-__attribute__((noinline)) static void msgFixOnly(UBYTE ubBfr) {
-	UBYTE ubLayout = msgLayout();
-	UWORD uwLayout = (UWORD)(((1UL << s_pMsgEnd[ubLayout]) - 1) & ~((1UL << s_pMsgFirst[ubLayout]) - 1));
-	UWORD uwLines = (UWORD)(s_pMsgFixLines[ubBfr] & uwLayout);
-	s_pMsgFixLines[ubBfr] &= (UWORD)~uwLayout;
-	s_pMsgAnyFix[ubBfr] = 0;
-	for(UBYTE l = 0; uwLines; ++l, uwLines >>= 1) {
-		if(!(uwLines & 1)) continue;
-		const char *pStage = s_pMsgStage[ubBfr][l];
-		ULONG *pFix = s_pMsgFix[ubBfr][l];
-		const ULONG *pInk = s_pMsgInk[ubBfr][l];
-		tAgkText *pT = &s_pMsg[ubBfr][l];
-		ULONG ulFix0 = pFix[0] & pInk[0], ulFix1 = pFix[1] & pInk[1];
-		pFix[0] = pFix[1] = 0;
-		if(!(ulFix0 | ulFix1)) continue;
-		UBYTE c = 0;
-		for(ULONG m = ulFix0; m; m >>= 1, ++c) if(m & 1) msgChar(pT, c, pStage[c]);
-		c = 32;
-		for(ULONG m = ulFix1; m; m >>= 1, ++c) if(m & 1) msgChar(pT, c, pStage[c]);
-		s_pMsgLit[ubBfr] |= (UWORD)(1 << l);
-	}
-}
-
+// Nothing new, nothing crossed: nothing to do (the usual case in play). The key
+// first, here, with no stack frame: the body's set-up (its text table, the
+// aligned line) was 4-5 lines of the A500's frame on every picture
 __attribute__((noinline)) static void msgUpdate(UBYTE ubBfr) {
 	UWORD uwKey = msgKeyNow();
 	if(uwKey == s_pMsgKey[ubBfr] && !s_pMsgAnyFix[ubBfr]) return;
-	if(s_ubRadarHeavy) {
-		// The radar's redraw (a card's seventh and eighth pictures, a barracks opening) and two letters of text
-		// in one picture were the mission start's heaviest (w2barrage, w2dest, w2frtr 98-102 %): the letters wait
-		// one picture on a mission card (nothing was erased in this one: letters crossed by an object are still done now)
-		s_ubRadarHeavy = 0;
-		if(s_sGame.state == GS_INTRO && !s_pMsgAnyFix[ubBfr]) return;   // (the cards: the title's and the play states' text keeps its pictures)
-	}
-	if(uwKey == s_pMsgKey[ubBfr] && uwKey == s_pMsgTypeKey[ubBfr]) {   // (settled, so a fix is what is wanted)
-		msgFixOnly(ubBfr);
-		return;
-	}
-	if(uwKey != s_pMsgKey[ubBfr] && !s_pMsgAnyFix[ubBfr] &&
-		((s_sGame.state == GS_PLAY && !s_sGame.hint) || (s_sGame.state == GS_LOST && s_sGame.stateTimer >= LOST_FRAMES - 40))) {   // (a bomb prompt is a key with something to say)
-		// A new key with nothing to say (play starting, the 40 pictures after a lost chopper before
-		// its text) over lines with no letters: settled at once, which is all the body would do
-		// after its set-up (the heavy picture of a crash)
-		const ULONG *pInk = s_pMsgInk[ubBfr][0];   // lines 0-3: the play layout's
-		if(!(pInk[0] | pInk[1] | pInk[2] | pInk[3] | pInk[4] | pInk[5] | pInk[6] | pInk[7])) {
-			s_pMsgTypeKey[ubBfr] = uwKey;
-			s_pMsgDone[ubBfr] = 0xFFFF;
-			s_pMsgKey[ubBfr] = uwKey;
-			s_pPlanOn[ubBfr] = 0;
-			return;
-		}
-	}
-	if(!s_pMsgAnyFix[ubBfr]) {
-		if(msgTypeFast(ubBfr, uwKey)) return;
-	}
-	else if(uwKey == s_pMsgTypeKey[ubBfr] && s_pPlanOn[ubBfr]) {
-		// letters crossed while the text is still typing out (a missile over a prompt): the crossed ones
-		// first, then the typing, both from the plan: the body's set-up was 25-30 raster lines a picture
-		msgFixOnly(ubBfr);
-		if(msgTypeFast(ubBfr, uwKey)) return;
-	}
-	msgUpdateBody(ubBfr, uwKey, 0);
-}
-static void msgBodyFrom(UBYTE ubBfr, UWORD uwKey, UBYTE ubSpent) {
-	msgUpdateBody(ubBfr, uwKey, ubSpent);
+	msgUpdateBody(ubBfr, uwKey);
 }
 
-__attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey, UBYTE ubSpent) {
+__attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey) {
 	const tGame *g = &s_sGame;
-	// (the texts of these states do not change under one key: lines are planned for msgTypeFast)
-	UBYTE isPlan = g->state == GS_LOST || g->state == GS_CLEAR || g->state == GS_OVER || g->state == GS_VICTORY || g->state == GS_PLAY;   // (play: the bomb prompt, one line; not the hall of fame: seven lines planned at its first picture cost it 10 points)
-	if(!isPlan) s_pPlanOn[ubBfr] = 0;
-	else if(uwKey != s_pMsgTypeKey[ubBfr] || !s_pPlanOn[ubBfr]) {
-		s_pPlanOn[ubBfr] = 1;
-		s_pPlanHave[ubBfr] = s_pPlanBlank[ubBfr] = 0;
-		for(UBYTE l = 0; l < MSG_LINES; ++l) s_pPlanCol[ubBfr][l] = 0;
-	}
 	const char *pText[MSG_LINES] = {"", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""};
 	char szA[24], szB[28];
 	static char pRows[HI_COUNT][HI_ROW_LEN + 1];   // (msgMenu keeps them while the table stays)
@@ -3027,29 +2325,15 @@ __attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey, UB
 			pText[1] = g_pMissionName[g->mission];
 			pText[2] = "64 HELD IN 4 BARRACKS";
 			pText[3] = logicBrief(g);
-			if(g->world == W3_WORLD) {
-				// world 3, the pilot (SPEC 13.7): only mission 7's first screens are built; 8 and 9 show their palettes on the same map
-				static const char *const pW3Name[MISSION_COUNT] = {"FOOTHILLS", "HIGH PASS", "CLIFF LEDGES"};
-				szA[8] = (char)('7' + g->mission);
-				szA[9] = 0;
-				pText[1] = pW3Name[g->mission];
-				pText[2] = "HARDWARE PILOT: THE TERRAIN STRIP";
-			}
-			else if(g->world) {
+			if(g->world) {
 				// world 2: its islands (the strip map goes between lines 1 and 2, as world 1's)
 				static const char *const pW2Name[MISSION_COUNT] = {"REEF RUN", "TRADE WINDS", "TYPHOON STRAIT"};
 				szA[8] = (char)('4' + g->mission);
 				szA[9] = 0;
 				pText[1] = pW2Name[g->mission];
-				// (mission 5: three islands and a ship; mission 6: the freighter's timer, the skill in force at the card)
-				static const char *const pSink[DIFFICULTY_MAX + 1] = {"FREIGHTER SINKS IN 90 SECONDS", "FREIGHTER SINKS IN 120 SECONDS",
-					"FREIGHTER SINKS IN 105 SECONDS", "FREIGHTER SINKS IN 90 SECONDS", "FREIGHTER SINKS IN 75 SECONDS", "FREIGHTER SINKS IN 60 SECONDS"};
-				pText[2] = g->mission == 0 ? "64 HELD ON 4 ISLANDS" : g->mission == 1 ? "48 ON 3 ISLANDS, 16 ON A SHIP" : pSink[g->difficulty];
+				pText[2] = "64 HELD ON 4 ISLANDS";
 			}
 		} break;
-		case GS_PLAY:
-			pText[0] = logicHintText(logicHintKey(g));   // the first-use bomb prompt (SPEC 3): empty most of the time
-			break;
 		case GS_LOST:
 			if(g->stateTimer < LOST_FRAMES - 40) {
 				pText[1] = "CHOPPER DOWN";
@@ -3105,20 +2389,7 @@ __attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey, UB
 		s_pMsgDone[ubBfr] = 0;
 	}
 	char szLine[MSG_LEN + 4] __attribute__((aligned(4)));
-	if(isPlan && !isSettled) {
-		// every line's text for msgTypeFast, at the first picture of the key (the picture is a light
-		// one: the typing starts; a later line's first picture was the heavy one otherwise)
-		for(UBYTE l = s_pMsgFirst[ubLayout]; l < s_pMsgEnd[ubLayout]; ++l) {
-			UWORD uwBit = (UWORD)(1 << l);
-			if((s_pPlanHave[ubBfr] | s_pPlanBlank[ubBfr]) & uwBit) continue;
-			if(!pText[l][0]) s_pPlanBlank[ubBfr] |= uwBit;
-			else {
-				msgCentre(s_pPlan[ubBfr][l], pText[l]);
-				s_pPlanHave[ubBfr] |= uwBit;
-			}
-		}
-	}
-	UBYTE ubBudget = (UBYTE)(MSG_TYPE_PER_FRAME - ubSpent);
+	UBYTE ubBudget = MSG_TYPE_PER_FRAME;
 	// (just this layout's lines: msgLayoutClear() blanks the others)
 	for(UBYTE l = s_pMsgFirst[ubLayout]; l < s_pMsgEnd[ubLayout]; ++l) {
 		char *pStage = s_pMsgStage[ubBfr][l];
@@ -3214,16 +2485,10 @@ __attribute__((noinline, optimize("Os"))) static void routeBox(UBYTE *pTop, UWOR
 	for(UBYTE y = y0; y <= y1; ++y) routeSpan(pTop, x0, w, y, ubPen, isHatch ? ((y & 1) ? 0x55 : 0xAA) : 0xFF);
 }
 
-// World 2's map differs from mission to mission (the jet zones: a red line in row 1, the radar sites: a tick in row 2, mission 5's ship
-// deck in place of a hut). Drawing a map row by row costs a quarter of an A500 frame in the 6-plane display, so at the world's load (a
-// frame nothing is measured) the map is made for each of the world's three missions (960 bytes each), and a mission's card shows its
-// own (routeShow): nothing drawn at the card
-#define ROUTE_IMG_LONGS (ROUTE_H * FB_BPP * ROUTE_ROW_BYTES / 4)
-static ULONG s_pRouteOver[MISSION_COUNT][ROUTE_IMG_LONGS];
-
 // At startup (after logicInit), and at a world's load (worldLoad: making it takes a couple of
-// frames, which a card's picture can't spare): a map, from its marks, into an image
-__attribute__((noinline, optimize("Os"))) static void routeDraw(UBYTE *pTop, const tRouteMark *pMarks, UBYTE n) {
+// frames, which a card's picture can't spare): the map into s_pRouteImg
+__attribute__((noinline, optimize("Os"))) static void routeCreate(void) {
+	UBYTE *pTop = s_pRouteImg;
 	// a dark panel (pen 1: plane 0 set, the others clear), longs a row of a plane (no divides:
 	// the map is made at a world 2 card too)
 	ULONG *pL = (ULONG *)pTop;
@@ -3231,6 +2496,9 @@ __attribute__((noinline, optimize("Os"))) static void routeDraw(UBYTE *pTop, con
 		for(UBYTE k = 0; k < ROUTE_ROW_BYTES / 4; ++k) *pL++ = 0xFFFFFFFFUL;
 		for(UBYTE k = 0; k < 2 * ROUTE_ROW_BYTES / 4; ++k) *pL++ = 0;
 	}
+
+	tRouteMark pMarks[ROUTE_MARKS];
+	UBYTE n = logicRouteMap(&s_sGame, pMarks);
 	for(UBYTE i = 0; i < n; ++i) {
 		const tRouteMark *m = &pMarks[i];
 		UWORD x = m->x;
@@ -3259,17 +2527,6 @@ __attribute__((noinline, optimize("Os"))) static void routeDraw(UBYTE *pTop, con
 			case ROUTE_ISLAND:                                  // world 2: land, olive, on the sea
 				routeBox(pTop, x, m->w, 8, 9, 2, 0);
 				break;
-			case ROUTE_ZONE:                                    // world 2, missions 5-6: a jet zone, a red line over the islands
-				routeBox(pTop, x, m->w, 1, 1, 5, 0);
-				break;
-			case ROUTE_RADAR:                                   // ... and a radar site's tick
-				routeBox(pTop, x - 1, 3, 2, 2, 4, 0);
-				break;
-			case ROUTE_DECK:                                    // mission 5's ship deck: a blue hull on the sea, a cream house aft
-				routeBox(pTop, x, m->w, 8, 9, 7, 0);
-				routeBox(pTop, x + m->w - 3, 2, 6, 7, 4, 0);
-				routeBox(pTop, x + 2, 1, 7, 7, 3, 0);
-				break;
 			case ROUTE_HERE:                                    // you are here: a yellow arrow
 				routeBox(pTop, x - 2, 5, 0, 0, 6, 0);
 				routeBox(pTop, x - 1, 3, 1, 1, 6, 0);
@@ -3279,21 +2536,11 @@ __attribute__((noinline, optimize("Os"))) static void routeDraw(UBYTE *pTop, con
 	}
 }
 
-__attribute__((noinline, optimize("Os"))) static void routeCreate(void) {
-	tRouteMark pMarks[ROUTE_MARKS];
-	if(logicIsW2(&s_sGame)) {
-		for(UBYTE m = 0; m < MISSION_COUNT; ++m) routeDraw((UBYTE *)s_pRouteOver[m], pMarks, logicRouteMapFor(&s_sGame, m, pMarks));
-	}
-	else routeDraw(s_pRouteImg, pMarks, logicRouteMap(&s_sGame, pMarks));
-}
-
 // The card's first picture in a buffer (the blitter done): the map copied in
 __attribute__((noinline)) static void routeShow(UBYTE ubBfr) {
-	// (world 2, once its art is loaded: this mission's map, made at the load)
-	const ULONG *pImg = logicIsW2(&s_sGame) && s_sGame.world == s_ubWorld ? s_pRouteOver[s_sGame.mission] : (const ULONG *)s_pRouteImg;
+	const ULONG *pSrc = (const ULONG *)s_pRouteImg;
 	UBYTE *pRow = s_pFb[ubBfr]->Planes[0] + s_pFbRowOffs[ROUTE_Y] + (FB_X0 + ROUTE_X0) / 8;
 	for(UBYTE y = 0; y < ROUTE_H * FB_BPP; ++y, pRow += FB_PLANE_BYTES) {
-		const ULONG *pSrc = pImg + y * (ROUTE_ROW_BYTES / 4);
 		ULONG *pDst = (ULONG *)pRow;   // (even addresses: longs are fine on a 68000)
 		for(UBYTE k = 0; k < ROUTE_ROW_BYTES / 4; ++k) *pDst++ = *pSrc++;
 	}
@@ -3366,104 +2613,33 @@ __attribute__((noinline, optimize("Os"))) static void diskArtLoad(void) {
 // half-loaded or of a list for the other world's art is seen. World 2's strip
 // ring is allocated here and freed when the game leaves world 2.
 static void world2Gradients(void);
-
-// A mission's own BOBs (SPEC 11, "World 2, slice 2": the per-mission set): the block of the previous mission's part freed, a block
-// of this one's size made, its file read into it (the OS is on, the display off: the caller turned it off) and its BOBs bound. Mission 4
-// has none (its block is freed, s_ubMPart 0). The deck (5,760 bytes) is not in chip in mission 6, nor the freighter and the destroyer (30,368) in mission 5.
-__attribute__((noinline, optimize("Os"))) static void missionSetRead(UBYTE ubMission) {
-	if(s_pW2M) memFree(s_pW2M, s_ulW2MBytes);
-	s_pW2M = 0;
-	s_ulW2MBytes = 0;
-	s_ubMPart = 0;
-	if(!ubMission) return;   // (mission 4's BOBs are all in the common set)
-	s_ulW2MBytes = ubMission == 1 ? WORLD2M5_BYTES : WORLD2M6_BYTES;
-	s_pW2M = memAllocChipClear(s_ulW2MBytes);
-	CHIP_CHECK(s_pW2M, "the mission's BOBs");
-	if(agkLoadFile(ubMission == 1 ? "world2x5.bin.pk" : "world2x6.bin.pk", s_pW2M, s_ulW2MBytes) != s_ulW2MBytes) agkPrint("AGK ERR world2 mission art missing\n");
-	bobsBindMission(ubMission);
-	s_ubMPart = ubMission;
-}
-
-// At the start of the first picture of a mission whose part is not in chip (a card of mission 5 or 6 after another mission): the same
-// skipped picture and the same two pictures with the bitplanes off as a world's load, so the mission's first picture is not
-// slower for it (the floppy read, the templates and the crop all happen here, before it)
-__attribute__((noinline, optimize("Os"))) static void missionSetLoad(void) {
-	systemSetDmaMask(DMAF_RASTER | DMAF_SPRITE, 0);
-	missionSetRead(s_sGame.mission);
-	s_ubRasterOff = 2;
-	s_pListMission[0] = s_pListMission[1] = 0xFF;   // both game lists written again
-	agkState("mission set", s_sGame.world * MISSION_COUNT + s_sGame.mission + 1);
-	agkState("w2 chipfree", (LONG)(AvailMem(MEMF_CHIP) >> 10));
-	agkState("w2 chipbytes", (LONG)AvailMem(MEMF_CHIP));
-	agkEnd();
-	agkPerfSkip();
-}
-
-static void world3Gradients(void);
 __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	systemSetDmaMask(DMAF_RASTER | DMAF_SPRITE, 0);
 	UBYTE *pArena = s_pDiskArt + ARENA_OFFS;
-	// (the boot splash's chip went at the title, genericProcess: SPEC v1.40: no free here, and no W3_KEEP_SPLASH measuring switch)
-	if(s_isRingAlloc && ubWorld != 1) {
-		memFree(s_pStripMem, 3 * STRIP_PLANE_BYTES);   // (world 2's ring goes when the game leaves world 2)
-		s_isRingAlloc = 0;
-	}
-	if(ubWorld != 1) {   // (world 2's own blocks: slice 2's common and mission BOBs, the freighter's bar)
-		if(s_pW2X) memFree(s_pW2X, WORLD2X_BYTES);
-		s_pW2X = 0;
-		if(s_pW2M) memFree(s_pW2M, s_ulW2MBytes);
-		s_pW2M = 0;
-		s_ulW2MBytes = 0;
-		s_ubMPart = 0xFF;
-		for(UBYTE b = 0; b < 2; ++b) { s_pSinkBar[b] = 0; sinkBarDraw(s_pRadarArea[b].pD, 0, 0); }   // (no freighter's bar in the other worlds' HUD)
-	}
-	if(ubWorld == W3_WORLD) {
-		if(agkLoadFile("world3.bin.pk", pArena, WORLD3_BYTES) != WORLD3_BYTES) agkPrint("AGK ERR world3 art missing\n");
-		s_pW3Grad = (UWORD *)(pArena + WORLD3_GRAD_OFFS);
-		world3Gradients();
-		ULONG *pRing = (ULONG *)(pArena + WORLD3_RING_OFFS);   // (the ring is in the arena: cleared, the strip draws into it)
-		for(ULONG k = 0; k < 3UL * STRIP3_PLANE_BYTES / 4; ++k) pRing[k] = 0;
-		s_pStripMem = (UBYTE *)pRing;
-		s_ulStripPlane = STRIP3_PLANE_BYTES;
-		s_sStrip.Rows = STRIP3_ROWS;
-		s_ubStripFillRate = 1;   // (a column is 9 blits: one a picture keeps the first pictures under the limit; 22 pictures, under the card)
-		s_pCloudsBm = &s_sW3Far;
-		s_pFarBm = &s_sW3Far;
-		s_wStripFirst = -100;   // (a jump: the span drawn again)
-	}
-	else if(ubWorld) {
+	if(ubWorld) {
 		static UBYTE isGradients;
 		if(!isGradients) {
 			isGradients = 1;
 			world2Gradients();
 		}
-		if(!s_isRingAlloc) {
+		if(!s_pStripMem) {
 			s_pStripMem = memAllocChipClear(3 * STRIP_PLANE_BYTES);
 			CHIP_CHECK(s_pStripMem, "world 2's terrain ring");
-			s_isRingAlloc = 1;
 		}
-		s_ulStripPlane = STRIP_PLANE_BYTES;
-		s_sStrip.Rows = STRIP_ROWS;
-		s_ubStripFillRate = STRIP_FILL_PER_FRAME;
-		if(!s_pW2X) {   // slice 2's common BOBs (the radar site...): a block of their own, so the boot, the title and world 1 are as they were
-			s_pW2X = memAllocChipClear(WORLD2X_BYTES);
-			CHIP_CHECK(s_pW2X, "world 2's slice 2 BOBs");
-		}
-		if(agkLoadFile("world2x.bin.pk", s_pW2X, WORLD2X_BYTES) != WORLD2X_BYTES) agkPrint("AGK ERR world2x art missing\n");
 		if(agkLoadFile("world2.bin.pk", pArena, WORLD2_BYTES) != WORLD2_BYTES) agkPrint("AGK ERR world2 art missing\n");
 		s_pCloudsBm = &s_sW2Clouds;
 		s_pFarBm = &s_sW2Far;
 		s_wStripFirst = -100;   // (a jump: the span drawn again)
 	}
 	else {
+		if(s_pStripMem) memFree(s_pStripMem, 3 * STRIP_PLANE_BYTES);
 		s_pStripMem = 0;
 		if(agkLoadFile("world1.bin.pk", pArena, WORLD1_BANDS_BYTES) != WORLD1_BANDS_BYTES) agkPrint("AGK ERR world1 art missing\n");
 		s_pCloudsBm = s_pW1CloudsBm;
 		s_pFarBm = s_pMountains;
 	}
-	for(UBYTE p = 0; p < 3; ++p) s_sStrip.Planes[p] = s_pStripMem ? s_pStripMem + p * s_ulStripPlane + 2 : 0;
+	for(UBYTE p = 0; p < 3; ++p) s_sStrip.Planes[p] = s_pStripMem ? s_pStripMem + p * STRIP_PLANE_BYTES + 2 : 0;
 	bobsBind(ubWorld);   // (the world's own BOBs: their art is loaded, their templates made)
-	if(ubWorld == 1) missionSetRead(s_sGame.mission);   // (the mission's own part, in this same skipped picture: a card for mission 5 or 6 starts the game from the debug keys)
 	routeCreate();   // (this world's card map)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)
@@ -3471,52 +2647,8 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	agkState("world", ubWorld + 1);
 	agkState("mission", ubWorld * MISSION_COUNT + s_sGame.mission + 1);
 	agkEnd();
-	if(ubWorld) {   // the chip budget of the world's play, to the byte (the perf report's "AGK mem" is in KB)
-		agkState(ubWorld == W3_WORLD ? "w3 chipfree" : "w2 chipfree", (LONG)(AvailMem(MEMF_CHIP) >> 10));
-		agkState(ubWorld == W3_WORLD ? "w3 chipbytes" : "w2 chipbytes", (LONG)AvailMem(MEMF_CHIP));
-		agkEnd();
-	}
-	agkPrint(ubWorld == W3_WORLD ? "AGK world 3 loaded\n" : ubWorld ? "AGK world 2 loaded\n" : "AGK world 1 loaded\n");
+	agkPrint(ubWorld ? "AGK world 2 loaded\n" : "AGK world 1 loaded\n");
 	agkPerfSkip();
-	// (the loads above ran for several frames, with the OS on: the rest of this picture, and so the pictures after it,
-	// start at a vertical blank, not wherever the last read ended)
-}
-
-// World 3's bitmaps and tables in the arena (blank until worldLoad)
-__attribute__((noinline, optimize("Os"))) static void world3Create(void) {
-	UBYTE *pArena = s_pDiskArt + ARENA_OFFS;
-	tBitMap *pBm = &s_sW3Far;
-	pBm->BytesPerRow = (UWORD)(W3_FAR_W / 8 * 3);
-	pBm->Rows = W3_FAR_H;
-	pBm->Flags = BMF_INTERLEAVED;
-	pBm->Depth = 3;
-	for(UBYTE p = 0; p < 3; ++p) pBm->Planes[p] = (void *)(pArena + WORLD3_FAR_OFFS + p * (W3_FAR_W / 8));
-	s_pW3TileTab = pArena + WORLD3_TILETAB_OFFS;
-	s_pW3Tiles = pArena + WORLD3_TILES_OFFS;
-	s_pW3Fills = pArena + WORLD3_FILLS_OFFS;
-	s_pW3Plan = pArena + WORLD3_PLAN_OFFS;
-	s_uwHazeStride = s_isAga ? 5 : 2;
-}
-
-// World 3's sky (top to H, lines 24-129) and haze (H to V, lines 130-255) per mission: OCS line-dithered, AGA in 24 bits;
-// into the arena, at each load
-__attribute__((noinline, optimize("Os"))) static void world3Gradients(void) {
-	for(UBYTE m = 0; m < MISSION_COUNT; ++m) {
-		UWORD *pSky = s_pW3Grad + (UWORD)m * W3_GRAD_WORDS, *pSkyLo = pSky + W3_SKY_LINES;
-		UWORD *pHaze = pSkyLo + W3_SKY_LINES, *pHazeLo = pHaze + W3_HAZE_LINES;
-		logicGradFill(g_pW3SkyTop[m], g_pW3SkyH[m], W3_SKY_LINES, pSky);
-		logicGradFill(g_pW3SkyH[m], g_pW3SkyV[m], W3_HAZE_LINES, pHaze);
-		for(UBYTE y = 0; s_isAga && y < W3_SKY_LINES; ++y) {
-			ULONG c = logicGrad24(g_pW3SkyTop24[m], g_pW3SkyH24[m], y, W3_SKY_LINES);
-			pSky[y] = (UWORD)(((c >> 12) & 0xF00) | ((c >> 8) & 0x0F0) | ((c >> 4) & 0x00F));
-			pSkyLo[y] = (UWORD)(((c >> 8) & 0xF00) | ((c >> 4) & 0x0F0) | (c & 0x00F));
-		}
-		for(UBYTE j = 0; s_isAga && j < W3_HAZE_LINES; ++j) {
-			ULONG c = logicGrad24(g_pW3SkyH24[m], g_pW3SkyV24[m], j, W3_HAZE_LINES);
-			pHaze[j] = (UWORD)(((c >> 12) & 0xF00) | ((c >> 8) & 0x0F0) | ((c >> 4) & 0x00F));
-			pHazeLo[j] = (UWORD)(((c >> 8) & 0xF00) | ((c >> 4) & 0x0F0) | (c & 0x00F));
-		}
-	}
 }
 
 // At startup: world 2's bitmaps in the arena (blank until worldLoad)
@@ -3549,9 +2681,6 @@ __attribute__((noinline, optimize("Os"))) static void world2Gradients(void) {
 	for(UBYTE m = 0; m < MISSION_COUNT; ++m) {
 		logicGradFill(g_pW2SkyTop[m], g_pW2SkyH[m], FLOOR_Y - PLAY_TOP, s_pW2Sky[m]);
 		logicGradFill(g_pW2SkyH[m], g_pW2SeaC[m], SEA_LINES, s_pW2SeaBg[m]);
-		for(UBYTE k = 0; k < 4; ++k)
-			for(UBYTE lv = 0; lv < 3; ++lv) s_pSeaPenCol[m][k][lv] = logicSeaLighten(g_pW2SeaPal[m][4 + k], lv);
-		for(UBYTE i = 0; i < BASE_TAB_N; ++i) s_pBaseTab[m][i] = 0xFFFF;   // (filled as the wave first needs each colour: basePens)
 		for(UBYTE y = 0; s_isAga && y < FLOOR_Y - PLAY_TOP; ++y) {
 			ULONG c = logicGrad24(g_pW2SkyTop24[m], g_pW2SkyH24[m], y, FLOOR_Y - PLAY_TOP);
 			s_pW2Sky[m][y] = (UWORD)(((c >> 12) & 0xF00) | ((c >> 8) & 0x0F0) | ((c >> 4) & 0x00F));
@@ -3671,7 +2800,7 @@ __attribute__((noinline)) static void skyUpdate(UBYTE ubBfr) {
 	UBYTE isW2 = s_ubWorld && g->state != GS_TITLE;
 	UBYTE isStars = !isW2 && logicSkyDotsAreStars(g->mission);
 	UWORD *pDots = s_pDotList[ubBfr][isStars];
-	const UWORD *pPal = isW2 ? (s_ubWorld == W3_WORLD ? g_pW3SkyDotPal[g->mission] : g_pW2SkyDotPal[g->mission]) : g_pMissionSkyDotPal[g->mission];
+	const UWORD *pPal = isW2 ? g_pW2SkyDotPal[g->mission] : g_pMissionSkyDotPal[g->mission];
 	UWORD uwColor31 = isStars ? logicStarTwinkle(g) : pPal[2];   // (twinkles)
 	if(s_isAga) {
 		// colours 29-31 from the copper: a CPU write landing between a sky
@@ -3820,18 +2949,8 @@ __attribute__((noinline)) static void weatherUpdate(void) {
 // sample-and-hold images sit at 12 kHz instead of gliding through the ears' keenest 4-8 kHz.
 // SPEC section 9 (rotor v4).
 
-// The channel is also CLAIMED in ptplayer (SPEC section 9, rotor channel claim): the rotor is a looped
-// "effect" of the highest priority there, so the automatic channel choice of an effect (soundPlay) can
-// never pick it. Without the claim, an effect with both effect channels (1, 3) busy and no higher
-// priority on them took channel 2 (reserved by the mask only when a song is playing and the stale
-// per-channel counts say so), and when it ended ptplayer left the channel looping the effect's samples:
-// the HQ's "saved" arpeggio hung on for the rest of the game and the rotor never came back.
-// ptplayer's own looped effects skip the first word of the sample (the idle word): the wave starts 2
-// bytes in.
 #define ROTOR_CHANNEL 2
-#define ROTOR_ALLOC (ROTOR_SAMPLES + 2)
-static BYTE *s_pRotorWave;   // chip RAM: an idle word, then the loop
-static tPtplayerSfx s_sRotorSfx;
+static BYTE *s_pRotorWave;   // chip RAM
 
 static UBYTE s_isRotorPending;
 
@@ -3839,29 +2958,24 @@ static UBYTE s_isRotorPending;
 // at startup it pushed AROS past the harness's boot window)
 static void rotorSetup(void) {
 	s_isRotorPending = 0;
-	logicRotorSynth((int8_t *)s_pRotorWave + 2);
+	logicRotorSynth((int8_t *)s_pRotorWave);
 	agkPerfSkip();                                    // (more than a frame of work, on purpose)
 }
 
-// (ptplayer starts the channel on its next tick: wave, length, period, volume 0; rotorUpdate then writes
-// the period and volume, the only registers it touches, from the first frame)
-static void rotorClaim(void) {
-	if(!s_pRotorWave) return;
-	ptplayerSfxPlayLooped(&s_sRotorSfx, ROTOR_CHANNEL, 0);
-}
-
 static void rotorCreate(void) {
-	s_pRotorWave = memAllocChipClear(ROTOR_ALLOC);  // silent until rotorSetup fills it
+	s_pRotorWave = memAllocChipClear(ROTOR_SAMPLES);  // silent until rotorSetup fills it
 	if(!s_pRotorWave) {
 		agkPrint("AGK ERR out of chip RAM: the rotor's wave (no rotor sound)\n");
 		return;
 	}
 	s_isRotorPending = 1;
 	ptplayerSetChannelsForPlayer(0xF & ~(1 << ROTOR_CHANNEL));
-	s_sRotorSfx.pData = (UWORD *)s_pRotorWave;
-	s_sRotorSfx.uwWordLength = ROTOR_ALLOC / 2;
-	s_sRotorSfx.uwPeriod = logicRotorHwPeriod(591);   // (the hover)
-	rotorClaim();
+	volatile struct AudChannel *pAud = &g_pCustom->aud[ROTOR_CHANNEL];
+	pAud->ac_ptr = (UWORD *)s_pRotorWave;
+	pAud->ac_len = ROTOR_SAMPLES / 2;
+	pAud->ac_vol = 0;
+	pAud->ac_per = logicRotorHwPeriod(591);   // (the hover; rotorUpdate takes over from the first frame)
+	g_pCustom->dmacon = DMAF_SETCLR | (DMAF_AUD0 << ROTOR_CHANNEL);
 }
 
 // The rules (period, volume, the spin-up) are logic.c's, unit tested
@@ -3873,11 +2987,9 @@ __attribute__((noinline)) static void rotorUpdate(void) {
 }
 
 static void rotorDestroy(void) {
-	if(!s_pRotorWave) return;
-	ptplayerSfxStopOnChannel(ROTOR_CHANNEL);
 	g_pCustom->dmacon = DMAF_AUD0 << ROTOR_CHANNEL;
 	g_pCustom->aud[ROTOR_CHANNEL].ac_vol = 0;
-	memFree(s_pRotorWave, ROTOR_ALLOC);
+	memFree(s_pRotorWave, ROTOR_SAMPLES);
 }
 
 // ---------------------------------------------------------------- sound ---
@@ -3891,10 +3003,7 @@ static void musicFor(UBYTE ubState) {
 	if(!s_isMusicOn) ubSong = 0xFF;
 	if(ubSong == s_ubSong) return;
 	s_ubSong = ubSong;
-	if(ubSong == 0xFF) {
-		soundMusicStop();
-		rotorClaim();   // (ptplayerStop frees every channel's effect claim, the rotor's too)
-	}
+	if(ubSong == 0xFF) soundMusicStop();
 	else songStart(ubSong);
 }
 
@@ -4007,7 +3116,6 @@ __attribute__((optimize("Os"))) void genericCreate(void) {   // (startup: small 
 
 	diskArtCreate();   // the bands and the chopper's frames: blank until diskArtLoad
 	world2Create();    // world 2's bitmaps in the same block's band region, its gradients
-	world3Create();    // world 3's, over the same arena
 	// The sky per mission and line: OCS line-dithered, the A1200's 24-bit below
 	_Static_assert(SKY_END - PLAY_TOP == SKY_LINES, "the sky table is logic.c's");
 	for(UBYTE m = 0; m < MISSION_COUNT; ++m) logicSkyFillDither(m, s_pSky[m]);
@@ -4024,11 +3132,6 @@ __attribute__((optimize("Os"))) void genericCreate(void) {   // (startup: small 
 		s_uwCopCount = (UWORD)(COP_RAW_COUNT_AGA + W2_COP_AGA_MORE);
 	}
 
-	{
-		// (world 3's list is the biggest: a haze MOVE on every strip line as well as a sky MOVE on every line above)
-		UWORD uwW3 = s_isAga ? W3_COP_AGA : W3_COP_OCS;
-		if(uwW3 > s_uwCopCount) s_uwCopCount = uwW3;
-	}
 	s_pView = viewCreate(0,
 		TAG_VIEW_GLOBAL_PALETTE, 1,
 		TAG_VIEW_COPLIST_MODE, VIEW_COPLIST_MODE_RAW,
@@ -4140,34 +3243,9 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 		agkState("barracks open", g->evBarracks - 1);
 		agkEnd();
 	}
-	if(g->evRadar) {
-		agkState("radar down", g->evRadar - 1);
-		agkState("radar zones", logicRadarZones(g, (tZone[RADAR_MAX]){{0}}, 0));
-		agkEnd();
-	}
 	if(g->events & EV_CRASH) agkPrint("AGK chopper lost\n");
 	if(g->events & EV_SHRUG) agkPrint("AGK hit ignored (invincible)\n");
 	if(g->events & EV_TANKTELL) agkPrint("AGK tank tell\n");
-	if(g->events3) {   // (one test a picture in world 1)
-		if(g->events3 & EV3_SINKSTAGE) { agkState("sink stage", g->sinkStage); agkEnd(); }
-		if(g->events3 & EV3_SUNK) { agkState("sunk lost", g->deckLost); agkEnd(); }
-		if(g->events3 & EV3_WINCHSTART) agkPrint("AGK winch start\n");
-		if(g->events3 & EV3_WINCHBOARD) { agkState("winch board", g->aboard); agkEnd(); }
-		if(g->events3 & EV3_GUSTTELL) agkPrint("AGK gust tell\n");
-		if(g->events3 & EV3_GUST) agkPrint("AGK gust start\n");
-	}
-	if(g->events3) {   // (the strait destroyer and the zone bonus: SPEC 11, slice E)
-		if(g->events3 & EV4_TURTELL) agkPrint("AGK destroyer tell\n");
-		if(g->events3 & EV4_TURFIRE) agkPrint("AGK destroyer fire\n");
-		if(g->events3 & EV4_TURDOWN) { agkState("turret down", (LONG)((!g->turHp[0]) + (!g->turHp[1]))); agkEnd(); }
-		if(g->events3 & EV4_DESTDOWN) agkPrint("AGK destroyer down\n");
-		if(g->events3 & EV4_DESTOPEN) agkPrint("AGK destroyer open\n");
-		if(g->events3 & EV4_BARTELL) agkPrint("AGK barrage tell\n");
-		if(g->events3 & EV4_BARFIRE) agkPrint("AGK barrage fire\n");
-		if(g->events3 & EV4_AATELL) agkPrint("AGK flak tell\n");
-		if(g->events3 & EV4_AABURST) agkPrint("AGK flak burst\n");
-		if(g->events3 & EV4_ZONE) agkPrint("AGK zone clear\n");
-	}
 	if(g->events2 & EV2_BOATTELL) agkPrint("AGK boat tell\n");
 	if(g->events2 & EV2_BOATFIRE) agkPrint("AGK boat fire\n");
 	if(g->events2 & EV2_SPLASH) agkPrint("AGK splash\n");
@@ -4176,12 +3254,6 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 	if(g->events2 & EV2_JETFIRE) agkPrint("AGK jet fire\n");
 	if(g->events2 & EV2_DAMAGE) agkPrint("AGK chopper damaged\n");
 	if(g->events2 & EV2_REPAIR) agkPrint("AGK chopper repaired\n");
-	// the bomb prompt starting and ending (tests/hint.agk): "AGK hint=bomb", "=stance", "=none"
-	static UBYTE s_ubHintSeen;
-	if(g->hint != s_ubHintSeen) {
-		s_ubHintSeen = g->hint;
-		agkPrint(g->hint == HINT_BOMB ? "AGK hint=bomb\n" : g->hint == HINT_STANCE ? "AGK hint=stance\n" : "AGK hint=none\n");
-	}
 	if(s_ubScrollTrace) {
 		// the mountains' and hills' fine scroll as written to the copper: the
 		// quarter pixels (BPLCON1 bits 13-12, AGA; always 0 on OCS)
@@ -4248,7 +3320,6 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 		agkState("rotorPer", logicRotorPeriod(g));
 		agkState("rotorHw", logicRotorHwPeriod(logicRotorPeriod(g)));
 		agkState("rotorVol", logicRotorVolume(g));
-		agkState("bspread", s_ubBaseSpread);
 		agkEnd();
 		if(g->demo && g->state != ubStateBefore) agkPrint("AGK demo\n");
 	}
@@ -4333,20 +3404,12 @@ void genericProcess(void) {
 	else if(s_ubSongsPending) songsLoad();
 	if(s_isRotorPending) rotorSetup();
 	if(s_ubAfterSplash < 3 && ++s_ubAfterSplash == 2) {
-		// the game's copper list is showing now (the screen still black): the logo's 47 KB go, then
-		// the colours are back. Nothing shows the logo again (no attract page, no credits, not the
-		// card or the hall of fame use it), and 47 KB of chip RAM were held for the whole game: world 1
-		// plays with that much more room, and the worlds after it start from there. ACE's memFree
-		// switches the OS on and off for each free (three of them froze the title for ~6 frames when
-		// they came after its colours): all three in one trip through the OS, before the colours,
-		// is two frames with nothing to see (like the floppy loads), and a long frame to the meter.
-		systemUse();
-		splashDestroy();
-		systemUnuse();
-		agkPerfSkip();
-		agkPrint("AGK splash freed\n");
+		// the game's copper list is showing now: its colours back, the logo freed
 		if(s_isAga) agaWaitPaletteWindow();
 		for(UBYTE i = 1; i < 32; ++i) g_pCustom->color[i] = s_pVPort->pPalette[i];
+		// The splash's 47 KB stay allocated until the game quits (genericDestroy):
+		// ACE's memFree switches the OS back on for each free, which froze the
+		// title for ~6 frames right as it appeared. Chip RAM has room for it.
 	}
 	UBYTE ubBfr = backBuffer();
 	// (the back list must not be the one the copper still shows: tests/tear.agk)
@@ -4361,7 +3424,6 @@ void genericProcess(void) {
 	agkBlitqPoll();
 	UBYTE ubStateBefore = s_sGame.state;
 	if(!s_isPaused) logicUpdate(&s_sGame, &sIn);
-	if(s_ubWorld == 1 && s_ubMPart != s_sGame.mission && s_sGame.world == s_ubWorld) missionSetLoad();   // (a new mission's own BOBs, before this picture draws them: SPEC 11, slice E)
 	if(s_sGame.state == GS_ENTRY && ubStateBefore != GS_ENTRY) hiKeyFlush();   // (a key held from the game isn't a letter)
 	else if(ubStateBefore == GS_ENTRY && s_sGame.state != GS_ENTRY) hiKeyFlush();   // (an Esc behind another key isn't a quit)
 	msgLayoutClear(ubBfr);
@@ -4440,9 +3502,7 @@ void genericDestroy(void) {
 	skyDestroy();
 	weatherDestroy();
 	chopperDestroy();
-	if(s_pStripMem && s_isRingAlloc) memFree(s_pStripMem, 3 * STRIP_PLANE_BYTES);
-	if(s_pW2X) memFree(s_pW2X, WORLD2X_BYTES);
-	if(s_pW2M) memFree(s_pW2M, s_ulW2MBytes);
+	if(s_pStripMem) memFree(s_pStripMem, 3 * STRIP_PLANE_BYTES);
 	memFree(s_pDiskArt, DISK_ART_ALLOC);   // (the bands, the BOBs and the chopper's frames)
 	for(UBYTE b = 0; b < 2; ++b) memFree(s_pTitleList[b], s_uwTitleCopCount * sizeof(tCopCmd));
 	if(s_pTitleLogo) memFree(s_pTitleLogo, s_ulTitleLogoBytes);

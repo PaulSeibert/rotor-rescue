@@ -2,7 +2,6 @@
 // (c) 2026 Desert Palms Software. Game by Paul Ross Seibert.
 
 #include "logic.h"
-#include "world3_map.h"   // world 3's pilot map and its scenery (art/tools/make_world3_disk.py)
 
 // Code that runs between games (menus, the hall of fame): small, not inlined
 // into the per-frame update (the A500's slow RAM is nearly full)
@@ -19,10 +18,6 @@ const uint8_t g_pBobW[BOB_TYPES] = {
 	[BOB_SHADOW] = 32, [BOB_SMOKE] = 16,
 	[BOB_W2_BARRACKS] = 51, [BOB_PATROL] = 43, [BOB_GUNBOAT] = 61, [BOB_PAD48] = 48,
 	[BOB_PAD64] = 64, [BOB_PAD80] = 80, [BOB_PAD96] = 96, [BOB_PAD_LAMP] = 5, [BOB_SPLASH] = 24, [BOB_W2_JET] = 32,
-	[BOB_RADAR] = 33, [BOB_SOCK] = 10, [BOB_DECK] = 124, [BOB_ROPE] = 8, [BOB_HOOK] = 8, [BOB_CLIMB] = 16, [BOB_FRTR] = 128, [BOB_SPRAY] = 24,
-	[BOB_DHULL] = 154, [BOB_DHULL0] = 48, [BOB_DHULL1] = 48, [BOB_DHULL2] = 48, [BOB_DHULL3] = 10, [BOB_TURRET] = 32, [BOB_THIT] = 32, [BOB_AAGUN] = 12,
-	[BOB_BARRAGE] = 24, [BOB_CAP] = 34,
-	[BOB_W3_LODGE] = 52, [BOB_W3_NEST] = 30,
 };
 const uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_HANGAR] = 40, [BOB_FENCE] = 32, [BOB_BARRACKS] = 28, [BOB_TANK] = 14,
@@ -31,10 +26,6 @@ const uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_SHADOW] = 4, [BOB_SMOKE] = 8,
 	[BOB_W2_BARRACKS] = 31, [BOB_PATROL] = 17, [BOB_GUNBOAT] = 30, [BOB_PAD48] = PAD_ROWS,
 	[BOB_PAD64] = PAD_ROWS, [BOB_PAD80] = PAD_ROWS, [BOB_PAD96] = PAD_ROWS, [BOB_PAD_LAMP] = 5, [BOB_SPLASH] = 24, [BOB_W2_JET] = 12,
-	[BOB_RADAR] = 39, [BOB_SOCK] = 20, [BOB_DECK] = 30, [BOB_ROPE] = 40, [BOB_HOOK] = 12, [BOB_CLIMB] = 12, [BOB_FRTR] = 36, [BOB_SPRAY] = 12,
-	[BOB_DHULL] = 44, [BOB_DHULL0] = 44, [BOB_DHULL1] = 44, [BOB_DHULL2] = 44, [BOB_DHULL3] = 44, [BOB_TURRET] = 19, [BOB_THIT] = 19, [BOB_AAGUN] = 12,
-	[BOB_BARRAGE] = 12, [BOB_CAP] = 10,
-	[BOB_W3_LODGE] = 32, [BOB_W3_NEST] = 24,
 };
 // (world 2's frames are the ones the floppy set carries: art/tools/make_world_disk.py picks
 // them from the art: one wake frame a facing and the patrol boat's tell a facing, the gunboat's fire frame is its second tell's,
@@ -46,10 +37,6 @@ const uint8_t g_pBobFrames[BOB_TYPES] = {
 	[BOB_SHADOW] = SHADOW_SIZES * 2, [BOB_SMOKE] = 3,
 	[BOB_W2_BARRACKS] = 4, [BOB_PATROL] = 4, [BOB_GUNBOAT] = 6, [BOB_PAD48] = 1,
 	[BOB_PAD64] = 1, [BOB_PAD80] = 1, [BOB_PAD96] = 1, [BOB_PAD_LAMP] = 2, [BOB_SPLASH] = 5, [BOB_W2_JET] = 4,
-	[BOB_RADAR] = 4, [BOB_SOCK] = 2, [BOB_DECK] = 2, [BOB_ROPE] = 3, [BOB_HOOK] = 1, [BOB_CLIMB] = 2, [BOB_FRTR] = 4, [BOB_SPRAY] = 3,
-	[BOB_DHULL] = 2, [BOB_DHULL0] = 2, [BOB_DHULL1] = 2, [BOB_DHULL2] = 2, [BOB_DHULL3] = 2, [BOB_TURRET] = 4, [BOB_THIT] = 2, [BOB_AAGUN] = 3,
-	[BOB_BARRAGE] = 3, [BOB_CAP] = 3,
-	[BOB_W3_LODGE] = 3, [BOB_W3_NEST] = 3,   // (the lodge: intact, shot, burning)
 };
 
 // World 2's islands (logic.h): the tile map's "island" lines (art/world2/tilemap.txt), px
@@ -199,7 +186,7 @@ static void tankKilled(tGame *g) {
 	if(g->tankKills < 255) ++g->tankKills;
 	if(g->tankKills <= TANK_QUOTA) {
 		addScore(g, 50);
-		if(g->tankKills == TANK_QUOTA) { g->quotaMsg = QUOTA_MSG_FRAMES; g->quotaKind = 0; }
+		if(g->tankKills == TANK_QUOTA) g->quotaMsg = QUOTA_MSG_FRAMES;
 	}
 }
 
@@ -346,8 +333,8 @@ COLD void logicChopperRespawn(tGame *g) {
 	tChopper *c = &g->chop;
 	uint8_t *p = (uint8_t *)c;
 	for(uint16_t i = 0; i < sizeof(*c); ++i) p[i] = 0;
-	c->x = logicIsW3(g) ? W3_START_X : logicIsW2(g) ? W2_START_X : START_X;
-	c->y = logicIsW3(g) ? logicW3FloorAt(c->x) : GROUND_Y;   // (world 3: on its pad bed)
+	c->x = g->world ? W2_START_X : START_X;
+	c->y = GROUND_Y;
 	c->landed = 1;
 	c->alive = 1;
 	c->face = FACE_LEFT;
@@ -356,24 +343,19 @@ COLD void logicChopperRespawn(tGame *g) {
 	c->prevFire = 1;   // a held fire from the menu doesn't shoot
 	c->prevFire2 = 1;
 	g->unloadTimer = UNLOAD_FRAMES;
-	g->winch = 0;
-	g->winchSlip = 0;
 }
 
 // World 2's boats, placed by the map (docs/CONTENT-PLAN.md 4.2: a garrison is fixed and seen
 // from afar): a stretch of sea each, the armed ones from the skill that meets them. A boat
 // keeps its slot whether it is there or not (a lower skill leaves the slot empty).
 COLD static void padsSet(tGame *g);
-COLD static void radarsPlace(tGame *g);
-COLD static void destroyerPlace(tGame *g);
-static uint16_t gustGap(tGame *g);
 typedef struct { int16_t x0, x1; uint8_t kind, minSkill; } tBoatPlace;
 static const tBoatPlace s_pBoatPlace[MISSION_COUNT][BOAT_MAX] = {
 	{{560, 980, BOAT_PATROL, 0}, {1690, 1890, BOAT_GUN, 1}, {2450, 2900, BOAT_GUN, 2}, {3620, 3960, BOAT_PATROL, 0}},
-	{{560, 1000, BOAT_GUN, 1}, {2450, 2680, BOAT_GUN, 1}, {0, 0, BOAT_GUN, 1}, {2680, 2900, BOAT_GUN, 3},
+	{{560, 1000, BOAT_GUN, 1}, {1690, 1890, BOAT_GUN, 1}, {2450, 2680, BOAT_GUN, 1}, {2680, 2900, BOAT_GUN, 3},
 		{3620, 3960, BOAT_PATROL, 0}},
-	{{540, 1020, BOAT_GUN, 1}, {0, 0, BOAT_GUN, 1}, {0, 0, BOAT_GUN, 1}, {0, 0, BOAT_GUN, 2},
-		{560, 780, BOAT_GUN, 4}, {3620, 3960, BOAT_PATROL, 0}},   // (the strait's two slots are the destroyer's, slice E)
+	{{540, 1020, BOAT_GUN, 1}, {1680, 1900, BOAT_GUN, 1}, {2440, 2680, BOAT_GUN, 1}, {2680, 2910, BOAT_GUN, 2},
+		{560, 780, BOAT_GUN, 4}, {3620, 3960, BOAT_PATROL, 0}},
 };
 
 COLD static void boatsPlace(tGame *g) {
@@ -385,7 +367,7 @@ COLD static void boatsPlace(tGame *g) {
 	for(uint8_t i = 0; i < BOAT_MAX; ++i) {
 		tBoat *b = &g->pBoats[i];
 		const tBoatPlace *p = &s_pBoatPlace[g->mission][i];
-		b->active = logicIsW2(g) && p->x1 && ubSkill >= p->minSkill;
+		b->active = g->world && p->x1 && ubSkill >= p->minSkill;
 		if(!b->active) continue;
 		b->kind = p->kind;
 		b->x0 = p->x0;
@@ -414,27 +396,11 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->wxDrift = 0;
 	// (world 2's barracks stand on its four islands, the people wander about half way to the pad)
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
-		g->pBarracks[b].x = logicIsW3(g) ? (int16_t)-1000 : logicIsW2(g) ? g_pIslands[b].barracksX : s_pBarracksX[b];   // (world 3's pilot: no barracks)
-		g->pBarracks[b].wx = logicIsW2(g) ? (int16_t)((g_pIslands[b].barracksX + g_pIslands[b].padX) >> 1) : g->pBarracks[b].x;
+		g->pBarracks[b].x = g->world ? g_pIslands[b].barracksX : s_pBarracksX[b];
+		g->pBarracks[b].wx = g->world ? (int16_t)((g_pIslands[b].barracksX + g_pIslands[b].padX) >> 1) : g->pBarracks[b].x;
 		g->pBarracks[b].hp = 2;
 		g->pBarracks[b].released = 0;
 		g->pBarracks[b].timer = 0;
-	}
-	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
-	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
-	g->deckTimer = 0;
-	g->winch = 0;
-	g->winchSlip = 0;
-	g->sinkTimer = 0;
-	g->sinkStage = 0;
-	g->sunk = 0;
-	g->deckLost = 0;
-	g->sinkTotal = (g->deckOn && ubMission == 2) ? (uint16_t)(logicSinkSeconds(g->difficulty) * 50) : 0;
-	if(g->deckOn) {
-		tBarracks *pD = &g->pBarracks[DECK_BARRACKS];
-		pD->x = pD->wx = (int16_t)(ubMission == 2 ? FRTR_X + FRTR_BOX_DX + 12 : (DECK_BOX_X0 + DECK_BOX_X1) >> 1);   // (the HUD radar's dot; nothing to shoot open, nobody to release)
-		pD->hp = 0;
-		pD->released = HOSTAGES_PER_BARRACKS;
 	}
 	for(uint8_t i = 0; i < HOSTAGE_COUNT; ++i) {
 		tHostage *h = &g->pHostages[i];
@@ -447,31 +413,20 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	}
 	g->outCount = 0;
 	for(uint8_t i = 0; i < TANK_MAX; ++i) g->pTanks[i].active = 0;
-	for(uint8_t i = 0; i < JET_MAX; ++i) { g->pJets[i].active = 0; g->pJets[i].cool = (uint16_t)((logicIsW2(g) ? W2_JET_FIRST : 100) + i * 120); }
+	for(uint8_t i = 0; i < JET_MAX; ++i) { g->pJets[i].active = 0; g->pJets[i].cool = (uint16_t)((g->world ? W2_JET_FIRST : 100) + i * 120); }
 	g->landFrames = 0; g->airGrace = 0; g->jetWait = 0; g->jetsTrip = 0;
 	for(uint8_t i = 0; i < MINE_MAX; ++i) g->pMines[i].active = 0;
 	for(uint8_t i = 0; i < SHOT_MAX; ++i) g->pShots[i].active = 0;
 	for(uint8_t i = 0; i < ESHOT_MAX; ++i) g->pEShots[i].active = 0;
 	for(uint8_t i = 0; i < BOOM_MAX; ++i) g->pBooms[i].active = 0;
 	boatsPlace(g);
-	radarsPlace(g);
-	destroyerPlace(g);
-	g->gustTell = g->gustOn = g->gustFx = 0;   // (the wind: its first tell no sooner than GUST_FIRST frames into the mission)
-	if(!g->gustSeed) g->gustSeed = 0xB5E1;
-	g->gustTimer = (uint16_t)(GUST_FIRST + gustGap(g) - GUST_GAP_MIN);
 	padsSet(g);
 	logicChopperRespawn(g);
 	logicCameraSnap(g);
 	setState(g, GS_INTRO, INTRO_FRAMES);
 }
 
-COLD static void hintReset(tGame *g) {
-	g->hint = g->hintT = g->hintShowsB = g->hintShowsS = g->bombUses = 0;
-	g->hintCoolB = g->hintCoolS = 0;
-}
-
 COLD void logicStartGame(tGame *g) {
-	hintReset(g);
 	g->lives = LIVES_START;
 	g->score = 0;
 	g->savedTotal = 0;
@@ -480,13 +435,12 @@ COLD void logicStartGame(tGame *g) {
 }
 
 COLD void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission) {
-	if(g->demo || ubWorld >= WORLD_DEBUG_COUNT || ubMission >= MISSION_COUNT) return;
+	if(g->demo || ubWorld >= WORLD_COUNT || ubMission >= MISSION_COUNT) return;
 	if(logicIsMenu(g) || g->state == GS_ENTRY || g->state == GS_OVER || g->state == GS_VICTORY) {
 		g->lives = LIVES_START;
 		g->score = 0;
 		g->savedTotal = 0;
 		g->titleArmed = 0;
-		hintReset(g);
 	}
 	g->world = ubWorld;
 	logicStartMission(g, ubMission);
@@ -533,22 +487,6 @@ static const uint8_t s_pW2JetsTrip[3][DIFFICULTY_MAX + 1] = {
 	{5, 1, 3, 5, 6, 6},
 };
 
-// The strait destroyer (SPEC 11, slice E): a turret's wind-up before each shell (the plan's 28 / 24 / 20 / 18 / 16) and its rest between shells
-// (tell included); an AA gun's wind-up to its burst (the plan's ranging puff 26 / 22 / 18 / 15 / 12) and its rest after a burst
-// (the plan's gap 120 / 100 / 85 / 70 / 60); the flak shots that may be live at once
-static const uint8_t s_pDestTell[DIFFICULTY_MAX + 1] = {20, 28, 24, 20, 18, 16};
-static const uint8_t s_pDestGap[DIFFICULTY_MAX + 1] = {120, 170, 140, 120, 100, 85};
-static const uint8_t s_pAaTell[DIFFICULTY_MAX + 1] = {18, 26, 22, 18, 15, 12};
-static const uint8_t s_pAaGap[DIFFICULTY_MAX + 1] = {85, 120, 100, 85, 70, 60};
-static const uint8_t s_pAaLive[DIFFICULTY_MAX + 1] = {1, 1, 1, 1, 2, 2};
-
-// The winch window by skill (SPEC 11, "Winch and loading polish"; skill 5 is slice C's 24 x 20 box, 0.5 px/frame, no grace); GODMODE as normal
-const uint8_t g_pWinchGrow[DIFFICULTY_MAX + 1] = {8, 16, 12, 8, 4, 0};      // px added to each side of the 24 px box: 56 / 48 / 40 / 32 / 24 wide
-const uint8_t g_pWinchUp[DIFFICULTY_MAX + 1] = {28, 36, 32, 28, 24, 20};    // the box's height above its floor
-const uint8_t g_pWinchTol[DIFFICULTY_MAX + 1] = {16, 24, 20, 16, 12, 8};    // the hover speed limit, 1/16 px a frame (1.5 / 1.25 / 1 / 0.75 / 0.5 px)
-const uint8_t g_pWinchGrace[DIFFICULTY_MAX + 1] = {12, 24, 18, 12, 6, 0};   // frames the rope stays down out of the box
-const uint8_t g_pWinchCatch[DIFFICULTY_MAX + 1] = {8, 12, 12, 8, 0, 0};     // the capture ring (px); 0: no pull and no settle (skill 4-5)
-
 // Every per-difficulty table, for the unit test that index 0 (GODMODE) equals
 // index 3 (normal) in each. A new table goes in this list.
 static const tDiffTable s_pDiffTables[] = {
@@ -574,16 +512,6 @@ static const tDiffTable s_pDiffTables[] = {
 	{"w2JetsTripM4", s_pW2JetsTrip[0], sizeof(s_pW2JetsTrip[0][0])},
 	{"w2JetsTripM5", s_pW2JetsTrip[1], sizeof(s_pW2JetsTrip[0][0])},
 	{"w2JetsTripM6", s_pW2JetsTrip[2], sizeof(s_pW2JetsTrip[0][0])},
-	{"destTell", s_pDestTell, sizeof(s_pDestTell[0])},
-	{"destGap", s_pDestGap, sizeof(s_pDestGap[0])},
-	{"aaTell", s_pAaTell, sizeof(s_pAaTell[0])},
-	{"aaGap", s_pAaGap, sizeof(s_pAaGap[0])},
-	{"aaLive", s_pAaLive, sizeof(s_pAaLive[0])},
-	{"winchGrow", g_pWinchGrow, sizeof(g_pWinchGrow[0])},
-	{"winchUp", g_pWinchUp, sizeof(g_pWinchUp[0])},
-	{"winchTol", g_pWinchTol, sizeof(g_pWinchTol[0])},
-	{"winchGrace", g_pWinchGrace, sizeof(g_pWinchGrace[0])},
-	{"winchCatch", g_pWinchCatch, sizeof(g_pWinchCatch[0])},
 };
 
 const tDiffTable *logicDiffTables(uint8_t *pCount) {
@@ -606,7 +534,6 @@ uint8_t logicTankLimit(const tGame *g) {
 
 uint8_t logicJetsOn(const tGame *g) {
 	if(g->world) {
-		if(logicIsW3(g)) return 0;   // (the pilot has no jets)
 		uint8_t ubFrom = s_pW2JetsFrom[g->mission][g->difficulty];
 		return ubFrom != 255 && g->trip >= ubFrom;
 	}
@@ -614,7 +541,7 @@ uint8_t logicJetsOn(const tGame *g) {
 }
 
 uint8_t logicJetsPossible(const tGame *g) {
-	return logicIsW2(g) && s_pW2JetsFrom[g->mission][g->difficulty] != 255;
+	return g->world && s_pW2JetsFrom[g->mission][g->difficulty] != 255;
 }
 
 uint8_t logicMinesOn(const tGame *g) {
@@ -633,7 +560,7 @@ uint8_t logicBoatTell(const tGame *g) {
 	return s_pBoatTell[g->difficulty];
 }
 uint8_t logicPatrolArmed(const tGame *g) {
-	return logicIsW2(g) && (g->mission >= 1 || g->difficulty >= 3);   // M5 on; M4 too from skill 3 (Paul, 2026-11-14: M4 was too easy)
+	return g->world && (g->mission >= 1 || g->difficulty >= 3);   // M5 on; M4 too from skill 3 (Paul, 2026-11-14: M4 was too easy)
 }
 // A boat's extra speed-up per skill (frames off the pause between shells, on top of the tank table)
 static const int8_t s_pBoatCool[DIFFICULTY_MAX + 1] = {0, 0, 0, -15, -25, -30};
@@ -677,7 +604,7 @@ COLD static uint8_t basePadW2(const tGame *g, int16_t x) {
 
 // (world 1's base pad stays two compares: this runs every frame)
 static inline uint8_t onBasePad(const tGame *g, int16_t x) {
-	return g->world ? (logicIsW3(g) ? logicW3IsPad(x) : basePadW2(g, x)) : (x >= BASE_PAD_X0 && x <= BASE_PAD_X1);
+	return g->world ? basePadW2(g, x) : (x >= BASE_PAD_X0 && x <= BASE_PAD_X1);
 }
 
 uint8_t logicOnBasePad(const tGame *g, int16_t x) {
@@ -689,244 +616,12 @@ uint16_t logicGroundDwell(const tGame *g) {
 }
 
 uint8_t logicJetsTripMax(const tGame *g) {
-	if(g->world) return logicIsW3(g) ? 0 : s_pW2JetsTrip[g->mission][g->difficulty];
+	if(g->world) return s_pW2JetsTrip[g->mission][g->difficulty];
 	return s_pJetsTrip[g->difficulty];
 }
 
 uint8_t logicJetsMax(const tGame *g) {
 	return g->mission >= MISSION_COUNT - 1 ? s_pJetsMaxM3[g->difficulty] : s_pJetsMax[g->difficulty];
-}
-
-const int16_t g_pTurretDx[DEST_TURRETS] = {-7, 122};
-uint8_t logicDestTell(const tGame *g) { return s_pDestTell[g->difficulty]; }
-uint8_t logicDestGap(const tGame *g) { return s_pDestGap[g->difficulty]; }
-uint8_t logicAaTell(const tGame *g) { return s_pAaTell[g->difficulty]; }
-uint8_t logicAaGap(const tGame *g) { return s_pAaGap[g->difficulty]; }
-uint8_t logicAaLive(const tGame *g) { return s_pAaLive[g->difficulty]; }
-
-const uint8_t g_pFrtrFloor[FRTR_STAGES] = {230, 230, 230, 229};
-// The plan's timer table (CONTENT-PLAN 4.4): 120 / 105 / 90 / 75 / 60 s by skill 1-5, GODMODE as normal
-static const uint8_t s_pSinkSecs[DIFFICULTY_MAX + 1] = {90, 120, 105, 90, 75, 60};
-uint8_t logicSinkSeconds(uint8_t ubDifficulty) { return ubDifficulty <= DIFFICULTY_MAX ? s_pSinkSecs[ubDifficulty] : 0; }
-
-// a / b for a < 65536 * b: one DIVU on the 68000 (the maths library has no 16-bit divide)
-static inline uint16_t divu16(uint32_t a, uint16_t b) {
-#if defined(__mc68000__)
-	__asm__("divu.w %1,%0" : "+d"(a) : "dmi"(b));
-	return (uint16_t)a;
-#else
-	return (uint16_t)(a / b);
-#endif
-}
-
-uint8_t logicSinkBar(const tGame *g) {
-	if(!g->deckOn || g->mission != 2 || g->sunk || !g->deckLeft || !g->sinkTotal) return 0;
-	uint16_t uwUnit = (uint16_t)(g->sinkTotal >> 5);
-	return (uint8_t)divu16((uint32_t)(uint16_t)((g->sinkTotal - g->sinkTimer) >> 5) * SINK_BAR_PX, uwUnit ? uwUnit : 1);
-}
-
-// Where the site is (mission 5 the ship, mission 6 the freighter) and where its floor is: the ship's deck edge, or the hold's coaming
-// following the tilt
-static inline int16_t siteLeft(const tGame *g) { return g->mission == 2 ? FRTR_X : DECK_X; }
-static inline int16_t siteFloor(const tGame *g) { return g->mission == 2 ? (int16_t)g_pFrtrFloor[g->sinkStage] : DECK_Y; }
-static inline int16_t siteBoxX0(const tGame *g) { return g->mission == 2 ? FRTR_X + FRTR_BOX_DX : DECK_BOX_X0; }
-
-void logicWinchBox(const tGame *g, int16_t *pX0, int16_t *pX1, int16_t *pTopY) {
-	*pX0 = (int16_t)(siteBoxX0(g) - g_pWinchGrow[g->difficulty]);
-	*pX1 = (int16_t)(siteBoxX0(g) + 23 + g_pWinchGrow[g->difficulty]);
-	*pTopY = (int16_t)(siteFloor(g) - g_pWinchUp[g->difficulty]);
-}
-
-// The people drawn waving on the deck: ceil(waiting * DECK_GROUP_MAX / DECK_PEOPLE), the one on the rope not counted (SPEC 11, "Winch and loading polish")
-_Static_assert(DECK_PEOPLE == 16, "the group's count is a shift by 4");
-uint8_t logicDeckGroup(const tGame *g) {
-	uint8_t ubWaiting = (uint8_t)(g->deckLeft - (g->deckLeft && g->winch >= DECK_ROPE_SET ? 1 : 0));
-	return (uint8_t)((ubWaiting * DECK_GROUP_MAX + DECK_PEOPLE - 1) >> 4);
-}
-
-uint8_t logicGustsOn(const tGame *g) {
-	return logicIsW2(g) && g->mission >= 1 && g->difficulty != 1;
-}
-
-// World 2's wind (SPEC 11, slice B). The gust's own random: a 16-bit xorshift, so the game's LFSR (the jets, the aim) is not disturbed
-// v % (GUST_GAP_MAX - GUST_GAP_MIN + 1) for v < 512: one DIVU on the 68000 (the maths library has no 16-bit modulo)
-static inline uint16_t gustMod(uint16_t v) {
-#if defined(__mc68000__)
-	uint32_t r = v;
-	__asm__("divu.w %1,%0" : "+d"(r) : "dmi"((uint16_t)(GUST_GAP_MAX - GUST_GAP_MIN + 1)));
-	return (uint16_t)(r >> 16);
-#else
-	return (uint16_t)(v % (GUST_GAP_MAX - GUST_GAP_MIN + 1));
-#endif
-}
-
-static uint16_t gustGap(tGame *g) {
-	uint16_t s = g->gustSeed;
-	s ^= (uint16_t)(s << 7);
-	s ^= (uint16_t)(s >> 9);
-	s ^= (uint16_t)(s << 8);
-	g->gustSeed = s;
-	return (uint16_t)(GUST_GAP_MIN + gustMod(s & 511));
-}
-
-// The winch hover (SPEC 11, slice C): the chopper alive in the 24 x 20 box above the ship deck, hardly moving, people left on the deck and
-// room in the cabin. winch counts its frames (saturating); once the rope is set (DECK_ROPE_SET) a person climbs every DECK_PERSON_FRAMES.
-// Out of the box the climb is paused: deckTimer is kept. (Defined before the wind: its tests ask for it.)
-// Skill 4-5: the wind acts anywhere; skill 2-3: not within GUST_BARRACKS_CLEAR px of a barracks
-static uint8_t gustClear(const tGame *g) {
-	if(g->difficulty >= 4) return 1;
-	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
-		if(absw((int16_t)(g->chop.x - g->pBarracks[b].x)) < GUST_BARRACKS_CLEAR) return 0;
-	}
-	return 1;
-}
-
-// The freighter's timer, in play only (not on the card, not while the chopper is down): a stage a quarter of it; at the end it sinks and the
-// people still aboard are lost (killed: the mission's count still reaches 64)
-static void frtrTick(tGame *g) {
-	if(g->sunk || !g->deckLeft || g->state != GS_PLAY) return;
-	++g->sinkTimer;
-	uint16_t uwStep = (uint16_t)(g->sinkTotal >> 2);
-	uint8_t ubStage = g->sinkTimer >= 3 * uwStep ? 3 : g->sinkTimer >= 2 * uwStep ? 2 : g->sinkTimer >= uwStep ? 1 : 0;
-	if(ubStage != g->sinkStage) {
-		g->sinkStage = ubStage;
-		g->events3 |= EV3_SINKSTAGE;
-	}
-	if(g->sinkTimer < g->sinkTotal) return;
-	for(uint8_t k = 0; k < g->deckLeft; ++k) {
-		tHostage *h = &g->pHostages[DECK_BARRACKS * HOSTAGES_PER_BARRACKS + (DECK_PEOPLE - g->deckLeft) + k];
-		h->state = HS_DEAD;
-		h->timer = 0;
-		++g->killed;
-	}
-	g->deckLost = g->deckLeft;
-	g->deckLeft = 0;
-	g->sunk = 1;
-	g->winch = 0;
-	g->events |= EV_DIED;
-	g->events3 |= EV3_SUNK;
-	boomAt(g, (int16_t)(FRTR_X + 64), 232);
-}
-
-__attribute__((noinline)) static void winchUpdate(tGame *g) {
-	tChopper *c = &g->chop;
-	if(g->mission == 2) frtrTick(g);
-	if(!(c->alive && !c->landed && g->deckLeft && !g->sunk && g->aboard < CABIN_MAX)) { g->winch = g->winchSlip = 0; return; }   // (nothing to winch: no grace)
-	uint8_t ubSkill = g->difficulty;
-	int16_t wX0, wX1, wTop, wFloor = siteFloor(g);
-	logicWinchBox(g, &wX0, &wX1, &wTop);
-	int16_t wTol = g_pWinchTol[ubSkill];
-	uint8_t isLow = c->y >= wTop && c->y <= wFloor;
-	uint8_t isIn = isLow && c->x >= wX0 && c->x <= wX1 && absw(c->vx) <= wTol && absw(c->vy) <= wTol;
-	if(!isIn) {
-		// skill 1-3: the capture ring pulls a slow chopper beside the box in, half a pixel a frame (the pad guide's nudge)
-		if(g_pWinchCatch[ubSkill] && isLow && (g->frame & 1) && absw(c->vx) <= 2 * wTol) {
-			if(c->x < wX0 && c->x >= wX0 - g_pWinchCatch[ubSkill]) ++c->x;
-			else if(c->x > wX1 && c->x <= wX1 + g_pWinchCatch[ubSkill]) --c->x;
-		}
-		// the rope stays down for the skill's grace (the climb is paused), then it is drawn up
-		if(g->winch && g->winchSlip < g_pWinchGrace[ubSkill]) ++g->winchSlip;
-		else g->winch = g->winchSlip = 0;
-		return;
-	}
-	g->winchSlip = 0;
-	if(!g->winch) g->events3 |= EV3_WINCHSTART;
-	if(g->winch < 255) ++g->winch;
-	if(g_pWinchCatch[ubSkill] && g->winch >= DECK_ROPE_SET) {   // skill 1-3: settle, a released stick stops twice as fast (less than the stick's push: it never holds)
-		if(c->vx > 0) --c->vx;
-		else if(c->vx < 0) ++c->vx;
-	}
-	if(g->winch < DECK_ROPE_SET || ++g->deckTimer < DECK_PERSON_FRAMES) return;
-	g->deckTimer = 0;
-	g->pHostages[DECK_BARRACKS * HOSTAGES_PER_BARRACKS + (DECK_PEOPLE - g->deckLeft)].state = HS_ABOARD;
-	--g->deckLeft;
-	++g->aboard;
-	g->events |= EV_BOARD;
-	g->events3 |= EV3_WINCHBOARD;
-}
-
-__attribute__((noinline)) static void windUpdate(tGame *g) {
-	if(!logicGustsOn(g)) { g->gustTell = g->gustOn = 0; return; }
-	tChopper *c = &g->chop;
-	if(g->gustTell || g->gustOn) {
-		if(c->landed || g->winch || !c->alive) {   // (a landed or winching chopper is never pushed: what is left is dropped, then a calm)
-			g->gustTell = g->gustOn = 0;
-			g->gustTimer = gustGap(g);
-			return;
-		}
-		if(g->gustTell) {
-			if(!--g->gustTell) { g->gustOn = GUST_FRAMES; g->events3 |= EV3_GUST; }
-			return;
-		}
-		if(gustClear(g)) {
-			subStep(&c->x, GUST_PUSH, &g->gustFx);
-			if(c->x > logicWorldW(g) - 24) c->x = (int16_t)(logicWorldW(g) - 24);
-		}
-		if(!--g->gustOn) g->gustTimer = gustGap(g);
-		return;
-	}
-	if(g->gustTimer) { --g->gustTimer; return; }
-	if(!c->landed && !g->winch && c->alive && !g->airGrace && gustClear(g)) {
-		g->gustTell = GUST_TELL_FRAMES;
-		g->events3 |= EV3_GUSTTELL;
-	}
-}
-
-// A radar site's jet zone (SPEC 11, "World 2, slice 2"): 1200 px around it, cut at the left edge of the map and at the
-// base island's approach (W2_JET_SAFE_X, where no jet starts anyway): what the HUD and the card show red is exactly
-// where a jet can start
-static int16_t zoneLo(int16_t x) { return (int16_t)(x < RADAR_ZONE_HALF ? 0 : x - RADAR_ZONE_HALF); }
-static int16_t zoneHi(int16_t x) { return (int16_t)(x + RADAR_ZONE_HALF > W2_JET_SAFE_X ? W2_JET_SAFE_X : x + RADAR_ZONE_HALF); }
-
-uint8_t logicJetZone(const tGame *g, int16_t x) {
-	if(!logicIsW2(g) || !g->radarCount) return 1;   // (world 1 and mission 4 have no sites: a jet may start anywhere)
-	for(uint8_t i = 0; i < g->radarCount; ++i) {
-		const tRadar *r = &g->pRadars[i];
-		if(r->alive && x >= zoneLo(r->x) && x <= zoneHi(r->x)) return 1;
-	}
-	return 0;
-}
-
-uint8_t logicRadarZones(const tGame *g, tZone *pOut, uint8_t ubAll) {
-	uint8_t n = 0;
-	for(uint8_t i = 0; i < g->radarCount; ++i) {
-		const tRadar *r = &g->pRadars[i];
-		if(!r->alive && !ubAll) continue;
-		pOut[n].lo = zoneLo(r->x);
-		pOut[n].hi = zoneHi(r->x);
-		++n;
-	}
-	return n;
-}
-
-// World 2's radar sites, placed by the map: missions 5 and 6 only, on the islands' flat ground (art/world2/tilemap.txt:
-// the second island's east end, the fourth's, and for mission 6 the first's), the same at every skill. Zones: 1008-2208,
-// 2816-3800 and (mission 6) 0-1040: the sea between the second and fourth island, 2208-2816, is the strait, free of jets.
-static const int16_t s_pRadarPlace[MISSION_COUNT][RADAR_MAX] = {{0, 0, 0}, {1608, 3416, 0}, {440, 1608, 3416}};
-
-COLD uint8_t logicRadarSites(uint8_t ubMission, int16_t *pX) {
-	uint8_t n = 0;
-	for(uint8_t i = 0; ubMission < MISSION_COUNT && i < RADAR_MAX; ++i) {
-		if(s_pRadarPlace[ubMission][i]) pX[n++] = s_pRadarPlace[ubMission][i];
-	}
-	return n;
-}
-
-COLD void logicRadarZoneOf(int16_t x, tZone *pZ) {
-	pZ->lo = zoneLo(x);
-	pZ->hi = zoneHi(x);
-}
-
-COLD static void radarsPlace(tGame *g) {
-	int16_t pX[RADAR_MAX];
-	g->radarCount = 0;
-	g->evRadar = 0;
-	for(uint8_t i = 0, n = logicIsW2(g) ? logicRadarSites(g->mission, pX) : 0; i < n; ++i) {
-		tRadar *r = &g->pRadars[g->radarCount++];
-		r->x = pX[i];
-		r->alive = 1;
-		r->hp = RADAR_HP;
-	}
 }
 
 // --------------------------------------------------------------- hostages ---
@@ -970,7 +665,7 @@ __attribute__((noinline)) static void hostagesUpdate(tGame *g) {
 		switch(h->state) {
 			case HS_FREE: {
 				int16_t dx = (int16_t)(c->x - h->x);
-				if(isCalling && absw(dx) < (logicIsW2(g) ? W2_CALL_RANGE : HOSTAGE_CALL_RANGE)) {
+				if(isCalling && absw(dx) < (g->world ? W2_CALL_RANGE : HOSTAGE_CALL_RANGE)) {
 					h->state = HS_TO_CHOPPER;
 					break;
 				}
@@ -1010,7 +705,7 @@ __attribute__((noinline)) static void hostagesUpdate(tGame *g) {
 				h->anim = (uint8_t)((s > 0 ? MAN_RUN0 : MAN_RUNL0) + ((g->frame >> 2) & 1));
 			} break;
 			case HS_TO_HANGAR: {
-				h->x = (int16_t)(h->x + (logicIsW2(g) ? 2 : 1));   // (world 2: a quicker run, fewer people on screen at once)
+				h->x = (int16_t)(h->x + (g->world ? 2 : 1));   // (world 2: a quicker run, fewer people on screen at once)
 				h->anim = (uint8_t)(MAN_RUN0 + ((g->frame >> 2) & 1));
 				if(h->x >= logicHangarX(g) + 12) {
 					h->state = HS_SAVED;
@@ -1056,7 +751,7 @@ __attribute__((noinline)) static void barracksUpdate(tGame *g) {
 		tBarracks *pB = &g->pBarracks[b];
 		if(pB->hp || pB->released >= HOSTAGES_PER_BARRACKS) continue;
 		if(pB->timer) { --pB->timer; continue; }
-		if(logicIsW2(g) && g->outCount >= W2_OUT_MAX) continue;   // (the next waits for room on the beach)
+		if(g->world && g->outCount >= W2_OUT_MAX) continue;   // (the next waits for room on the beach)
 		pB->timer = 8;
 		tHostage *h = &g->pHostages[b * HOSTAGES_PER_BARRACKS + pB->released];
 		++pB->released;
@@ -1073,28 +768,6 @@ __attribute__((noinline)) static void barracksUpdate(tGame *g) {
 
 // Whether a shot, a mine or a ram can hurt the chopper now: not in the two
 // seconds after its first hit (they pass through it)
-// The strait destroyer (mission 6 only; SPEC 11, slice E): two turrets of DEST_HP, four AA guns, the barrage's clock; a quiet start. The zone
-// bonus and the HUD line of a bonus are reset with it (every mission)
-COLD static void destroyerPlace(tGame *g) {
-	g->destOn = logicIsW2(g) && g->mission == 2;
-	for(uint8_t t = 0; t < DEST_TURRETS; ++t) {
-		g->turHp[t] = g->destOn ? DEST_HP : 0;
-		g->turTell[t] = g->turFire[t] = 0;
-		g->turCool[t] = (uint8_t)(60 + 60 * t);
-	}
-	g->destOpen = g->destDown = 0;
-	g->destClock = 0;
-	g->barNext = DEST_BARRAGE_AT;
-	g->barTell = g->barN = 0;
-	for(uint8_t i = 0; i < AA_COUNT; ++i) { g->aaTell[i] = g->aaFlash[i] = 0; g->aaCool[i] = (uint8_t)(60 + 40 * i); }
-	g->aaWait = 0;
-	for(uint8_t k = 0; k < FLAK_MAX; ++k) g->pFlak[k].active = 0;
-	g->zoneDone = 0;
-	g->bonusMsg = 0;
-	g->bonusKind = BONUS_NONE;
-	g->quotaKind = 0;
-}
-
 static inline uint8_t chopperHurtable(const tChopper *c) {
 	return c->alive && !c->invuln;
 }
@@ -1122,13 +795,12 @@ static void chopperDestroy(tGame *g) {
 	c->crashTimer = CRASH_FRAMES;
 	c->vx = (int16_t)(c->vx >> 1);
 	// everyone aboard is lost
-	for(uint8_t i = 0, ubLeft = g->aboard; i < HOSTAGE_COUNT && ubLeft; ++i) {   // (it stops when the last one aboard is found)
+	for(uint8_t i = 0; i < HOSTAGE_COUNT; ++i) {
 		tHostage *h = &g->pHostages[i];
 		if(h->state == HS_ABOARD) {
 			h->state = HS_DEAD;
 			h->timer = 0;
 			++g->killed;
-			--ubLeft;
 		}
 	}
 	g->aboard = 0;
@@ -1141,15 +813,9 @@ static void chopperDestroy(tGame *g) {
 	setState(g, GS_LOST, LOST_FRAMES);
 }
 
-static void w3ChopperTerrain(tGame *g, int16_t wPrevX);
-static uint8_t logicDrawW3(const tGame *g, tDraw *pOut);
 // The highest the skids may go down to at x: the ground, or a roof
 static int16_t floorAt(const tGame *g, int16_t x, uint8_t *pIsGround) {
 	*pIsGround = 1;
-	if(g->deckOn && x >= siteLeft(g) + 3 && x < siteLeft(g) + 122) {   // the ship's deck, the freighter's hold: a floor to stop on, not a landing (the sea once it has sunk)
-		*pIsGround = 0;
-		return g->sunk ? GROUND_Y : siteFloor(g);
-	}
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 		if(absw((int16_t)(x - g->pBarracks[b].x)) < 24 + 12) {
 			*pIsGround = 0;
@@ -1160,15 +826,8 @@ static int16_t floorAt(const tGame *g, int16_t x, uint8_t *pIsGround) {
 		*pIsGround = 0;
 		return FEET_Y - 40;
 	}
-	if(g->world) {
-		// world 3: the height map (SPEC 13.5): the skids stop at the highest surface under them, a landing only on a pad bed
-		if(g->world == W3_WORLD) {
-			*pIsGround = logicW3IsPad(x);
-			return logicW3FloorAt(x);
-		}
-		// world 2: a pad is a landing; the beach, the palms and the sea are floors to stop on
-		*pIsGround = logicPadAt(g, x) != 0xFF;
-	}
+	// world 2: a pad is a landing; the beach, the palms and the sea are floors to stop on
+	if(g->world) *pIsGround = logicPadAt(g, x) != 0xFF;
 	return GROUND_Y;
 }
 
@@ -1198,7 +857,6 @@ static void shotFire(tGame *g, uint8_t ubKind) {
 			s->vy = 16;
 			s->life = 120;
 			g->events |= EV_BOMB;
-			if(!g->demo && g->bombUses < 255) ++g->bombUses;   // (the prompts stop after HINT_USES)
 		}
 		return;
 	}
@@ -1333,16 +991,14 @@ void logicChopperUpdate(tGame *g, const tInput *pIn) {
 		else c->vy = 0;
 		c->vy = clampw(c->vy, -wUpMax, wDownMax);
 	}
-	int16_t wPrevX = c->x;
 	subStep(&c->x, c->vx, &c->fx);
 	subStep(&c->y, c->vy, &c->fy);
 	if(c->x < 24) { c->x = 24; c->vx = 0; }
 	if(c->x > logicWorldW(g) - 24) { c->x = (int16_t)(logicWorldW(g) - 24); c->vx = 0; }
 	if(c->y < CEIL_Y) { c->y = CEIL_Y; c->vy = 0; }
-	if(g->world == W3_WORLD) w3ChopperTerrain(g, wPrevX);   // (world 3: walls and a deck; one test for the other worlds' frames)
 	// the pad guide (skill 1-3): the last PAD_ASSIST_PX of a descent nudge the chopper toward
 	// the pad's centre, half a pixel a frame
-	if(logicIsW2(g) && c->vy > 0 && c->y >= GROUND_Y - PAD_ASSIST_PX && (g->frame & 1) && g->difficulty <= DIFFICULTY_NORMAL) {
+	if(g->world && c->vy > 0 && c->y >= GROUND_Y - PAD_ASSIST_PX && (g->frame & 1) && g->difficulty <= DIFFICULTY_NORMAL) {
 		for(uint8_t i = 0; i < W2_ISLANDS; ++i) {
 			int16_t dxp = (int16_t)(g_pIslands[i].padX - c->x), ad = absw(dxp);
 			if(ad > 2 && ad <= logicPadPx(g, i) / 2 + PAD_TOLERANCE + PAD_ASSIST_REACH) c->x = (int16_t)(c->x + (dxp > 0 ? 1 : -1));
@@ -1354,7 +1010,7 @@ void logicChopperUpdate(tGame *g, const tInput *pIn) {
 		c->y = wFloor;
 		c->fy = 0;
 		if(c->vy > 0) c->vy = 0;
-		if(logicIsW2(g) && !g->wet && logicOnWater(c->x)) {
+		if(g->world && !g->wet && logicOnWater(c->x)) {
 			// the sea: a soft stop and a splash (no damage), one a touch
 			g->wet = 1;
 			g->splashX = c->x;
@@ -1455,32 +1111,6 @@ COLD static void boatHit(tGame *g, tBoat *b, uint8_t ubDmg) {
 	addScore(g, b->kind == BOAT_GUN ? 100 : 50);
 }
 
-// A radar site takes ubDmg (a cannon hit 1, a bomb kills); at 0 it is gone with its zone (pays RADAR_SCORE)
-COLD static void radarHit(tGame *g, uint8_t i, uint8_t ubDmg) {
-	tRadar *r = &g->pRadars[i];
-	if(!r->alive) return;
-	r->hp = ubDmg >= r->hp ? 0 : (uint8_t)(r->hp - ubDmg);
-	if(r->hp) return;
-	r->alive = 0;
-	boomAt(g, r->x, FEET_Y - RADAR_H_PX / 2);
-	addScore(g, RADAR_SCORE);
-	g->evRadar = (uint8_t)(i + 1);
-	uint8_t ubLeft = 0;
-	for(uint8_t j = 0; j < g->radarCount; ++j) ubLeft += g->pRadars[j].alive;
-	if(!ubLeft && !g->zoneDone) {   // the last standing site: a zone clear (SPEC 11, slice E)
-		g->zoneDone = 1;
-		addScore(g, ZONE_CLEAR_SCORE);
-		g->bonusKind = BONUS_ZONE;
-		g->bonusMsg = BONUS_MSG_FRAMES + BONUS_DELAY;
-		g->events3 |= EV4_ZONE;
-	}
-}
-
-// (test hook, Ctrl+L then R) every standing site down at once
-COLD void logicKillRadars(tGame *g) {
-	for(uint8_t i = 0; i < g->radarCount; ++i) radarHit(g, i, RADAR_HP);
-}
-
 static uint8_t shotHitsTargets(tGame *g, tShot *s) {
 	// The player's cannon: jets, mines, tanks, barracks, people. 1 = used up.
 	int16_t sx = (int16_t)(s->x - 3), sy = (int16_t)(s->y - 1);
@@ -1503,15 +1133,8 @@ static uint8_t shotHitsTargets(tGame *g, tShot *s) {
 			return 1;
 		}
 	}
-	for(uint8_t i = 0; i < g->radarCount; ++i) {
-		const tRadar *r = &g->pRadars[i];
-		if(r->alive && boxHit(sx, sy, 6, 3, (int16_t)(r->x - RADAR_W_PX / 2), FEET_Y - RADAR_H_PX, RADAR_W_PX, RADAR_H_PX)) {
-			radarHit(g, i, 1);
-			return 1;
-		}
-	}
 	if(sy < FEET_Y - 30) return 0;
-	for(uint8_t i = 0; logicIsW2(g) && i < BOAT_MAX; ++i) {
+	for(uint8_t i = 0; g->world && i < BOAT_MAX; ++i) {
 		tBoat *b = &g->pBoats[i];
 		if(b->active && boxHit(sx, sy, 6, 3, (int16_t)(b->x - 28), BOAT_BOX_Y, 56, 26)) {
 			boatHit(g, b, 1);
@@ -1550,7 +1173,6 @@ static uint8_t shotHitsTargets(tGame *g, tShot *s) {
 	return 0;
 }
 
-static void destBomb(tGame *g, int16_t x);
 static void bombExplode(tGame *g, int16_t x) {
 	boomAt(g, x, FEET_Y - 12);
 	for(uint8_t i = 0; i < TANK_MAX; ++i) {
@@ -1564,13 +1186,9 @@ static void bombExplode(tGame *g, int16_t x) {
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 		if(absw((int16_t)(g->pBarracks[b].x - x)) < 30) barracksDamage(g, b, 2);
 	}
-	for(uint8_t i = 0; logicIsW2(g) && i < BOAT_MAX; ++i) {
+	for(uint8_t i = 0; g->world && i < BOAT_MAX; ++i) {
 		if(g->pBoats[i].active && absw((int16_t)(g->pBoats[i].x - x)) < 30) boatHit(g, &g->pBoats[i], 3);
 	}
-	for(uint8_t i = 0; i < g->radarCount; ++i) {
-		if(g->pRadars[i].alive && absw((int16_t)(g->pRadars[i].x - x)) < 30) radarHit(g, i, RADAR_HP);
-	}
-	if(g->destOn) destBomb(g, x);
 	hostagesBlast(g, x, 14);
 }
 
@@ -1754,19 +1372,14 @@ __attribute__((noinline)) static void jetsUpdate(tGame *g) {
 	if(g->jetWait) --g->jetWait;
 	// the jet budget starts afresh on the home pad
 	if(c->landed && onBasePad(g, c->x)) g->jetsTrip = 0;
-	uint8_t ubMax = 0xFF;   // (asked when a jet needs it: not every picture)
-#define JETS_MAX() (ubMax != 0xFF ? ubMax : (ubMax = logicJetsMax(g)))
-	uint8_t isBombOk = 0;   // (only a chopper on the ground can be bombed: the dwell table is asked then, not every picture)
-	if(c->landed) {
-		uint16_t uwDwell = logicGroundDwell(g);
-		isBombOk = uwDwell != GROUND_NEVER && g->landFrames >= uwDwell;
-	}
+	uint8_t ubMax = logicJetsMax(g);
+	uint16_t uwDwell = logicGroundDwell(g);
+	uint8_t isBombOk = c->landed && uwDwell != GROUND_NEVER && g->landFrames >= uwDwell;
 	uint8_t isMissileOk = !c->landed && !g->airGrace;
 	for(uint8_t i = 0; i < JET_MAX; ++i) {
 		tJet *j = &g->pJets[i];
 		if(!j->active) {
-			if(!logicJetsOn(g) || !c->alive || c->x > (logicIsW2(g) ? W2_JET_SAFE_X : BORDER_X + 120) || i >= JETS_MAX()) continue;
-			if(g->radarCount && !logicJetZone(g, c->x)) continue;   // (world 2 missions 5-6: only inside a live radar site's zone; the delay counts there too)
+			if(!logicJetsOn(g) || !c->alive || c->x > (g->world ? W2_JET_SAFE_X : BORDER_X + 120) || i >= ubMax) continue;
 			if(g->jetsTrip >= logicJetsTripMax(g)) continue;   // this trip's jets are all out
 			if(j->cool) { --j->cool; continue; }
 			// mostly from ahead (where the chopper is heading: you see it coming),
@@ -1839,8 +1452,8 @@ __attribute__((noinline)) static void jetsUpdate(tGame *g) {
 			}
 		}
 		else if(c->alive && !j->cool && !j->warn && jetNearlyOnScreen(g, j, ubTell) && (c->landed ? isBombOk : isMissileOk) &&
-			(!g->jetWait || g->jetLast == i) && (JETS_MAX() > 1 || !jetEarlierOut(g, i)) &&
-			(!logicIsW2(g) || !g->atkWait || g->atkLast == ATK_JET)) {
+			(!g->jetWait || g->jetLast == i) && (ubMax > 1 || !jetEarlierOut(g, i)) &&
+			(!g->world || !g->atkWait || g->atkLast == ATK_JET)) {
 			// start the flash if a shot is on, allowing for how far the jet flies meanwhile
 			// (4 px a frame): a missile needs JET_AHEAD_MIN left at the end, a bomb the chopper under it
 			int16_t wRun = (int16_t)(ubTell * 4);
@@ -1852,7 +1465,7 @@ __attribute__((noinline)) static void jetsUpdate(tGame *g) {
 				++g->jetAttacks;
 				g->jetLast = i;
 				g->jetWait = JET_PAIR_GAP;
-				if(logicIsW2(g)) { g->atkWait = BOAT_ATTACK_GAP; g->atkLast = ATK_JET; }   // (R3: one attack at a time, jets and boats)
+				if(g->world) { g->atkWait = BOAT_ATTACK_GAP; g->atkLast = ATK_JET; }   // (R3: one attack at a time, jets and boats)
 				g->events2 |= EV2_JETTELL;
 			}
 		}
@@ -1870,7 +1483,6 @@ __attribute__((noinline)) static void jetsUpdate(tGame *g) {
 			j->cool = (uint16_t)((wRest < 40 ? 40 : wRest) + (logicRandom(g) & 63));
 		}
 	}
-#undef JETS_MAX
 }
 
 // --------------------------------------------------------------- boats ---
@@ -1945,203 +1557,6 @@ COLD static void boatsUpdate(tGame *g) {
 			if(b->x <= b->x0) { b->x = b->x0; b->dir = 1; }
 			else if(b->x >= b->x1) { b->x = b->x1; b->dir = -1; }
 		}
-	}
-}
-
-// ----------------------------------------------------- the strait destroyer ---
-// (SPEC 11, slice E.) Two turrets (shells under the shared ground-threat rules), four AA guns (flak at the air, a ranging puff first), the barrage and
-// the 90 s opening; both turrets down disables the ship: every attack stops. The BOBs are in logicDraw (destDraw).
-
-static const int8_t s_pAaMount[AA_COUNT][2] = {{27, 12}, {42, 17}, {75, 6}, {99, 4}};   // art/world2/E-ENTRIES.md: the BOBs' top-left on the hull
-
-// A gun's ranging puff: where the chopper is now, for its last ubLife frames; the gun's muzzle flash
-static void aaPuff(tGame *g, uint8_t i, uint8_t ubLife) {
-	for(uint8_t k = 0; k < FLAK_MAX; ++k) {
-		tFlak *f = &g->pFlak[k];
-		if(f->active) continue;
-		f->active = 1;
-		f->x = g->chop.x;
-		f->y = (int16_t)(g->chop.y - 7);
-		f->life = ubLife;
-		break;
-	}
-	g->aaFlash[i] = AA_FLASH;
-}
-
-// A turret takes ubDmg: smoking at DEST_OPEN_HP, dead at 0 (it pays); both dead: the ship is disabled (+100, 400 in all), nothing attacks any more
-COLD static void destDisable(tGame *g) {
-	g->destDown = 1;
-	addScore(g, DEST_DISABLED_SCORE);
-	g->bonusKind = BONUS_DEST;
-	g->bonusMsg = BONUS_MSG_FRAMES + BONUS_DELAY;
-	g->events3 |= EV4_DESTDOWN;
-	g->barTell = g->barN = 0;
-	for(uint8_t i = 0; i < AA_COUNT; ++i) g->aaTell[i] = g->aaFlash[i] = 0;
-	for(uint8_t k = 0; k < FLAK_MAX; ++k) g->pFlak[k].active = 0;
-}   // (the last turret's own boom is the ship's: no second one on the same picture)
-
-COLD static void turretHit(tGame *g, uint8_t t, uint8_t ubDmg) {
-	if(!g->turHp[t]) return;
-	g->turHp[t] = ubDmg >= g->turHp[t] ? 0 : (uint8_t)(g->turHp[t] - ubDmg);
-	if(g->turHp[t]) return;
-	g->turTell[t] = g->turFire[t] = 0;
-	boomAt(g, (int16_t)(DEST_X + g_pTurretDx[t] + 16), DEST_TOP + 20);
-	addScore(g, DEST_TURRET_SCORE);
-	g->events3 |= EV4_TURDOWN;
-	if(!g->turHp[0] && !g->turHp[1]) destDisable(g);
-}
-
-// A bomb exploding within 30 px of a turret's housing takes 3 of its HP
-static void destBomb(tGame *g, int16_t x) {
-	if(g->destDown) return;
-	for(uint8_t t = 0; t < DEST_TURRETS; ++t) {
-		if(g->turHp[t] && absw((int16_t)(x - logicTurretX(t))) < 30) turretHit(g, t, 3);
-	}
-}
-
-// Whether a turret may take the chopper as its target now: the gunboat's rules (boatTarget) from the turret's housing
-COLD static uint8_t turretTarget(const tGame *g, uint8_t t) {
-	const tChopper *c = &g->chop;
-	if(!c->alive || c->y <= 150) return 0;
-	int16_t wX = logicTurretX(t);
-	int16_t ad = absw((int16_t)(c->x - wX));
-	if(ad >= BOAT_RANGE || ad < BOAT_MIN_RANGE) return 0;
-	if(wX - 30 < g->cam || wX + 30 > g->cam + SCREEN_W) return 0;
-	if(c->landed) {
-		uint16_t uwDwell = logicGroundDwell(g);
-		return uwDwell != GROUND_NEVER && g->landFrames >= uwDwell;
-	}
-	return !g->airGrace;
-}
-
-// An AA gun's target: the chopper in the air (the skids above AA_FLOOR_Y, not landed, not just off the ground), within AA_RANGE and not
-// closer than AA_MIN_DIST (a chopper right over a gun is safe from it), the gun on screen
-COLD static uint8_t aaTarget(const tGame *g, uint8_t i) {
-	const tChopper *c = &g->chop;
-	if(!c->alive || c->landed || g->airGrace || c->y >= AA_FLOOR_Y) return 0;
-	int16_t wGx = (int16_t)(DEST_X + s_pAaMount[i][0] + 6), wGy = (int16_t)(DEST_TOP + s_pAaMount[i][1] + 6);
-	int16_t adx = absw((int16_t)(c->x - wGx)), ady = absw((int16_t)(c->y - 7 - wGy));
-	if(adx >= AA_RANGE || ady >= AA_RANGE || (adx < AA_MIN_DIST && ady < AA_MIN_DIST)) return 0;
-	return wGx - 6 >= g->cam && wGx + 6 <= g->cam + SCREEN_W;
-}
-
-COLD static void destroyerUpdate(tGame *g) {
-	tChopper *c = &g->chop;
-	// the chopper's cannon against the turrets (the AA guns and the hull are not targets: shots pass)
-	for(uint8_t i = 0; i < SHOT_MAX; ++i) {
-		tShot *s = &g->pShots[i];
-		if(!s->active || s->kind != SHOT_CANNON || g->destDown) continue;
-		for(uint8_t t = 0; t < DEST_TURRETS; ++t) {
-			if(g->turHp[t] && boxHit((int16_t)(s->x - 3), (int16_t)(s->y - 1), 6, 3, (int16_t)(DEST_X + g_pTurretDx[t] + 6), DEST_TOP + 15, 26, 16)) {
-				s->active = 0;
-				turretHit(g, t, 1);
-				break;
-			}
-		}
-	}
-	if(g->destDown) return;
-	// the clock: frames spent alive near the ship, in play (not on the card, not while the chopper is down)
-	uint8_t isNear = c->alive && absw((int16_t)(c->x - (DEST_X + DEST_W / 2))) < DEST_ENGAGE;
-	if(isNear && g->state == GS_PLAY && g->destClock < 65535) ++g->destClock;
-	if(!g->destOpen && g->destClock >= DEST_OPEN_AT) {   // 90 s: the turrets overheat and stay open
-		g->destOpen = 1;
-		for(uint8_t t = 0; t < DEST_TURRETS; ++t) if(g->turHp[t] > DEST_OPEN_HP) g->turHp[t] = DEST_OPEN_HP;
-		g->events3 |= EV4_DESTOPEN;
-	}
-	// the barrage: a tell with three ranging markers on the water around the chopper, then they burst
-	if(g->barTell) {
-		// the tell, then the salvo: marker k bursts BARRAGE_STAGGER * k frames after the first (barTell is BARRAGE_SALVO - STAGGER * k)
-		--g->barTell;
-		for(uint8_t k = 0; k < g->barN; ++k) {
-			if(g->barTell != BARRAGE_SALVO - BARRAGE_STAGGER * k) continue;
-			g->events3 |= EV4_BARFIRE;
-			boomAt(g, g->barX[k], FEET_Y - 4);
-			if(chopperHurtable(c) && !c->landed && c->y > BARRAGE_LOW_Y &&
-				boxHit((int16_t)(c->x - 13), (int16_t)(c->y - 13), 26, 13, (int16_t)(g->barX[k] - BARRAGE_HALF), BARRAGE_LOW_Y, 2 * BARRAGE_HALF, (int16_t)(BOAT_BOTTOM_Y - BARRAGE_LOW_Y))) {
-				chopperDestroy(g);
-			}
-		}
-		if(!g->barTell) g->barN = 0;
-		goto turrets;
-	}
-	else if(g->destClock >= g->barNext && isNear && !c->landed && !g->airGrace) {
-		uint8_t n = 0;
-		for(int8_t k = -1; k <= 1; ++k) {
-			int16_t wX = (int16_t)(c->x + k * BARRAGE_SPREAD);
-			if(logicOnWater(wX)) g->barX[n++] = wX;
-		}
-		if(n) {
-			g->barN = n;
-			g->barTell = BARRAGE_TELL_FRAMES + BARRAGE_SALVO;
-			g->barNext = (uint16_t)(g->destClock + DEST_BARRAGE_EVERY);
-			g->atkWait = BOAT_ATTACK_GAP;   // (it takes the attack token: a turret does not start a tell in the same moment)
-			g->atkLast = ATK_BARRAGE;
-			g->events3 |= EV4_BARTELL;
-		}
-	}
-turrets:
-	// the turrets
-	for(uint8_t t = 0; t < DEST_TURRETS; ++t) {
-		if(!g->turHp[t]) continue;
-		if(g->turFire[t]) --g->turFire[t];
-		if(g->turTell[t]) {
-			// the wind-up: braced, barrel up, flashing; then the shell, unless the chopper got away meanwhile
-			if(--g->turTell[t]) continue;
-			tShot *s = turretTarget(g, t) ? eshotNew(g) : 0;
-			if(s) {
-				uint8_t ubMask = s_pAimMask[g->difficulty];
-				int16_t wMx = (int16_t)(DEST_X + g_pTurretDx[t]), wMy = DEST_TOP + 23;
-				int16_t tx = (int16_t)(c->x + (c->vx >> 1) - wMx + (int16_t)(logicRandom(g) & ubMask) - (ubMask >> 1) - 1);
-				int16_t ty = (int16_t)(c->y - 8 - wMy);
-				s->active = 1;
-				s->kind = ESHOT_SHELL;
-				s->x = wMx;
-				s->y = wMy;
-				s->fx = s->fy = 0;
-				aim(tx, ty, &s->vx, &s->vy);
-				s->life = SHELL_LIFE;
-				g->turFire[t] = 8;
-				g->events2 |= EV2_BOATFIRE;
-				g->events3 |= EV4_TURFIRE;
-			}
-			g->turCool[t] = (uint8_t)(logicDestGap(g) - logicDestTell(g) + (logicRandom(g) & 31));
-			continue;
-		}
-		if(g->turCool[t]) { --g->turCool[t]; continue; }
-		if(turretTarget(g, t) && (!g->atkWait || g->atkLast == ATK_TURRET + t)) {
-			g->turTell[t] = logicDestTell(g);
-			g->atkWait = BOAT_ATTACK_GAP;
-			g->atkLast = (uint8_t)(ATK_TURRET + t);
-			g->events3 |= EV4_TURTELL;
-		}
-	}
-	// flak: a ranging puff on the aim point, then the burst
-	for(uint8_t k = 0; k < FLAK_MAX; ++k) {
-		tFlak *f = &g->pFlak[k];
-		if(!f->active || --f->life) continue;
-		f->active = 0;
-		boomAt(g, f->x, f->y);
-		g->events3 |= EV4_AABURST;
-		if(chopperHurtable(c) && boxHit((int16_t)(c->x - 13), (int16_t)(c->y - 13), 26, 13, (int16_t)(f->x - FLAK_RADIUS), (int16_t)(f->y - FLAK_RADIUS), 2 * FLAK_RADIUS, 2 * FLAK_RADIUS)) chopperDestroy(g);
-	}
-	if(g->aaWait) --g->aaWait;
-	uint8_t ubTell = logicAaTell(g), ubPuff = ubTell < AA_PUFF_MAX ? ubTell : AA_PUFF_MAX;
-	uint8_t ubLive = 0;
-	for(uint8_t i = 0; i < AA_COUNT; ++i) ubLive += g->aaTell[i] != 0;
-	for(uint8_t i = 0; i < AA_COUNT; ++i) {
-		if(g->aaFlash[i]) --g->aaFlash[i];
-		if(g->aaTell[i]) {
-			if(--g->aaTell[i] == ubPuff) aaPuff(g, i, ubPuff);
-			if(!g->aaTell[i]) g->aaCool[i] = (uint8_t)(logicAaGap(g) + (logicRandom(g) & 15));
-			continue;
-		}
-		if(g->aaCool[i]) { --g->aaCool[i]; continue; }
-		if(g->aaWait || ubLive >= logicAaLive(g) || !aaTarget(g, i)) continue;
-		g->aaTell[i] = ubTell;
-		g->aaWait = AA_PAIR_GAP;
-		++ubLive;
-		g->events3 |= EV4_AATELL;
-		if(ubTell <= ubPuff) aaPuff(g, i, ubPuff);
 	}
 }
 
@@ -2334,49 +1749,16 @@ static void smokeUpdate(tGame *g) {
 	}
 }
 
-// Slice E's per-frame work in one call (world 2 only): the destroyer (mission 6), and the HUD's ZONE CLR / DEST DWN line running down
-__attribute__((noinline)) static void destTick(tGame *g) {
-	if(g->destOn) destroyerUpdate(g);
-	if(g->bonusMsg) {   // a bonus: its HUD line (the quota line's slot) starts BONUS_DELAY frames after the event, and runs BONUS_MSG_FRAMES
-		if(--g->bonusMsg == BONUS_MSG_FRAMES) { g->quotaMsg = BONUS_MSG_FRAMES; g->quotaKind = g->bonusKind; }
-		else if(!g->bonusMsg) g->bonusKind = BONUS_NONE;
-	}
-}
-
 static void worldUpdate(tGame *g) {
 	smokeUpdate(g);
 	if(g->quotaMsg) --g->quotaMsg;
-	if(logicIsW3(g)) {
-		// the pilot: terrain and the chopper's shots only (SPEC 13.7); terrain stops a shot
-		shotsUpdate(g);
-		for(uint8_t i = 0; i < SHOT_MAX; ++i) {
-			tShot *s = &g->pShots[i];
-			if(s->active && s->x >= 0 && s->x < W3_W && s->y >= logicW3SurfaceY(s->x)) {
-				s->active = 0;
-				boomAt(g, s->x, s->y);
-			}
-		}
-		boomsUpdate(g);
-		return;
-	}
 	barracksUpdate(g);
 	hostagesUpdate(g);
 	shotsUpdate(g);
 	eshotsUpdate(g);
 	tanksUpdate(g);
-	if(logicIsW2(g)) {
-		// A winch hover is a landed-class state (SPEC 11, slice C): the jets and the boats see a landed chopper for this picture
-		// (the ground grace and its dwell count it, a bomb is the weapon), then it is airborne again. World 1 pays nothing.
-		uint8_t ubWinch = g->winch && !g->chop.landed;
-		g->chop.landed |= ubWinch;
-		jetsUpdate(g);
-		boatsUpdate(g);
-		destTick(g);
-		g->chop.landed ^= ubWinch;
-		if(g->deckOn) winchUpdate(g);
-		windUpdate(g);
-	}
-	else jetsUpdate(g);
+	jetsUpdate(g);
+	if(g->world) boatsUpdate(g);
 	minesUpdate(g);
 	boomsUpdate(g);
 }
@@ -2433,76 +1815,6 @@ COLD static uint8_t demoStep(tGame *g, const tInput *pIn, tInput *pDemoIn) {
 	return 0;
 }
 
-// ------------------------------------------------------ the bomb prompt ---
-// A thing the bombs are for (a tank, a closed barracks) on screen, ahead of the chopper's
-// cannon (or right under it) within HINT_RANGE: where a bomb dropped now would land soon enough
-static uint8_t hintTarget(const tGame *g, int16_t x) {
-	const tChopper *c = &g->chop;
-	if(x < g->cam || x >= g->cam + SCREEN_W) return 0;
-	int16_t d = (int16_t)(c->faceTarget == FACE_RIGHT ? x - c->x : c->x - x);   // + ahead
-	return d >= -HINT_BEHIND && d <= HINT_RANGE;
-}
-
-static uint8_t hintTargetAhead(const tGame *g) {
-	for(uint8_t i = 0; i < TANK_MAX; ++i) {
-		if(g->pTanks[i].active && hintTarget(g, g->pTanks[i].x)) return 1;
-	}
-	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
-		if(g->pBarracks[b].hp && hintTarget(g, g->pBarracks[b].x)) return 1;
-	}
-	return 0;   // (boats: the cannon sinks them too, so they don't ask for a bomb)
-}
-
-// Once a frame, after the chopper has moved. Never changes the game: it only says what to print
-static void hintUpdate(tGame *g) {
-	const tChopper *c = &g->chop;
-	if(g->state != GS_PLAY || g->demo) g->hintHold = HINT_HOLD;
-	else {
-		if(g->hintHold) --g->hintHold;
-		if(g->hintCoolB) --g->hintCoolB;
-		if(g->hintCoolS) --g->hintCoolS;
-	}
-	if(g->state != GS_PLAY || g->demo || !c->alive || c->landed || g->bombUses >= HINT_USES) {
-		g->hint = HINT_NONE;
-		return;
-	}
-	uint8_t isFront = c->faceTarget == FACE_FRONT;
-	// it ends with its time, or once the player is where it points (in the stance, or back out of it)
-	if(g->hint && (--g->hintT == 0 || (g->hint == HINT_BOMB) == isFront)) g->hint = HINT_NONE;
-	if(g->hint || g->hintHold) return;
-	if(isFront) {
-		if(!g->hintCoolS && g->hintShowsS < HINT_SHOWS) {
-			g->hint = HINT_STANCE;
-			++g->hintShowsS;
-			g->hintCoolS = HINT_COOL;
-		}
-	}
-	else if(!g->hintCoolB && g->hintShowsB < HINT_SHOWS && hintTargetAhead(g)) {
-		g->hint = HINT_BOMB;
-		++g->hintShowsB;
-		g->hintCoolB = HINT_COOL;
-	}
-	g->hintT = HINT_FRAMES;
-}
-
-uint8_t logicHint(const tGame *g) {
-	return g->hint;
-}
-
-uint8_t logicHintKey(const tGame *g) {
-	if(!g->hint) return HINT_KEY_NONE;
-	if(g->hint == HINT_STANCE) return HINT_KEY_STANCE;
-	// the wording by age: the second HINT_ALT_FRAMES is the button's (no division: it is the 68000's library)
-	uint8_t ubAge = (uint8_t)(HINT_FRAMES - g->hintT);
-	return ubAge >= HINT_ALT_FRAMES && ubAge < 2 * HINT_ALT_FRAMES ? HINT_KEY_BUTTON : HINT_KEY_DOWN;
-}
-
-const char *logicHintText(uint8_t ubKey) {
-	static const char *const pText[4] = {
-		"", "HOLD DOWN, THEN FIRE: BOMB", "BTN 2, THEN FIRE: BOMB", "FIRE: BOMB   UP AND FIRE: GUNS"};
-	return pText[ubKey & 3];
-}
-
 void logicUpdate(tGame *g, const tInput *pIn) {
 	++g->frame;
 	weatherUpdate(g);
@@ -2510,9 +1822,6 @@ void logicUpdate(tGame *g, const tInput *pIn) {
 	g->events = 0;
 	g->events2 = 0;
 	g->evBarracks = 0;
-	g->evRadar = 0;
-	g->events3 = 0;
-	g->events5 = 0;
 	if(g->stateTimer) --g->stateTimer;
 	if(g->state != GS_TITLE) g->attract = 0;
 	tInput sDemoIn;
@@ -2590,7 +1899,6 @@ void logicUpdate(tGame *g, const tInput *pIn) {
 			if(!g->stateTimer || (pIn->fire && g->stateTimer < OVER_FRAMES - 100)) gameEnded(g);
 			break;
 	}
-	hintUpdate(g);
 }
 
 // --------------------------------------------------------------- drawing ---
@@ -2806,67 +2114,6 @@ COLD static uint8_t drawAddS(tDraw *pOut, uint8_t n, int16_t sx, int16_t sy, uin
 	return drawAdd(pOut, n, sx, sy, bob, frame);
 }
 
-// The ship deck (mission 5): the winch's hook and rope (drawn first: the hull covers what passes below the deck; the top is the belly's, at most 17 px above the deck), the hull, the lamps of the
-// hover box (yellow in it, red out of it), up to three people waving on the deck, and the person climbing the rope
-COLD static uint8_t deckDraw(const tGame *g, tDraw *pOut, uint8_t n) {
-	int16_t cam = g->cam;
-	int16_t wLeft = siteLeft(g), wFloor = siteFloor(g), wX0 = siteBoxX0(g);
-	uint8_t isFrtr = g->mission == 2;
-	if(g->sunk || wLeft + 128 < cam || wLeft > cam + SCREEN_W) return n;
-	const tChopper *c = &g->chop;
-	int16_t wBelly = (int16_t)(c->y - 8);
-	if(g->winch && g->winch < DECK_ROPE_SET) {   // the hook falls 2 px a frame from the belly
-		n = drawAddS(pOut, n, (int16_t)(c->x - 4 - cam), (int16_t)(wBelly + 2 * g->winch), BOB_HOOK, 0);
-	}
-	else if(g->winch) {   // the rope hangs from above the belly (behind the chopper) to below the deck (behind the hull); the ladder sways
-		uint8_t ubF = g->winch < DECK_ROPE_SET + 8 ? ROPE_HANG : (uint8_t)(ROPE_LADDER_L + ((g->winch >> 4) & 1));
-		int16_t wTop = wBelly < wFloor - 17 ? wBelly : (int16_t)(wFloor - 17);   // (its 40 rows end behind the hull, not below the keel)
-		n = drawAddS(pOut, n, (int16_t)(c->x - 4 - cam), wTop, BOB_ROPE, ubF);
-	}
-	if(isFrtr) {
-		n = drawAddS(pOut, n, (int16_t)(FRTR_X - cam), FRTR_TOP, BOB_FRTR, g->sinkStage);
-		if(g->sinkStage) n = drawAddS(pOut, n, (int16_t)(FRTR_X + 3 - cam), FRTR_TOP + 23, BOB_SPRAY, (uint8_t)(g->sinkStage - 1));
-	}
-	else n = drawAddS(pOut, n, (int16_t)(DECK_X - cam), DECK_TOP, BOB_DECK, (uint8_t)((g->frame / 14) & 1));
-	// the lamps at the ends of the box (the skill's box: wider on skill 1-4) say what the winch does: red blinking outside it, yellow blinking
-	// fast (4 on, 4 off) over it but too fast or too high, yellow steady while the winch holds (red again while the rope is slipping)
-	int16_t wBx0, wBx1, wBtop;
-	logicWinchBox(g, &wBx0, &wBx1, &wBtop);
-	int16_t wMid = (int16_t)(wX0 + 12);
-	if(c->alive && absw((int16_t)(c->x - wMid)) < 150) {
-		uint8_t isCol = c->x >= wBx0 && c->x <= wBx1;
-		uint8_t isHold = g->winch && !g->winchSlip;
-		uint8_t isShown = isHold ? 1 : isCol ? (uint8_t)((g->frame >> 2) & 1) : (uint8_t)(((g->frame >> 3) & 3) != 3);
-		if(isShown) {
-			uint8_t ubLamp = isHold || isCol ? PAD_LAMP_YELLOW : PAD_LAMP_RED;
-			n = drawAddS(pOut, n, (int16_t)(wBx0 - 5 - cam), (int16_t)(wFloor - 5), BOB_PAD_LAMP, ubLamp);
-			n = drawAddS(pOut, n, (int16_t)(wBx1 + 1 - cam), (int16_t)(wFloor - 5), BOB_PAD_LAMP, ubLamp);
-		}
-	}
-	// the group on deck waves, thinning as the count falls; the person on the rope runs out of it for DECK_WALK_FRAMES, then climbs
-	static const uint8_t s_pMusterX[2][DECK_GROUP_MAX] = {{96, 88, 80}, {98, 92, 86}};   // (aft, slot 0 the far end)
-	uint8_t ubGroup = logicDeckGroup(g);
-	for(uint8_t i = 0; i < ubGroup; ++i) {
-		n = drawAddS(pOut, n, (int16_t)(wLeft + s_pMusterX[isFrtr][i] - cam), (int16_t)(wFloor - 12), BOB_HOSTAGE, (uint8_t)(((g->frame >> 3) + i) & 1 ? MAN_WAVE1 : MAN_WAVE0));
-	}
-	if(g->winch >= DECK_ROPE_SET) {
-		if(g->deckTimer < DECK_WALK_FRAMES) {   // the run: from the slot the group lost to the rope's foot (the chopper's x as it is)
-			int16_t wFrom = (int16_t)(wLeft + s_pMusterX[isFrtr][ubGroup < DECK_GROUP_MAX - 1 ? ubGroup : DECK_GROUP_MAX - 1]);
-			int16_t wDist = (int16_t)(c->x - 8 - wFrom);
-			int16_t wMove = (int16_t)divu16((uint32_t)(uint16_t)(absw(wDist) * g->deckTimer), DECK_WALK_FRAMES);
-			n = drawAddS(pOut, n, (int16_t)(wFrom + (wDist < 0 ? -wMove : wMove) - cam), (int16_t)(wFloor - 12), BOB_HOSTAGE,
-				(uint8_t)((wDist < 0 ? MAN_RUNL0 : MAN_RUN0) + ((g->frame >> 2) & 1)));
-		}
-		else {   // the climb: from the deck up to the belly in the rest of the person's frames
-			int16_t wRise = (int16_t)(wFloor + 8 - c->y);   // (the rungs to climb: 8 px with the skids on the floor, 8 + the box's height at the top of it)
-			if(wRise < 0) wRise = 0;
-			int16_t wY = (int16_t)(wFloor - 12 - (int16_t)divu16((uint32_t)(uint16_t)(wRise * (g->deckTimer - DECK_WALK_FRAMES)), DECK_PERSON_FRAMES - DECK_WALK_FRAMES));
-			n = drawAddS(pOut, n, (int16_t)(c->x - 7 - cam), wY, BOB_CLIMB, (uint8_t)((g->frame / 6) & 1));
-		}
-	}
-	return n;
-}
-
 // World 2's pads, one BOB each (an end cap, n 8 px units, the H, n units, a cap: n 1-4, the pad's
 // width by skill; main.c puts each width together at the card). Two lamps blink over its ends once the
 // chopper is within PAD_LAMP_REACH px: yellow while its skids are over the pad, red while not; the
@@ -2884,66 +2131,6 @@ COLD static uint8_t padsDraw(const tGame *g, tDraw *pOut, uint8_t n) {
 			n = drawAddS(pOut, n, (int16_t)(x0 + 10), PAD_Y - 8, BOB_PAD_LAMP, ubLamp);
 			n = drawAddS(pOut, n, (int16_t)(x0 + ubPx - 15), PAD_Y - 8, BOB_PAD_LAMP, ubLamp);
 		}
-	}
-	return n;
-}
-
-// The storm's whitecaps (mission 6): foam on open water at fixed x, two at most on screen, behind the boats
-static const int16_t s_pCapX[] = {640, 840, 1010, 3680, 3860};   // centres, all over water, 180 px or more apart in each gap; none in the destroyer's strait (the hull, the turrets and the guns are all the blitter has the time for there)
-#define CAP_Y 236
-COLD static uint8_t capsDraw(const tGame *g, tDraw *pOut, uint8_t n) {
-	int16_t cam = g->cam;
-	uint8_t k = 0;
-	for(uint8_t i = 0; i < sizeof(s_pCapX) / sizeof(s_pCapX[0]) && k < 2; ++i) {
-		int16_t sx = (int16_t)(s_pCapX[i] - 17 - cam);
-		if(sx <= -34 || sx >= SCREEN_W) continue;
-		static const uint8_t s_pCapAnim[4] = {0, 1, 2, 1};   // (a swell: 16 frames a step, each cap a step apart; no division)
-		n = drawAddS(pOut, n, sx, CAP_Y, BOB_CAP, s_pCapAnim[((g->frame >> 4) + i) & 3]);
-		++k;
-	}
-	return n;
-}
-
-// The destroyer's hull, whole or in four pieces (the list frame once it is disabled), drawn before anything that could be under it: plain copies (no mask) onto the empty buffer
-COLD static uint8_t destHullDraw(const tGame *g, tDraw *pOut, uint8_t n) {
-	static const uint8_t s_pPieceX[4] = {0, 48, 96, 144};
-	int16_t cam = g->cam;
-	int16_t sx = (int16_t)(DEST_X - cam);
-	uint8_t f = g->destDown ? HULL_LIST : HULL_OK;
-	if(sx >= DEST_WHOLE_MIN && sx <= DEST_WHOLE_MAX) return drawAddS(pOut, n, sx, DEST_TOP, BOB_DHULL, f);
-	for(int8_t k = 3; k >= 0; --k) n = drawAddS(pOut, n, (int16_t)(sx + s_pPieceX[k]), DEST_TOP, (uint8_t)(BOB_DHULL0 + k), f);   // (right to left: each piece's extra shift word is the next piece's first, complete)
-	return n;
-}
-
-// The destroyer: its turrets (idle, the tell's blink, the shot, smoking, dead), the
-// four AA guns (idle, tell, muzzle flash), the barrage's markers and the flak's ranging puffs. Drawn after the boats and before the chopper
-static const int8_t s_pListTur[DEST_TURRETS] = {3, -1};
-static const int8_t s_pListAa[AA_COUNT] = {3, 2, 1, 0};
-COLD static uint8_t destDraw(const tGame *g, tDraw *pOut, uint8_t n) {
-	int16_t cam = g->cam;
-	if(DEST_X + DEST_W + 8 > cam && DEST_X - 8 < cam + SCREEN_W) {
-		uint8_t ubList = g->destDown;
-		for(uint8_t t = 0; t < DEST_TURRETS; ++t) {
-			int16_t sx = (int16_t)(DEST_X + g_pTurretDx[t] - cam), sy = (int16_t)(DEST_TOP + 11 + (ubList ? s_pListTur[t] : 0));
-			if(!g->turHp[t]) n = drawAddS(pOut, n, sx, sy, BOB_THIT, THIT_DEAD);
-			else if(g->turFire[t]) n = drawAddS(pOut, n, sx, sy, BOB_TURRET, TURRET_FIRE);
-			else if(g->turTell[t]) n = drawAddS(pOut, n, sx, sy, BOB_TURRET, (g->turTell[t] & 4) ? TURRET_TELL2 : TURRET_TELL1);
-			else if(g->turHp[t] <= DEST_OPEN_HP) n = drawAddS(pOut, n, sx, sy, BOB_THIT, THIT_SMOKING);
-			else n = drawAddS(pOut, n, sx, sy, BOB_TURRET, TURRET_IDLE);
-		}
-		for(uint8_t i = 0; i < AA_COUNT; ++i) {
-			uint8_t f = g->aaFlash[i] ? AA_PUFF : g->aaTell[i] ? AA_TELL : AA_IDLE;
-			n = drawAddS(pOut, n, (int16_t)(DEST_X + s_pAaMount[i][0] - cam), (int16_t)(DEST_TOP + s_pAaMount[i][1] + (ubList ? s_pListAa[i] : 0)), BOB_AAGUN, f);
-		}
-	}
-	if(g->barTell) {
-		uint8_t ubF = g->barTell > BARRAGE_SALVO + 20 ? 0 : g->barTell > BARRAGE_SALVO + 10 ? 1 : 2;   // tell frames 0-9, 10-19, 20-29
-		for(uint8_t k = 0; k < g->barN; ++k) {
-			if(g->barTell > BARRAGE_SALVO - BARRAGE_STAGGER * k) n = drawAddS(pOut, n, (int16_t)(g->barX[k] - 12 - cam), BARRAGE_TOP, BOB_BARRAGE, ubF);   // (a marker is gone once it has burst)
-		}
-	}
-	for(uint8_t k = 0; k < FLAK_MAX; ++k) {
-		if(g->pFlak[k].active) n = drawAddS(pOut, n, (int16_t)(g->pFlak[k].x - 8 - cam), (int16_t)(g->pFlak[k].y - 4), BOB_SMOKE, SMOKE_BIG);
 	}
 	return n;
 }
@@ -2968,28 +2155,7 @@ COLD static uint8_t seaDraw(const tGame *g, tDraw *pOut, uint8_t n) {
 	return n;
 }
 
-uint8_t g_ubDrawPeople0, g_ubDrawPeople1;   // the run of people in the list logicDraw made: [first, end)
-
-// World 2's drawing in two calls, so world 1's path through logicDraw stays what it was: the destroyer's hull (plain copies, before anything that
-// could be under them), the pads and the ship; and later the whitecaps, the boats and the rest of the destroyer
-COLD static uint8_t drawW2Land(const tGame *g, tDraw *pOut, uint8_t n) {
-	if(g->destOn) n = destHullDraw(g, pOut, n);
-	n = padsDraw(g, pOut, n);
-	if(g->deckOn) n = deckDraw(g, pOut, n);
-	return n;
-}
-COLD static uint8_t drawW2Sea(const tGame *g, tDraw *pOut, uint8_t n) {
-	if(g->destOn) n = capsDraw(g, pOut, n);
-	n = seaDraw(g, pOut, n);
-	if(g->destOn) n = destDraw(g, pOut, n);
-	return n;
-}
-
 uint8_t logicDraw(const tGame *g, tDraw *pOut) {
-	if(g->world == W3_WORLD) {
-		g_ubDrawPeople0 = g_ubDrawPeople1 = 0;   // (no people run to merge: main.c)
-		return logicDrawW3(g, pOut);
-	}
 	uint8_t n = 0;
 	int16_t cam = g->cam;
 	// structures (world 1's base and fence, world 2's hangar)
@@ -3002,23 +2168,12 @@ uint8_t logicDraw(const tGame *g, tDraw *pOut) {
 		const tBarracks *pB = &g->pBarracks[b];
 		uint8_t f = pB->hp == 2 ? BARRACKS_OK : pB->hp == 1 ? BARRACKS_HIT :
 			(uint8_t)(BARRACKS_OPEN0 + ((g->frame >> 3) & 1));
-		if(g->world) {
-			if(g->deckOn && b == DECK_BARRACKS) continue;   // (the ship stands there)
-			n = drawAdd(pOut, n, (int16_t)(pB->x - 25 - cam), FEET_Y - 30, BOB_W2_BARRACKS, f);
-		}
+		if(g->world) n = drawAdd(pOut, n, (int16_t)(pB->x - 25 - cam), FEET_Y - 30, BOB_W2_BARRACKS, f);
 		else n = drawAdd(pOut, n, (int16_t)(pB->x - 24 - cam), FEET_Y - 28, BOB_BARRACKS, f);
 	}
-	if(g->world) n = drawW2Land(g, pOut, n);
-	if(g->world && g->mission && g->state != GS_INTRO) {   // (missions 5-6: a windsock beside each pad, limp, whipping in a tell, full in a gust; not on the card: its first picture is the heaviest of the game)
-		uint8_t ubSock = g->gustOn ? SOCK_FULL : g->gustTell ? (uint8_t)((g->frame >> 2) & 1) : SOCK_LIMP;
-		for(uint8_t i = 0; i < W2_ISLANDS; ++i) n = drawAddS(pOut, n, (int16_t)(g_pIslands[i].padX + SOCK_DX - 5 - cam), FEET_Y - 19, BOB_SOCK, ubSock);
-	}
-	for(uint8_t i = 0; i < g->radarCount; ++i) {   // (world 2 missions 5-6: a standing site, its dish turning)
-		const tRadar *r = &g->pRadars[i];
-		if(r->alive) n = drawAddS(pOut, n, (int16_t)(r->x - 16 - cam), FEET_Y - 38, BOB_RADAR, (uint8_t)((g->frame >> 3) & 3));
-	}
+	if(g->world) n = padsDraw(g, pOut, n);
 	// the chopper's shadow, on the track under it (and under the people)
-	if(logicChopperVisible(g) && !(logicIsW2(g) && logicOnWater(g->chop.x))) {
+	if(logicChopperVisible(g) && !(g->world && logicOnWater(g->chop.x))) {
 		static const uint8_t pSize[13] = {0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3};   // by altitude / 16
 		int16_t wAlt = (int16_t)(GROUND_Y - g->chop.y);
 		if(wAlt < 0) wAlt = 0;
@@ -3035,7 +2190,6 @@ uint8_t logicDraw(const tGame *g, tDraw *pOut) {
 			(uint8_t)((t->dir < 0 ? TANK_L0 : TANK_R0) + ((t->anim >> 2) & 1));
 		n = drawAdd(pOut, n, (int16_t)(t->x - 16 - cam), FEET_Y - 14, BOB_TANK, f);
 	}
-	g_ubDrawPeople0 = n;
 	for(uint8_t k = 0; k < g->outCount; ++k) {
 		const tHostage *h = &g->pHostages[g->pOut[k]];
 		uint8_t f;
@@ -3044,15 +2198,14 @@ uint8_t logicDraw(const tGame *g, tDraw *pOut) {
 		else continue;
 		n = drawAdd(pOut, n, (int16_t)(h->x - 8 - cam), FEET_Y - 12, BOB_HOSTAGE, f);
 	}
-	g_ubDrawPeople1 = n;
-	if(g->world) n = drawW2Sea(g, pOut, n);
+	if(g->world) n = seaDraw(g, pOut, n);
 	// air
 	for(uint8_t i = 0; i < JET_MAX; ++i) {
 		const tJet *j = &g->pJets[i];
 		if(j->active) {
 			// the tell: the nose and engine glow, blinking every 4 frames
 			uint8_t f = (uint8_t)((j->dir < 0 ? JET_L : JET_R) + ((j->tell & 4) ? 2 : 0));
-			n = drawAdd(pOut, n, (int16_t)(j->x - 16 - cam), (int16_t)(j->y - 6), logicIsW2(g) ? BOB_W2_JET : BOB_JET, f);
+			n = drawAdd(pOut, n, (int16_t)(j->x - 16 - cam), (int16_t)(j->y - 6), g->world ? BOB_W2_JET : BOB_JET, f);
 		}
 	}
 	for(uint8_t i = 0; i < MINE_MAX; ++i) {
@@ -3084,25 +2237,6 @@ uint8_t logicDraw(const tGame *g, tDraw *pOut) {
 }
 
 // ------------------------------------------------------------ scrolling ---
-
-// T3: the bands per world (logic.h). World 0: clouds 72 (40 rows), mountains + far strip 120 (60), the floor 180 (19), the
-// hills from 199 (their row 2; rows 0-1 are empty), the ground 224 (32). World 1: the sea 180 (28), the strip 208 (48, 1:1).
-// World 2: the ceiling strip 44 (41, 1:1; M8 and M9), the far range 88 (42, /4), the strip 130 (126, 1:1), no floor or hills.
-static const tBandLayout s_pBandLayout[3] = {
-	{180, {{72, 40, 3, 0}, {120, 60, 2, 1}, {180, 19, 0, 2}, {199, 25, 1, 2}, {224, 32, 0, 2}}},
-	{180, {{72, 40, 3, 0}, {120, 60, 2, 1}, {180, 28, 0, 2}, {0, 0, 0, 0}, {208, 48, 0, 3}}},
-	{130, {{44, 41, 0, 0}, {88, 42, 2, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {130, 126, 0, 2}}},
-};
-const tBandLayout *logicBands(uint8_t ubWorld) { return &s_pBandLayout[ubWorld > 2 ? 2 : ubWorld]; }
-
-void logicStripNew(int16_t wLo, int16_t wOldLo, uint8_t ubSpan, int16_t *pFrom, int16_t *pTo) {
-	int16_t wFrom = wLo, wTo = (int16_t)(wLo + ubSpan);
-	if(wLo > wOldLo && wLo < wOldLo + ubSpan) wFrom = (int16_t)(wOldLo + ubSpan);          // moved right: the new right end
-	else if(wLo < wOldLo && wLo + ubSpan > wOldLo) wTo = wOldLo;                              // moved left: the new left end
-	else if(wLo == wOldLo) wTo = wFrom;                                                       // not moved
-	*pFrom = wFrom;
-	*pTo = wTo;
-}
 
 uint16_t logicBandOffset(int16_t wCam, uint8_t ubShift, uint16_t uwLoopW) {
 	uint16_t x = (uint16_t)wCam >> ubShift;
@@ -3203,202 +2337,6 @@ uint16_t logicSeaX4(int16_t wCam, uint8_t j) {
 }
 #endif
 
-// The swell (logic.h, SPEC 11 "Sea animation"): tables, no sine and no multiply per frame.
-// Generated by art/tools/make_sea_drift.py (testSeaDrift holds it to the formula).
-static const int8_t s_pSeaDrift[SEA_PHASES][SEA_LINES] = {
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, -2, -1, 0, 2, 4, 7, 9, 11, 12, 14, 14, 14, 14, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, -3, -3, -2, 0, 2, 5, 7, 9, 11, 13, 14, 15, 15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -4, -4, -3, -2, 0, 2, 5, 7, 9, 12, 13, 14, 15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -4, -5, -5, -4, -2, 0, 2, 5, 7, 10, 12, 14, 15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -2, -3, -5, -6, -6, -6, -4, -2, 0, 3, 5, 8, 10, 12, 14, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -6, -8, -8, -7, -5, -2, 0, 3, 5, 8, 10, 13, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -7, -8, -9, -8, -7, -5, -3, 0, 3, 5, 8, 11, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -7, -9, -10, -10, -9, -7, -5, -3, 0, 3, 6, 8, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -7, -9, -11, -11, -10, -9, -7, -5, -3, 0, 3, 6, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, -4, -6, -9, -11, -11, -11, -10, -9, -7, -5, -3, 0, 3, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, -4, -6, -8, -11, -12, -12, -12, -11, -9, -8, -5, -3, 0, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -8, -10, -11, -12, -12, -12, -11, -10, -8, -6, -3, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -2, -4, -6, -9, -11, -12, -13, -13, -12, -12, -10, -8, -6, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -3, -5, -8, -10, -11, -12, -13, -13, -13, -12, -10, -8, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, -1, -3, -6, -8, -10, -12, -13, -13, -14, -13, -12, -11, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, -2, -4, -7, -9, -10, -12, -13, -14, -14, -14, -13, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 1, 0, -2, -4, -7, -9, -11, -12, -14, -14, -14, -14, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 2, 0, -2, -5, -7, -9, -11, -13, -14, -15, -15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 4, 3, 2, 0, -2, -5, -7, -9, -12, -13, -14, -15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 4, 2, 0, -2, -5, -7, -10, -12, -14, -15, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 5, 6, 6, 6, 4, 2, 0, -3, -5, -8, -10, -12, -14, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 6, 8, 8, 7, 5, 2, 0, -3, -5, -8, -10, -13, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 8, 9, 8, 7, 5, 3, 0, -3, -5, -8, -11, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 10, 10, 9, 7, 5, 3, 0, -3, -6, -8, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 11, 11, 10, 9, 7, 5, 3, 0, -3, -6, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 9, 11, 11, 11, 10, 9, 7, 5, 3, 0, -3, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 8, 11, 12, 12, 12, 11, 9, 8, 5, 3, 0, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 8, 10, 11, 12, 12, 12, 11, 10, 8, 6, 3, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 4, 6, 9, 11, 12, 13, 13, 12, 12, 10, 8, 6, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 8, 10, 11, 12, 13, 13, 13, 12, 10, 8, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, 1, 3, 6, 8, 10, 12, 13, 13, 14, 13, 12, 11, 0},
-	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1, 0, 2, 4, 7, 9, 10, 12, 13, 14, 14, 14, 13, 0},
-};
-
-uint8_t logicSeaPhase(uint16_t uwFrame) {
-	return (uint8_t)((uwFrame >> SEA_PHASE_SHIFT) & (SEA_PHASES - 1));
-}
-
-int8_t logicSeaDrift(uint8_t ubPhase, uint8_t ubLine) {
-	return s_pSeaDrift[ubPhase & (SEA_PHASES - 1)][ubLine];
-}
-
-// Pens 4-7 of the sea palette lighten by 0-2 steps a channel on a triangle of 32 steps
-// (a step every 8 frames: a cycle of 256, which divides the 16-bit counter's 65536),
-// pen k a quarter of a cycle after pen k - 1
-uint8_t logicSeaPenLevel(uint8_t ubPen, uint16_t uwFrame) {
-	if(ubPen < 4) return 0;
-	uint8_t t = (uint8_t)(((uwFrame >> SEA_PEN_SHIFT) - 8 * (ubPen - 4)) & 31);
-	uint8_t tri = t < 16 ? t : (uint8_t)(31 - t);                 // 0-15
-	return (uint8_t)((tri * 3) >> 4);                              // 0-2
-}
-
-uint16_t logicSeaLighten(uint16_t uwBase, uint8_t ubLevel) {
-	uint16_t out = 0;
-	for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
-		uint8_t c = (uint8_t)(((uwBase >> s) & 15) + ubLevel);
-		out |= (uint16_t)((c > 15 ? 15 : c) << s);
-	}
-	return out;
-}
-
-uint16_t logicSeaPen(uint16_t uwBase, uint8_t ubPen, uint16_t uwFrame) {
-	return logicSeaLighten(uwBase, logicSeaPenLevel(ubPen, uwFrame));
-}
-
-uint8_t logicBaseStep(uint16_t uwFrame) {
-	return (uint8_t)((uwFrame >> BASE_STEP_SHIFT) & (BASE_STEPS - 1));
-}
-
-// 0-16 cosine, 0 at index 0 and 16 at 16; the weights a level 0-16 puts on light (from the dark) and on white (from the light)
-static const uint8_t s_pBaseCos[32] = {0, 0, 1, 1, 2, 4, 5, 6, 8, 10, 11, 12, 14, 15, 15, 16, 16, 16, 15, 15, 14, 12, 11, 10, 8, 6, 5, 4, 2, 1, 1, 0};
-static const uint8_t s_pBaseToLight[17] = {0, 2, 3, 5, 7, 8, 10, 12, 13, 15, 16, 16, 16, 16, 16, 16, 16};
-static const uint8_t s_pBaseToWhite[17] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 11, 13};
-
-static uint16_t baseLerp(uint16_t a, uint16_t b, uint8_t t) {   // t 0-16 of the way from a to b, a channel at a time
-	uint16_t out = 0;
-	for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
-		int16_t ca = (int16_t)((a >> s) & 15), d = (int16_t)(((b >> s) & 15) - ca), tt = t;
-		d = (int16_t)(d * tt);   // (16-bit operands and result: one muls.w)
-		out |= (uint16_t)((ca + (d >> 4)) << s);
-	}
-	return out;
-}
-
-// One colour of the wave: the dark's depth ubDw (0-3: 3 to 6 sixteenths of the way from pen 1 to pen 6) and the level ubS (0-16);
-// the game builds the 4 x 17 table of them once per mission (startup), the wave only looks it up
-uint16_t logicBaseColor(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint8_t ubDw, uint8_t ubS) {
-	uint16_t uwDk = baseLerp(uwDark, uwLight, (uint8_t)(3 + ubDw));
-	return baseLerp(baseLerp(uwDk, uwLight, s_pBaseToLight[ubS]), uwWhite, s_pBaseToWhite[ubS]);
-}
-
-// A class's table index at a frame: ubDw * 17 + the level
-static uint8_t baseIndex(uint16_t uwFrame, uint8_t ubClass) {
-	static const uint8_t pOff[3] = {0, 11, 21}, pOff2[3] = {0, 17, 9};
-	uint8_t m = (uint8_t)((pOff[ubClass] - (uwFrame >> 1)) & 31);          // the swell, toward the player
-	uint8_t n = (uint8_t)((pOff2[ubClass] + (uwFrame >> 3)) & 31);         // the counter-wave, the other way, slower
-	uint8_t s = (uint8_t)((3 * s_pBaseCos[m] + s_pBaseCos[n]) >> 2);        // 0-16
-	uint8_t b = (uint8_t)((uwFrame >> 4) & 31);                             // the breathing: the dark's depth
-	uint8_t dw = (uint8_t)((b < 16 ? b : 31 - b) >> 2);                     // 0-3
-	return (uint8_t)((dw << 4) + dw + s);
-}
-
-uint8_t logicBaseIndex(uint16_t uwFrame, uint8_t ubClass) {
-	return baseIndex(uwFrame, ubClass);
-}
-
-// ...and the colour a table index stands for (no divide: the index is ubDw * 17 + ubS)
-uint16_t logicBaseColorAt(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint8_t ubIdx) {
-	uint8_t dw = (uint8_t)((ubIdx >= 17) + (ubIdx >= 34) + (ubIdx >= 51));
-	return logicBaseColor(uwDark, uwLight, uwWhite, dw, (uint8_t)(ubIdx - (dw << 4) - dw));
-}
-
-uint8_t logicBasePenWrite(uint8_t ubHold, uint16_t uwBlits) {
-	return (uint8_t)(!ubHold && uwBlits <= BASE_BLIT_MAX);
-}
-
-// a - b as a signed distance on the 15-bit step counter (a frame / 2 wraps at 32768)
-static int16_t baseKeyDiff(uint16_t a, uint16_t b) {
-	return (int16_t)((uint16_t)((a - b) << 1)) >> 1;
-}
-
-uint16_t logicBasePenKey(uint16_t uwTarget, uint16_t uwMine, uint16_t uwOther) {
-	if(uwOther == BASE_KEY_NONE) return uwTarget;                   // neither list has shown the wave yet: the frame's own step
-	if(uwMine == BASE_KEY_NONE || baseKeyDiff(uwMine, uwOther) < 0) return uwOther;   // a list behind (or new) goes to the other's step
-	uint16_t uwNext = (uint16_t)((uwOther + 1) & 0x7FFF);                      // level with the other: one step on, no further, and not past the frame
-	if(baseKeyDiff(uwTarget, uwNext) < 0) uwNext = uwTarget;
-	return baseKeyDiff(uwNext, uwMine) > 0 ? uwNext : uwMine;
-}
-
-uint16_t logicBaseWaveTab(const uint16_t *pTab, uint16_t uwFrame, uint8_t ubClass) {
-	return pTab[baseIndex(uwFrame, ubClass)];
-}
-
-uint16_t logicBaseWave(uint16_t uwDark, uint16_t uwLight, uint16_t uwWhite, uint16_t uwFrame, uint8_t ubClass) {
-	uint8_t i = baseIndex(uwFrame, ubClass);
-	return logicBaseColor(uwDark, uwLight, uwWhite, (uint8_t)(i / 17), (uint8_t)(i % 17));   // (host reference)
-}
-
-#if defined(__GNUC__) && !defined(__clang__)
-__attribute__((optimize("Os")))
-#endif
-int16_t logicSeaScrollSwell(int16_t wCam, uint8_t ubPhase, uint16_t uwX4Mask, uint16_t uwModBase, uint16_t *pOut, uint8_t ubStride, uint16_t *pBase) {
-	const int8_t *pDrift = s_pSeaDrift[ubPhase & (SEA_PHASES - 1)];
-	uint16_t c = (uint16_t)wCam;
-	while(c >= SEA_PERIOD) c = (uint16_t)(c - SEA_PERIOD);
-	uint16_t uw3c = (uint16_t)(3 * c);
-	// q = 3c / 28: 2341 = 65536 / 28 rounded up is exact for 3c < 1344 (the error stays
-	// under 1/28); a 16 x 16 multiply (mulu.w), no divide
-	uint16_t q = (uint16_t)(((uint32_t)uw3c * (uint16_t)2341u) >> 16);
-	uint16_t b = (uint16_t)(uw3c - 28 * q), r = 0;
-	uint16_t x4 = c;
-	uint16_t x4m = x4 & uwX4Mask;
-	int16_t wOff0 = (int16_t)((((int16_t)x4m - 1) >> 5) & ~1), wPrev = wOff0;
-	pOut[0] = s_pFloorCon1[x4m & 63];
-	uint16_t *pMod = pOut + 2;
-	uint16_t uwLoop = 16 * 28;   // row j loops after 16 (28 + 3 j) quarters
-	// the far water (lines 1 to SEA_SWELL_FROM - 1): the camera's scroll alone
-	for(uint8_t j = 1; j < SEA_SWELL_FROM; ++j) {
-		pOut += ubStride;
-		x4 = (uint16_t)(x4 + q);
-		r = (uint16_t)(r + b);
-		if(r >= 28) { r = (uint16_t)(r - 28); ++x4; }
-		x4m = x4 & uwX4Mask;
-		int16_t wOff = (int16_t)((((int16_t)x4m - 1) >> 5) & ~1);
-		pOut[0] = s_pFloorCon1[x4m & 63];
-		*pMod = (uint16_t)(uwModBase + wOff - wPrev);
-		pMod = pOut + 2;
-		wPrev = wOff;
-	}
-	pBase[SEA_SWELL_FROM - 1] = x4;   // (all logicSeaSwell reads of the far water: the line before the swell's)
-	uwLoop = (uint16_t)(uwLoop + 48 * (SEA_SWELL_FROM - 1));
-	// the near water: the camera's scroll plus the swell's drift, wrapped into the row's loop
-	// (x4 itself runs on undrifted)
-	for(uint8_t j = SEA_SWELL_FROM; j < SEA_LINES; ++j) {
-		pOut += ubStride;
-		x4 = (uint16_t)(x4 + q);
-		r = (uint16_t)(r + b);
-		if(r >= 28) { r = (uint16_t)(r - 28); ++x4; }
-		pBase[j] = x4;
-		uwLoop = (uint16_t)(uwLoop + 48);
-		int16_t wX = (int16_t)(x4 + pDrift[j]);
-		if(wX < 0) wX = (int16_t)(wX + uwLoop);
-		else if((uint16_t)wX >= uwLoop) wX = (int16_t)(wX - uwLoop);
-		x4m = (uint16_t)wX & uwX4Mask;
-		int16_t wOff = (int16_t)((((int16_t)x4m - 1) >> 5) & ~1);
-		pOut[0] = s_pFloorCon1[x4m & 63];
-		*pMod = (uint16_t)(uwModBase + wOff - wPrev);
-		pMod = pOut + 2;
-		wPrev = wOff;
-	}
-	return wOff0;
-}
-
 #if defined(__GNUC__) && !defined(__clang__)
 __attribute__((optimize("Os")))
 #endif
@@ -3428,35 +2366,6 @@ int16_t logicSeaScroll(int16_t wCam, uint16_t uwX4Mask, uint16_t uwModBase, uint
 		wPrev = wOff;
 	}
 	return wOff0;
-}
-
-// The swell alone, with the camera unchanged since logicSeaScroll wrote the list (pBase is
-// what it stored): lines SEA_SWELL_FROM and nearer get their new BPLCON1, and the modulos
-// from the line before them down. The same values logicSeaScroll would write, for a
-// hovering chopper's every fourth picture.
-#if defined(__GNUC__) && !defined(__clang__)
-__attribute__((optimize("Os")))
-#endif
-void logicSeaSwell(uint8_t ubPhase, uint16_t uwX4Mask, uint16_t uwModBase, const uint16_t *pBase, uint16_t *pOut, uint8_t ubStride) {
-	const int8_t *pDrift = s_pSeaDrift[ubPhase & (SEA_PHASES - 1)];
-	uint16_t x4m = pBase[SEA_SWELL_FROM - 1] & uwX4Mask;
-	int16_t wPrev = (int16_t)((((int16_t)x4m - 1) >> 5) & ~1);
-	uint16_t uwLoop = (uint16_t)(16 * (28 + 3 * (SEA_SWELL_FROM - 1)));
-	pOut += (uint16_t)(ubStride * (SEA_SWELL_FROM - 1));
-	uint16_t *pMod = pOut + 2;
-	for(uint8_t j = SEA_SWELL_FROM; j < SEA_LINES; ++j) {
-		pOut += ubStride;
-		uwLoop = (uint16_t)(uwLoop + 48);
-		int16_t wX = (int16_t)(pBase[j] + pDrift[j]);
-		if(wX < 0) wX = (int16_t)(wX + uwLoop);
-		else if((uint16_t)wX >= uwLoop) wX = (int16_t)(wX - uwLoop);
-		x4m = (uint16_t)wX & uwX4Mask;
-		int16_t wOff = (int16_t)((((int16_t)x4m - 1) >> 5) & ~1);
-		if(j < SEA_LINES - 1) pOut[0] = s_pFloorCon1[x4m & 63];   // (the bare last row keeps its own)
-		*pMod = (uint16_t)(uwModBase + wOff - wPrev);
-		pMod = pOut + 2;
-		wPrev = wOff;
-	}
 }
 
 // World 2's terrain: tile classes of art/world2/tilemap.txt (0-7 water, 32-33 reef)
@@ -3601,7 +2510,6 @@ static const char *const s_pW2BriefJets[MISSION_COUNT] = {
 };
 
 COLD const char *logicBrief(const tGame *g) {
-	if(logicIsW3(g)) return g->mission ? "NOT BUILT: PILOT PALETTE" : "A PASS, A PAD, A NEST";
 	if(g->world) return logicJetsPossible(g) ? s_pW2BriefJets[g->mission] : s_pW2Brief[g->mission];
 	// the threats this mission starts with (trip 0, this difficulty)
 	if(logicMinesOn(g)) return "TANKS, JETS AND AIR MINES";
@@ -3615,45 +2523,28 @@ static uint8_t routeX(int16_t x) {
 
 // World 2's map: 4608 px at an 18th, the sea dark, the islands on it, the barracks, pads
 // and hangar, the base island ours (the boats are in the brief: the map is made once, at the load)
-uint8_t logicRouteX2(int16_t x) {
+static uint8_t routeX2(int16_t x) {
 	return (uint8_t)(((uint32_t)(uint16_t)x * 3641u) >> 16);
 }
 
-COLD static uint8_t routeMap2(const tGame *g, uint8_t ubMission, tRouteMark *pOut) {
+COLD static uint8_t routeMap2(const tGame *g, tRouteMark *pOut) {
 	uint8_t n = 0;
 	const tIsland *pB = &g_pIslands[W2_BASE_ISLAND];
-	pOut[n++] = (tRouteMark){ROUTE_HOME, logicRouteX2(pB->x0), (uint8_t)(logicRouteX2(pB->x1) - logicRouteX2(pB->x0))};
+	pOut[n++] = (tRouteMark){ROUTE_HOME, routeX2(pB->x0), (uint8_t)(routeX2(pB->x1) - routeX2(pB->x0))};
 	for(uint8_t i = 0; i < W2_ISLANDS; ++i) {
-		pOut[n++] = (tRouteMark){ROUTE_ISLAND, logicRouteX2(g_pIslands[i].x0), (uint8_t)(logicRouteX2(g_pIslands[i].x1) - logicRouteX2(g_pIslands[i].x0))};
+		pOut[n++] = (tRouteMark){ROUTE_ISLAND, routeX2(g_pIslands[i].x0), (uint8_t)(routeX2(g_pIslands[i].x1) - routeX2(g_pIslands[i].x0))};
 	}
-	int16_t pX[RADAR_MAX];
-	uint8_t nr = logicRadarSites(ubMission, pX);
-	for(uint8_t i = 0; i < nr; ++i) {   // the radar sites' zones: a red line over the islands (all of them: the card is shown before a shot)
-		tZone sZone;
-		logicRadarZoneOf(pX[i], &sZone);
-		pOut[n++] = (tRouteMark){ROUTE_ZONE, logicRouteX2(sZone.lo), (uint8_t)(logicRouteX2(sZone.hi) - logicRouteX2(sZone.lo))};
-	}
-	uint8_t isDeck = ubMission == 1 || ubMission == 2;   // (the ship deck, the freighter, in place of the third barracks)
-	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
-		if(!(isDeck && b == DECK_BARRACKS)) pOut[n++] = (tRouteMark){ROUTE_BARRACKS, logicRouteX2(g_pIslands[b].barracksX), 7};
-	}
-	if(isDeck) pOut[n++] = (tRouteMark){ROUTE_DECK, logicRouteX2(ubMission == 2 ? FRTR_X : DECK_X), 7};
-	for(uint8_t i = 0; i < nr; ++i) pOut[n++] = (tRouteMark){ROUTE_RADAR, logicRouteX2(pX[i]), 3};
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_BARRACKS, routeX2(g->pBarracks[b].x), 7};
 	for(uint8_t i = 0; i < W2_ISLANDS; ++i) {
-		pOut[n++] = (tRouteMark){ROUTE_PAD, logicRouteX2((int16_t)(g_pIslands[i].padX - logicPadPx(g, i) / 2)), (uint8_t)(logicPadPx(g, i) / 18 + 1)};
+		pOut[n++] = (tRouteMark){ROUTE_PAD, routeX2((int16_t)(g_pIslands[i].padX - logicPadPx(g, i) / 2)), (uint8_t)(logicPadPx(g, i) / 18 + 1)};
 	}
-	pOut[n++] = (tRouteMark){ROUTE_HANGAR, logicRouteX2(W2_HANGAR_X), 64 / 18};
-	pOut[n++] = (tRouteMark){ROUTE_HERE, logicRouteX2(g->chop.x), 1};
+	pOut[n++] = (tRouteMark){ROUTE_HANGAR, routeX2(W2_HANGAR_X), 64 / 18};
+	pOut[n++] = (tRouteMark){ROUTE_HERE, routeX2(g->chop.x), 1};
 	return n;
 }
 
-COLD uint8_t logicRouteMapFor(const tGame *g, uint8_t ubMission, tRouteMark *pOut) {
-	return routeMap2(g, ubMission, pOut);
-}
-
 COLD uint8_t logicRouteMap(const tGame *g, tRouteMark *pOut) {
-	if(logicIsW3(g)) return 0;   // (the pilot's card has no map)
-	if(logicIsW2(g)) return routeMap2(g, g->mission, pOut);
+	if(g->world) return routeMap2(g, pOut);
 	uint8_t n = 0, ubFence = routeX(BORDER_X);
 	pOut[n++] = (tRouteMark){ROUTE_ENEMY, 0, ubFence};
 	pOut[n++] = (tRouteMark){ROUTE_HOME, (uint8_t)(ubFence + 1), (uint8_t)(ROUTE_W - 1 - ubFence)};
@@ -3673,139 +2564,4 @@ const char *logicRank(uint16_t uwSaved) {
 	if(uwSaved >= 90) return "CAPTAIN";
 	if(uwSaved >= 40) return "PILOT";
 	return "ROOKIE";
-}
-
-// ------------------------------------------------------ world 3's terrain ---
-// SPEC 13.5. The map: the surface height (px above GROUND_Y) at each 16 px joint, a flag a column, the deck's base line a
-// joint (0: none). Between joints the surface is the straight line (the tile's own ragged profile is its art).
-static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
-#define s_pW3H (s_pW3HIn ? s_pW3HIn : g_pW3Height)
-#define s_pW3F (s_pW3FIn ? s_pW3FIn : g_pW3Flags)
-
-void logicW3UseMap(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil) {
-	s_pW3HIn = pHeight;
-	s_pW3FIn = pHeight ? pFlags : 0;
-	s_pW3C = pHeight ? pCeil : 0;
-}
-
-uint8_t logicW3Joint(uint16_t uwJoint) { return uwJoint > W3_COLS ? 0 : s_pW3H[uwJoint]; }
-
-static int16_t w3HeightAt(int16_t x) {
-	if(x < 0) x = 0;
-	if(x >= W3_W) x = W3_W - 1;
-	uint16_t j = (uint16_t)x >> 4;
-	int16_t a = s_pW3H[j], b = s_pW3H[j + 1];
-	return (int16_t)(a + (((int16_t)((int16_t)(b - a) * (int16_t)(x & 15))) >> 4));   // (16-bit operands: MULS.W)
-}
-
-int16_t logicW3SurfaceY(int16_t x) { return (int16_t)(GROUND_Y - w3HeightAt(x)); }
-
-int16_t logicW3FloorAt(int16_t x) {
-	int16_t hMax = w3HeightAt((int16_t)(x - W3_SKID_HALF)), hB = w3HeightAt((int16_t)(x + W3_SKID_HALF));
-	if(hB > hMax) hMax = hB;
-	// (a joint between the skids can be higher than both)
-	for(int16_t jx = (int16_t)(((x - W3_SKID_HALF) >> 4) + 1); (jx << 4) <= x + W3_SKID_HALF; ++jx) {
-		if(jx >= 0 && jx <= W3_COLS && s_pW3H[jx] > hMax) hMax = s_pW3H[jx];
-	}
-	return (int16_t)(GROUND_Y - hMax);
-}
-
-static uint8_t w3PadCol(int16_t x) {
-	if(x < 0 || x >= W3_W) return 0;
-	return (uint8_t)(s_pW3F[(uint16_t)x >> 4] & W3_FLAG_PAD);
-}
-
-// a landing needs both skids on the bed
-uint8_t logicW3IsPad(int16_t x) {
-	return (uint8_t)(w3PadCol(x) && w3PadCol((int16_t)(x - W3_SKID_HALF)) && w3PadCol((int16_t)(x + W3_SKID_HALF)));
-}
-
-int16_t logicW3CeilAt(int16_t x) {
-	if(!s_pW3C) return CEIL_Y;
-	if(x < 0) x = 0;
-	if(x >= W3_W) x = W3_W - 1;
-	uint16_t j = (uint16_t)x >> 4;
-	int16_t a = s_pW3C[j], b = s_pW3C[j + 1], base;
-	if(a && b) base = (int16_t)(a + (((int16_t)((int16_t)(b - a) * (int16_t)(x & 15))) >> 4));
-	else base = a ? a : b;
-	if(!base) return CEIL_Y;
-	return (int16_t)(base + W3_DECK_CLEAR > CEIL_Y ? base + W3_DECK_CLEAR : CEIL_Y);
-}
-
-// The body's leading edge xEdge, skids at y, heading bDir (+1 right, -1 left): inside rock whose flank here is a wall
-// (60 degrees or steeper facing the heading)? Gentler flanks carry the chopper up (floorAt lifts the skids), they don't stop it.
-uint8_t logicW3WallAt(int16_t xEdge, int16_t y, int8_t bDir) {
-	if(xEdge < 0 || xEdge >= W3_W) return 0;
-	if(logicW3SurfaceY(xEdge) >= y - 1) return 0;
-	uint16_t j = (uint16_t)xEdge >> 4;
-	int16_t wRise = (int16_t)(bDir > 0 ? s_pW3H[j + 1] - s_pW3H[j] : s_pW3H[j] - s_pW3H[j + 1]);
-	return wRise >= W3_WALL_RISE;
-}
-
-// SPEC 13.2: under a deck the route keeps at least W3_MIN_GAP px of air between the deck's base and the crest
-uint8_t logicW3GapOk(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil) {
-	if(!pHeight) { pHeight = g_pW3Height; pFlags = g_pW3Flags; pCeil = 0; }
-	if(!pCeil) return 1;
-	for(uint16_t j = 0; j < W3_COLS; ++j) {
-		if(!pCeil[j] && !pCeil[j + 1]) continue;
-		if(pFlags[j] & W3_FLAG_MASSIF) continue;
-		int16_t h = pHeight[j] > pHeight[j + 1] ? pHeight[j] : pHeight[j + 1];
-		int16_t base = pCeil[j] > pCeil[j + 1] ? pCeil[j] : pCeil[j + 1];
-		if(GROUND_Y - h - base < W3_MIN_GAP) return 0;
-	}
-	return 1;
-}
-
-// World 3's pilot scenery (SPEC 13.7): the lodge and the AA nest stand on their benches, the pad's slab top is the bed's floor (the
-// skids rest on its second row, as world 2's). The nest idles: its tell and fire frames are the behaviour slice's.
-COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
-	int16_t cam = g->cam;
-	n = drawAddS(pOut, n, (int16_t)(W3_LODGE_X - cam), (int16_t)(logicW3SurfaceY(W3_LODGE_X + 26) - 32), BOB_W3_LODGE, 0);
-	n = drawAddS(pOut, n, (int16_t)(W3_NEST_X - cam), (int16_t)(logicW3SurfaceY(W3_NEST_X + 15) - 24), BOB_W3_NEST, 0);
-	n = drawAddS(pOut, n, (int16_t)(W3_PAD_X - cam), (int16_t)(logicW3SurfaceY(W3_PAD_X + W3_PAD_W / 2) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-	return n;
-}
-
-// World 3's picture: its scenery, then what the chopper shoots and what burns (no shadow, hangar or barracks yet)
-COLD static uint8_t logicDrawW3(const tGame *g, tDraw *pOut) {
-	uint8_t n = w3Draw(g, pOut, 0);
-	int16_t cam = g->cam;
-	for(uint8_t i = 0; i < SMOKE_MAX; ++i) {
-		const tSmoke *p = &g->pSmoke[i];
-		if(p->active) n = drawAdd(pOut, n, (int16_t)(p->x - 8 - cam), (int16_t)(p->y - 4), BOB_SMOKE,
-			p->age >= 16 ? SMOKE_THIN : p->age >= 8 ? SMOKE_BIG : SMOKE_SMALL);
-	}
-	for(uint8_t i = 0; i < SHOT_MAX; ++i) {
-		const tShot *s = &g->pShots[i];
-		if(!s->active) continue;
-		if(s->kind == SHOT_CANNON) n = drawAdd(pOut, n, (int16_t)(s->x - 4 - cam), (int16_t)(s->y - 1), BOB_SHOT, 0);
-		else n = drawAdd(pOut, n, (int16_t)(s->x - 2 - cam), (int16_t)(s->y - 3), BOB_BOMB, 0);
-	}
-	for(uint8_t i = 0; i < BOOM_MAX; ++i) {
-		const tBoom *b = &g->pBooms[i];
-		if(b->active) n = drawAdd(pOut, n, (int16_t)(b->x - 16 - cam), (int16_t)(b->y - 16), BOB_BOOM, b->frame);
-	}
-	return n;
-}
-
-// World 3's chopper against the terrain, after its moves (SPEC 13.5): a wall is solid from the side (the body stops, its speed goes,
-// nothing is damaged), a cloud deck or a tunnel roof stops the skids under it (eased down, never a pop). Out of line: the other
-// worlds' frames pay one test for it (jets runs at its own 97 % limit in world 1).
-__attribute__((noinline)) static void w3ChopperTerrain(tGame *g, int16_t wPrevX) {
-	tChopper *c = &g->chop;
-	if(c->vx) {
-		int8_t bDir = c->vx > 0 ? 1 : -1;
-		if(logicW3WallAt((int16_t)(c->x + (bDir > 0 ? W3_BODY_HALF : -W3_BODY_HALF)), c->y, bDir)) {
-			c->x = wPrevX;
-			c->fx = 0;
-			c->vx = 0;
-			g->events5 |= EV5_BUMP;
-		}
-	}
-	int16_t wCeil = logicW3CeilAt(c->x);
-	if(c->y < wCeil) {
-		c->y = (int16_t)(c->y + 3 > wCeil ? wCeil : c->y + 3);
-		c->fy = 0;
-		if(c->vy < 0) c->vy = 0;
-	}
 }
