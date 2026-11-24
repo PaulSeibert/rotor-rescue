@@ -33,73 +33,13 @@ def smooth_noise(H, seed, sx=4, sy=8):
 
 
 # ---------------------------------------------------------------------------------------------------- rock fills
-def rock_fill(fam, seed, H=STRIP_H):
-    """fam: L (lit flank), R (shade flank), F (front/flat), LR (ridge: lit to shade), RL (valley: shade to lit). -> H x 16 pens 1-6"""
-    t = np.zeros((H, 16), float)
-    yy = np.arange(H)[:, None] / float(H)
-    baseL = 3.6 - 1.0 * yy
-    baseR = 2.55 - 0.85 * yy
-    baseF = 3.0 - 1.0 * yy
-    if fam == "L":
-        t[:] = baseL
-    elif fam == "R":
-        t[:] = baseR
-    elif fam == "F":
-        t[:] = baseF
-    else:
-        a, b = (baseL, baseR) if fam == "LR" else (baseR, baseL)
-        jag = 0.0
-        for y in range(H):
-            jag += (hash01(y, seed, 3) - 0.5) * 2.2
-            jag = max(-3.5, min(3.5, jag))
-            cut = 8 + jag + 3.5 * math.sin(y / 9.0 + seed)
-            for x in range(16):
-                t[y, x] = (a if x < cut else b)[y, 0]
-    lean = {"L": -1, "R": 1, "F": 0, "LR": 0, "RL": 0}[fam]
-    nstreak = 5 if fam in ("L", "R") else 3
-    for s in range(nstreak):
-        x0 = hash01(seed, s, 1) * 16
-        y0 = hash01(seed, s, 2) * H
-        ln = 14 + hash01(seed, s, 3) * (22 if fam == 'F' else 34)
-        if fam in ("LR", "RL"):
-            lean_s = -1 if x0 < 8 else 1
-        elif fam == "F":
-            lean_s = -1 if hash01(seed, 99, 8) < 0.5 else 1
-        else:
-            lean_s = lean
-        dx = lean_s * ((0.45 if fam == 'F' else 0.35) + 0.6 * hash01(seed, s, 4)) if lean_s else (hash01(seed, s, 4) - 0.5) * 0.3
-        for i in range(int(ln)):
-            xi = x0 + dx * i
-            yi = int(y0 + i)
-            if yi >= H:
-                break
-            xc = int(round(xi)) % 16
-            t[yi, xc] += 0.95
-            t[yi, (xc + 1) % 16] -= 0.8
-            if hash01(seed, s, i, 9) < 0.35:
-                t[yi, (xc - 1) % 16] += 0.45
-    for c in range(int(5 + 3 * hash01(seed, 77))):      # short strata cracks
-        x0 = int(hash01(seed, c, 11) * 14); y0 = int(hash01(seed, c, 12) * H); ln = 3 + int(hash01(seed, c, 13) * 4)
-        for i in range(ln):
-            t[min(H - 1, y0 + (1 if i > ln // 2 else 0)), (x0 + i) % 16] -= 0.75
-    t += (smooth_noise(H, seed, 4, 8) - 0.5) * 1.5
-    t += (smooth_noise(H, seed + 1, 2, 4) - 0.5) * 0.6
-    pens = np.clip(np.floor(t + 0.5), 1, 4).astype(np.uint8)
-    for y in range(0, H - 5, 2):                       # no solid area: a 5x5 window of one pen gets a pebble cluster of the next pen
-        for x in range(0, 12):
-            w = pens[y:y + 5, x:x + 5]
-            if w.min() == w.max():
-                q = w[0, 0]
-                n = q + 1 if q < 3 else q - 1
-                cx, cy = x + 1 + int(hash01(x, y, seed, 61) * 2), y + 1 + int(hash01(x, y, seed, 62) * 2)
-                pens[cy:cy + 2, cx:cx + 3] = n
-    # snow high up: lit streak pixels become snow (6 lit side, 5 shade side), thinning with depth below the summit
-    for y in range(0, 44):
-        p = max(0.0, 0.46 - y / 90.0)
-        for x in range(16):
-            if t[y, x] > (3.0 if fam in ("L", "F", "RL") else 2.2) and hash01(x, y, seed, 5) < p:
-                pens[y, x] = 6 if fam in ("L", "F", "RL") else 5
-    return pens
+import w3rock
+
+
+def rock_fill(fam, seed, H=STRIP_H, crop=None):
+    """fam: L (lit flank), R (shade flank), F (front/flat), LR (ridge: lit to shade), RL (valley: shade to lit). -> H x 16 pens 1-6.
+    Round 2: the structure comes from Retro Diffusion rock close-ups (w3rock.py), not from a hash-noise generator."""
+    return w3rock.fill(fam, seed, H, crop=crop)
 
 
 # ---------------------------------------------------------------------------------------------------- pines
@@ -273,7 +213,11 @@ def build_fills():
     fills = []
     for fam, n in (("L", 2), ("R", 2), ("F", 2), ("LR", 1), ("RL", 1)):
         for v in range(n):
-            fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31)))
+            crop = None
+            if fam in w3rock.CANDS:
+                nm, x0 = w3rock.CANDS[fam][v]
+                crop = (nm, x0, 0)
+            fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=crop)))
     return fills
 
 
@@ -288,48 +232,124 @@ def make_ceil(cl, cr, rl, rr, var=0):
     a rock ridge poking out of the deck.  Rows 0-2 and 38-40 stay empty (the seams)."""
     a = np.zeros((L_CEIL_H, 16), np.uint8)
     topy, bot, rbot = [], [], []
+    # round 2: the top is a run of round domes (radius 4-8) of different heights over a valley line that meets the class top row at both
+    # joints; the base is a ragged underside of hanging puffs; a thin class gets one small dome
+    ctl, ctr = CEIL_CLASSES[cl][0], CEIL_CLASSES[cr][0]
+    cbl, cbr = CEIL_CLASSES[cl][1], CEIL_CLASSES[cr][1]
+    thick = min(cl, cr) <= 1
+    roof = rl > 0 or rr > 0
+    domes = []
+    nd = 2 if thick and not roof else 1
+    for k in range(nd):
+        r = (3.6 + 3.0 * hash01(var, k, 21)) if thick and not roof else (6.0 + 2.0 * hash01(var, k, 21)) if roof else (3.0 + 1.5 * hash01(var, k, 21))
+        lo, hi = r + 0.6, 15.4 - r
+        if hi < lo:
+            lo = hi = 7.5
+        if nd == 2:
+            span = (hi - lo)
+            cx = lo + span * (0.0 + 0.35 * hash01(var, k, 22)) if k == 0 else hi - span * 0.35 * hash01(var, k, 22)
+        else:
+            cx = lo + (hi - lo) * hash01(var, k, 22)
+        lift = (0.5 + 6.5 * hash01(var, k, 24)) if thick and not roof else (0.5 + 2.5 * hash01(var, k, 24)) if roof else 1.0 + 2.5 * hash01(var, k, 24)
+        domes.append((cx, r, lift))
+    puffs = []
+    for k in range(2):
+        r = 2.4 + 2.4 * hash01(var, k, 31)
+        cx = 2.0 + 12.0 * hash01(var, k, 32)
+        drop = 1.5 + 4.5 * hash01(var, k, 33)
+        puffs.append((cx, r, drop))
     for x in range(16):
-        u = (x + 0.5) / 16.0
-        tt = CEIL_CLASSES[cl][0] * (1 - u) + CEIL_CLASSES[cr][0] * u
+        u = x / 15.0
         env = math.sin(math.pi * u)
-        lobe = (2.0 + 5.0 * hash01(var, 1)) * env ** 0.55 * (0.55 + 0.45 * abs(math.sin(x * (0.3 + 0.35 * hash01(var, 6)) + var))) + 1.0 * env * math.sin(x * 1.7 + var)
-        topy.append(int(round(max(3, tt - lobe))))
-        bb = CEIL_CLASSES[cl][1] * (1 - u) + CEIL_CLASSES[cr][1] * u
-        bb += env * (4.6 * math.sin(x * 0.45 + 1.3 + var * 1.9) + 1.6 * math.sin(x * 1.3 + var * 3))
+        valley = ctl * (1 - u) + ctr * u + 2.6 * env
+        top = valley
+        for (cx, r, lift) in domes:
+            dx = x - cx
+            if abs(dx) < r:
+                apex = (ctl * (1 - cx / 15.0) + ctr * (cx / 15.0)) - lift
+                top = min(top, apex + r - math.sqrt(r * r - dx * dx) * 1.0)
+        topy.append(int(round(max(3, top))))
+        bb = cbl * (1 - u) + cbr * u + env * (1.8 * math.sin(x * 0.7 + var * 1.9))
+        for (cx, r, drop) in puffs:
+            dx = x - cx
+            if abs(dx) < r and env > 0.15:
+                bb = max(bb, cbl * (1 - u) + cbr * u - 1.0 + drop * math.sqrt(max(0.0, 1 - (dx / r) ** 2)))
         bot.append(int(round(min(34, bb))))
         ex = ROCK_EXTRA[rl] * (1 - u) + ROCK_EXTRA[rr] * u
         crag = 3.2 * abs(math.sin(x * 0.36 + var * 2.0 + 0.7)) + 1.8 * abs(math.sin(x * 0.9 + var))
         crag += 2.0 if (x + var * 3) % 6 in (1, 2) else 0.0
         rbot.append(int(round(min(37, bot[-1] + ex + crag - 1.5))) if ex > 0.5 else 0)
+    mask = np.zeros((L_CEIL_H, 16), bool)
+    for x in range(16):
+        mask[topy[x]:bot[x] + 1, x] = True
+
+    def inside(y, x):
+        x = max(0, min(15, x))                                  # outside the tile counts as the edge column (no rim at a joint)
+        return 0 <= y < L_CEIL_H and mask[y, x]
+
+    def steps(y, x, dy, dx, mx):
+        n = 0
+        while n < mx and inside(y + dy * (n + 1), x + dx * (n + 1)):
+            n += 1
+        return n
+
     for x in range(16):
         t0, b0 = topy[x], bot[x]
-        lit = x > 0 and topy[x - 1] >= topy[x]
         has_rock = rbot[x] > 0
+        wave = int(round(2.0 * math.sin(x * 0.5 + var * 1.7)))
         for y in range(t0, b0 + 1):
-            k, kb = y - t0, b0 - y
-            if k < 1:
+            kb = b0 - y
+            ul = steps(y, x, -1, -1, 6)
+            dr = steps(y, x, 1, 1, 3)
+            if ul <= 1:
                 p = 7
-            elif k < 3:
-                p = 7 if (lit and hash01(x, y, var) < 0.75) else 6
-            elif k < 6:
-                p = 6 if hash01(x, y, var, 2) < (0.65 if lit else 0.35) else 5
+            elif ul <= 3:
+                p = 7 if hash01(x // 2, y // 2, var) < 0.35 else 6        # chunky 2x2 lit clusters, not pepper
             else:
-                p = 5 if kb > 6 else 4 if kb > 3 else 3
-                if hash01(x, y, var, 3) < 0.2:
-                    p = max(3, p - 1)
+                p = 6
+            if dr <= 1 and kb > 2 and ul > 1:
+                p = 5                                                        # shaded lower-right rim of a lobe
+            if kb <= 8 + wave:
+                p = 5 if kb > 5 + wave else 4 if kb > 2 else 3              # the belly, banded along a gentle wave
             if kb < 5 and not has_rock:
                 if bn(x + 16 * var, y) > 0.22 + 0.17 * kb:
                     continue
-                p = max(3, p - (1 if kb < 3 else 0))
             a[y, x] = p
+    if thick:                                                                # inner puffs: lit top-left rim, shaded lower-right rim
+        for q in range(3):
+            pr = 2.8 + 1.8 * hash01(var, q, 41)
+            pcx = pr + 0.8 + (15.4 - 2 * pr - 1.6) * hash01(var, q, 42)
+            ytop = min(topy[int(pcx)], 99)
+            pcy = ytop + 5.0 + pr + 4.0 * hash01(var, q, 43)
+            for y in range(int(pcy - pr - 1), int(pcy + pr + 2)):
+                for x in range(16):
+                    dd = math.hypot(x - pcx, (y - pcy) * 1.1)
+                    if dd > pr or not (0 <= y < L_CEIL_H) or not mask[y, x] or a[y, x] == 0 or bot[x] - y <= 9 or rbot[x] > 0:
+                        continue
+                    ex, ey = (x - pcx) / pr, (y - pcy) / pr
+                    sh = -(ex + ey) * 0.7071                                     # +1 upper left
+                    if dd > pr - 1.2 and sh > 0.55:
+                        a[y, x] = 7
+                    elif dd > pr - 1.2 and sh < -0.45:
+                        a[y, x] = 5
+                    else:
+                        a[y, x] = 6
+    rockbody = None
+    if rl > 0 or rr > 0:
+        import w3rock
+        rockbody = w3rock.fill('F', 900 + var * 5 + rl * 3 + rr, L_CEIL_H, crop=('rk_env_d_3', 24 + 16 * ((var + rl) % 4), 20))
+    for x in range(16):
+        t0, b0 = topy[x], bot[x]
+        has_rock = rbot[x] > 0
         if has_rock:
             dl = rbot[x] - (rbot[x - 1] if x > 0 and rbot[x - 1] else rbot[x])
             for y in range(max(t0 + 6, b0 - 3), rbot[x] + 1):
                 kb = rbot[x] - y
                 k = y - (b0 - 3)
-                p = 3 if k < 2 else 2
+                p = int(rockbody[y, x]) if rockbody[y, x] <= 4 else 3
+                p = max(2, min(4, p)) if k < 3 else max(1, min(3, p))
                 if k < 1:
-                    p = 4 if hash01(x, var, 4) < 0.7 else 3
+                    p = 3
                 if kb < 4:
                     if dl > 0:
                         p = 4 if kb < 2 else 3                 # left flank of a crag: lit
@@ -337,8 +357,6 @@ def make_ceil(cl, cr, rl, rr, var=0):
                         p = 1 if kb < 3 else 2                 # right flank: shade
                     else:
                         p = 2 if kb else 1
-                elif hash01(x, y, var, 7) < 0.22:
-                    p = max(1, p - 1)
                 a[y, x] = p
     return a
 

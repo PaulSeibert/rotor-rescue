@@ -153,7 +153,7 @@ def portal():
 
 
 # ------------------------------------------------------------------------------------------------ enemy helicopter, 36 x 22, faces left
-def enemy_heli(rotor=0, tell=False):
+def enemy_heli(rotor=0, tell=False, raw=False):
     cols, fr = L.read_art(os.path.join(L.ROOT, "art", "chopper.txt"))
     m = {"K": K, "D": K, "M": S, "L": S, "W": O, "R": R, "r": K, "B": Y, "G": W, "O": R, "Y": Y, ".": 0}
     f = fr[rotor % 2]
@@ -166,11 +166,10 @@ def enemy_heli(rotor=0, tell=False):
     rect(a, 11, 16, 16, 18, S); rect(a, 17, 16, 22, 18, S)
     rect(a, 11, 18, 16, 18, K); rect(a, 17, 18, 22, 18, K)
     a[16, 11] = R; a[16, 22] = R
-    rect(a, 28, 14, 33, 15, S); rect(a, 30, 16, 33, 16, K)    # chin gun (nose is on the right before the flip)
+    rect(a, 28, 14, 33, 15, S); rect(a, 30, 16, 33, 16, K)    # chin gun on the nose (right)
     if tell:
         a[16:18, 33:35] = Y
-    a = mirror(a)
-    return a
+    return a if raw else outline(a)                           # faces RIGHT (as chopper.txt); the left facing is its mirror
 
 
 # ------------------------------------------------------------------------------------------------ small things

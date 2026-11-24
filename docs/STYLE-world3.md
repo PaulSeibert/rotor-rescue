@@ -1,9 +1,14 @@
 # ROTOR RESCUE: style addendum, World 3 "Highlands" (missions 7-9)
 
 Addendum to the game's art rules (the art-pilot STYLE.md and `docs/STYLE-world2.md`: light from the top left, 1-px 0x111 outline on everything that moves
-or must be read, bands without outline, locked PF1 colours, no band edge visible). Status: **DRAFT for Paul's approval** (2026-11-21). Nothing here is game code.
+or must be read, bands without outline, locked PF1 colours, no band edge visible). Status: **DRAFT, round 2 hand-finish (2026-11-24)**: Paul's answers to the open questions are in section 11 and override section 10. Nothing here is game code.
 Mock-ups, tile sheet, generators and the RD spend log are in `art/world3/` (built by `art/world3/tools/`, checked by `check_world3.py`, no network needed).
 Scope source: `docs/CONTENT-PLAN.md` section 2 "World 3" and sections 6, 7, 8; spike `spike-terrain-height` b5cc176 (`docs/spikes/terrain-height.md`).
+
+**Round 2 (2026-11-24) in one paragraph:** the rock fills and the rock faces of all 35 top tiles now take their structure (slabs, strata ledges, fall-line cracks, lit left
+edges) from Retro Diffusion close-ups, tone-shifted per flank and cleaned (`art/world3/tools/w3rock.py`); the cloud deck is rebuilt from round domes, inner puffs and a ragged
+belly (reference: `raw/cloud_a_*.png`); the HUD uses the game's real font; the winch uses world 2's real rope art; the shot-up and burning lodge, the second enemy-helicopter
+facing and its hit frame, the portal with depth and the two cairn flag frames are drawn. Nothing here is game code.
 
 ## 1 Look
 
@@ -71,6 +76,7 @@ Copper and palette budget: 3 palette loads (ceiling 7, far 7, strip 7 = 21 colou
 - **Fills** by flank: L (lit), R (shade), F (front), plus **LR** (ridge crease: lit to shade across a jagged diagonal) and **RL** (valley), so a summit has a light and a dark
   side joined by a crease inside one column, not a ruler line. Snow lives in the top 44 rows of a fill (thinning down) and as a cap on top tiles above the mission's snowline
   (M7 line 176, M8 190, M9 200).
+- **Round 2 rock.** Fills and tile bodies are cut from 16-px slices of RD rock close-ups (strip pens 1-4 as `input_palette`, `rd_plus__environment`, seeds 7211 and 7221; sources `raw/rk_env_*.png`): 1-px noise removed, tones shifted per flank (L lit: body 3, pen 4 only in slab cores; R shaded: 1-3; F front between), altitude baked, snow as whole connected patches that thin with depth (not pepper), and every solid window broken by a strata ledge. Gates: no solid 7 x 7 inside a fill and no solid 4 x 8 at a fill's left or right edge (so two arbitrary neighbours never join into a solid 8 x 8). Byte counts are unchanged (same sizes).
 - **Bank (35 top tiles, limit 40, 6,180 B; 8 fills, 6,048 B)**, in `art/world3/tools/w3tiles.py`, sheet `art/world3/out/w3-tileset.png`:
 
 | group | tiles | count |
@@ -97,25 +103,25 @@ Copper and palette budget: 3 palette loads (ceiling 7, far 7, strip 7 = 21 colou
 
 | object | size | frames | notes |
 |---|---|---|---|
-| mountain lodge (barracks) | 52 x 32 | the engine's four: intact, shot up, burning x2 (the mock-up draws intact and open) | steep gable roof with a snow cap, stone walls, blue lamp closed / red open (the barracks rule) |
+| mountain lodge (barracks) | 52 x 32 | the engine's four, **all drawn in round 2**: intact (closed / open), **shot up** (roof torn in three places, chimney broken, strafing pocks, one window blown, smoke), **burning x2** (roof gone to charred rafters, flames above the walls and in the windows; two flicker phases with different silhouettes) | steep gable roof with a snow cap, stone walls, blue lamp closed / red open (the barracks rule) |
 | pad kit | **shared with world 2 unchanged**: caps 8 x 46, slab units 8 x 16, centre 16 x 16, lamps 5 x 5 | composed per skill: 96 / 80 / 64 / 56 / 48 px wide | summit pad and ledge pad are the same BOB on a bench tile; chevrons point to a lit H |
 | mountain AA nest | 30 x 24 | idle (barrels at 30 deg, blue lamp), tell (barrels at 80 deg, red lamp), fire = tell held with a muzzle flash | symmetric, no facing; the tell differs in silhouette (barrel angle), not only in colour; tell frames by skill 26 / 22 / 18 / 16 / 14 (to be set in the spec) |
-| tunnel portal | 46 x 40 | 1 | coursed masonry arch with a timber lintel, a dark mouth with rock strata and a lamp deep inside |
-| enemy helicopter (the M9 ace) | 36 x 22 | level rotor 0 / 1, tell (nose gun lamp lit), **left and right facings drawn, not mirrored** = 6 | built from the chopper's own frame with olive and stone pens, stub wings with red-tipped rocket pods and a chin gun |
+| tunnel portal | 46 x 40 | 1 | round 2: coursed masonry, voussoir ring, stepped reveal, **three receding rib rings, a lit floor converging to a lamp deep inside**; the lit interior of the roof stretch is the same haze-lit strip |
+| enemy helicopter (the M9 ace) | 36 x 22 | **one facing drawn (right, lit top-left)**: rotor 0 / 1, tell (nose gun lit), **hit** (cracked canopy, drooping rotor, flame at the tail, smoke plume) = 4 frames; **the left facing is the mirror (decision 6: the lit rim flips)** | built from the chopper's own frame with olive and stone pens, stub wings with red-tipped rocket pods and a chin gun |
 | radar site on a peak | **shared with world 2**: 33 x 39 | 4 (2 with the lever) | on a bench or a spire foot |
 | windsock | **shared with world 2**: 10 x 20 | limp, full | the gust tell, 50 frames before |
-| cairn flag | 10 x 18 | 2 | marks a winch ledge |
-| winch ledge people | **world 1's hostage art**, 16 x 12, wave frames | resident | the rope and ladder are T11's art, drawn here as a stand-in only |
+| cairn flag | 10 x 18 | 2 (**drawn**: flat, rippled) | marks a winch ledge |
+| winch ledge people | **world 1's hostage art**, 16 x 12, wave frames | resident | the rope, ladder and climber are **world 2's real art** (`winch_rope.txt` 8 x 40 x3, `winch_hook.txt`, `man_climb.txt`; copied unchanged into `art/world3/ref/` from branch `w2-art-cd`, identical when it merges) |
 | truck and AA gun on slopes | **world 1's missile truck 40 x 18 (4) and AA gun 24 x 20 (3)**, copies in the set | | flat segments only (benches) |
 | snow streaks, snow puff | 8 x 8 x3 (M9 blizzard), 16 x 12 x4 (rotor wash, wall bump) | | the wall bump costs speed, never damage |
 
-Not yet drawn (listed so the pilot pass knows): shot-up and burning lodge frames, the truck and AA gun slope variants, the enemy helicopter's two facings and shot, the
-winch rope and ladder (T11), the tunnel's interior (open question 2).
+Not yet drawn (listed so the pilot pass knows): the truck and AA gun slope variants (flat benches only for now).
 
 ## 6 Chip and disk
 
-Convention (checked against world 2's patrol boat: +1,088 B for two 43 x 17 frames): a masked BOB is `rows x (ceil(w/16) + 1) x 2 x 4` bytes (3 planes + mask, shift word);
-a pad is mask-less: `rows x (w/8) x 3`. Rings and bands are 3 planes.
+Convention (round 2, the **converter formula**, verified against world 2's measured sizes: radar 5,616 B, windsock 480 B, rope 1,440 B, hook 144 B, man_climb 288 B):
+a masked BOB is `rows x frames x ceil(w/16) x 2 x 6` bytes (3 planes, the mask stored in all three, no shift word); a pad is mask-less `rows x (w/8) x 3`; a tile is
+`rows x 6` per 16-px column; a fill is 126 x 6 = 756. Round 1 used the brief's `ceil(w/16)+1 ... x 4` formula, which is why its BOB numbers differ. `tools/make_tables.py` prints all of this.
 
 **What the arena may be.** World 2 measured 97 KB free on the a500 in play with its mission 4 arena of about 60.6 KB (derived from STYLE-world2 sections 6, 10: 35,712 B of
 bands, ring and tiles plus a 25.7 KB BOB set), so about **158 KB are free before any world art**. The a500 gate asserts 96 KB, so **a world's arena must be <= about 62 KB**.
@@ -124,28 +130,28 @@ WinUAE has about 23 KB less: for a 64 KB floor there the hard cap is **about 71 
 | part (chip bytes) | M7 Foothills | M8 High Pass | M9 Cliff Ledges |
 |---|---|---|---|
 | terrain ring 352 x 126 x 3 planes (spike, measured, with creep) | 17,922 | 17,922 | 17,922 |
-| top-edge tile bank (35 tiles) | 6,180 | 6,180 | 6,180 |
-| rock fills (8 x 756) | 6,048 | 6,048 | 6,048 |
+| top-edge tile bank (35 tiles, unchanged by the new rock) | 6,180 | 6,180 | 6,180 |
+| rock fills (8 x 756, unchanged) | 6,048 | 6,048 | 6,048 |
 | maps (terrain 256 + ceiling 256) | 512 | 512 | 512 |
 | far range 320 x 42 x 3 | 5,040 | 5,040 | 5,040 |
-| copper list growth (spike, measured 2.1 KB; ceiling +0.5 KB, estimate) | 2,100 | 2,600 | 2,600 |
+| copper list growth (spike measured 2.1 KB; ceiling +0.5 KB, estimate) | 2,100 | 2,600 | 2,600 |
 | ceiling ring (spike estimate with creep) | 0 | 6,700 | 6,700 |
-| ceiling tiles | 0 | 5,412 | 3,444 (cloud only) |
+| ceiling tiles (22 = 5,412; cloud only 14 = 3,444) | 0 | 5,412 | 3,444 |
 | **bands and terrain subtotal** | **37,802** | **50,414** | **48,446** |
-| BOB set (see below) | 13,264 | 20,088 | 16,536 |
-| **arena, unlevered** | **51,066 (49.9 KB)** | **70,502 (68.9 KB)** | **64,982 (63.5 KB)** |
-| levers applied (below) | none needed | -6,240 -984 | -2,112 |
-| **arena, levered** | **49.9 KB** | **61.8 KB** | **61.4 KB** |
+| BOB set (below) | 14,184 | 17,760 | 16,320 |
+| **arena, unlevered** | **51,986 (50.8 KB)** | **68,174 (66.6 KB)** | **64,766 (63.2 KB)** |
+| levers applied (below) | none needed | -2,808 -984 -1,536 | -1,536 |
+| **arena, levered** | **50.8 KB** | **62,846 B = 61.4 KB** | **63,230 B = 61.7 KB** |
 
-BOB sets: M7 lodge 5,120 + pad (skill 3, 64 px) 1,104 + lamps 160 + nest 1,728 + windsock 640 + truck 2,304 + AA gun 1,440 + puff 768. M8 the same with the 96 px pad
-(1,656, skill 1 worst case) + radar 4,992 + portal 1,280. M9 lodge + pad 1,656 + lamps + nest + windsock + enemy helicopter 4,224 + cairn 576 + snow streaks 384 + puff +
-portal 1,280, no truck or gun.
+BOB sets (converter formula, per BOB): lodge 52x32 x4 6,144 (x3 = 4,608); pad skill 3 (64 px) 1,104, 96 px 1,656; lamps 5x5 x2 120; nest 30x24 x3 1,728; windsock 480; truck 40x18 x4 2,592;
+AA gun 24x20 x3 1,440; puff 16x12 x4 576; radar 33x39 x4 5,616 (x2 2,808); portal 46x40 1,440; enemy helicopter 36x22, one facing, 4 frames 3,168 (the flipped facing costs nothing);
+cairn flag x2 432; snow streaks 8x8 x3 288; winch rope x3 1,440 + man_climb x2 288 (+ hook 144, not counted).
+M7 = lodge + pad 64 + lamps + nest + windsock + truck + AA gun + puff = 14,184. M8 = lodge + pad 96 + lamps + nest + windsock + radar (4) + portal + puff = 17,760 (no truck, no AA gun).
+M9 = lodge + pad 96 + lamps + nest + windsock + helicopter + cairn + streaks + puff + rope + man_climb = 16,320 (**no portal: the tunnel is in M8**, decision 2).
 
-Levers, in order (each is a measured byte count): M8: radar with 2 dish frames (-2,496), no truck and no AA gun in M8's set (-3,744; the nests carry the ground fire), four cloud
-tile variants dropped (-984); M9: one enemy-helicopter facing drawn and the other **flipped** (-2,112; the lit rim then flips, so only acceptable if Paul agrees: the
-alternative is the nest at 2 frames, -576, and the cairn dropped, -576); every mission: compose only the skill's pad width (already assumed), drop the pines (-678). The plan's
-74 KB estimate for World 3 came down to 61-62 KB because the spike's tile-plus-fill method (12 KB, not 25 KB) and a 126-row ring (not a bank of whole mountains) replace the plan's
-guesses, and the perspective floor (4.6 KB) is gone.
+Levers, in order (each a measured byte count): M8: radar with 2 dish frames (-2,808), four cloud tile variants dropped (-984), **lodge with 3 frames: one burning flicker phase (-1,536)**; M9: lodge with 3 frames (-1,536).
+The 62 KB target is 63,488 B: M8 and M9 meet it only with the lodge lever (the fourth lodge frame costs 1,536 B; the burning loop then holds one phase, or repeats it with a mirrored flame).
+The WinUAE hard cap is about 71 KB = 72,704 B: all three missions are under it before any lever. Derived figures [D]; the first pilot re-measures them.
 
 **LOUD LIST: shared with world 2 or world 1 (art reused unchanged; they are copies inside World 3's file, so they still cost their chip bytes) or cut:**
 1. pad kit (caps, slab units, centre, lamps), radar site, windsock: **SHARED with world 2** (no new art, no recolour: PF1 pens are fixed);
@@ -165,9 +171,22 @@ call with its seed and cost; raws in `art/world3/raw/`; client `art/world3/tools
 
 | name | style | size | prompt (after the base) | seed | used for |
 |---|---|---|---|---|---|
-| far_a | `rd_plus__environment` + `tile_x` | 320 x 64 x2 | a distant alpine mountain range of sharp jagged snow capped peaks and rocky ridges, hazy blue, irregular silhouettes, the range sits at the bottom, pale empty sky above | 7101 | **far_a_1 is the far range**: sky cut by flood fill, squashed to 36 rows, re-lit and re-hazed, apexes carved (`w3compose.far_band`) |
-| rock_a | `rd_tile__single_tile` | 64 x 64 x2 | layered grey brown mountain rock strata with cracks, cliff face texture | 7102 | rejected as pixels (brick wall, speckle); the speckle sample confirmed that chunky clusters, not noise, make rock |
-| peak_a | `rd_plus__environment` | 192 x 96 x2 | one big craggy alpine mountain peak with a snow cap, sunlit left side and shaded right side | 7103 | reference: the fall-line strata with a lit left edge are the model for the fill streaks |
+| far_a | `rd_plus__environment` + `tile_x` | 320 x 64 x2 | a distant alpine mountain range of sharp jagged snow capped peaks and rocky ridges, hazy blue ... | 7101 | **far_a_1 is the far range** (round 1) |
+| rock_a | `rd_tile__single_tile` | 64 x 64 x2 | layered grey brown mountain rock strata with cracks ... | 7102 | rejected: brick wall |
+| peak_a | `rd_plus__environment` | 192 x 96 x2 | one big craggy alpine mountain peak ... | 7103 | reference |
+| rk_env_a | `rd_plus__environment`, palette = M8 strip pens 1-4 | 128 x 128 x2 | steep granite cliff face, chunky angular facets, strata ledges, diagonal cracks, lit left planes | 7201 | `rk_env_a_0` left strata: a fill source |
+| rk_low_a | `rd_plus__low_res` | 64 x 64 x2 | angular faceted rock slabs ... | 7202 | rejected: round boulders |
+| rk_tile_a | `rd_tile__single_tile` | 64 x 64 x2 | angular faceted mountain rock face ... | 7203 | rejected: horizontal dither mush (second time) |
+| rk_env_b | `rd_plus__environment` | 128 x 128 x2 | extreme close-up of a vertical rocky mountain face, stacked angular slabs ... no sky | 7211 | `rk_env_b_0` stacked slabs with cracks: the best single texture |
+| rk_env_c | `rd_plus__environment` | 128 x 128 x2 | sheer craggy rock wall head on, fall-line ridges ... | 7212 | rejected: canyon scenes |
+| rk_env_d | `rd_plus__environment` | 128 x 128 x4 | as rk_env_b | 7221 | `rk_env_d_0..3`: the fill sources (strata, fall lines, lit slab faces) |
+| cloud_a | `rd_plus__environment` + `tile_x`, palette = M8 ceiling pens + sky | 320 x 64 x2 | a long bank of puffy cumulus with big rounded domed lobes and a ragged underside ... | 7301 | reference only: round domes of varying height, shaded lower-right arcs, flat grey belly |
+
+Round 2 spend (all priced free first, each 0.06 per image): **0.96 USD of the 2.50 cap** (balance 5.99 -> 5.03); round 1 0.36. Every call and its seed are in `art/world3/spend.log`.
+Findings: `rd_plus__environment` with the exact 4-pen `input_palette` and a "close-up ... filling the entire image, no sky" prompt returns real rock structure about one image in four
+(`rk_env_b_0`, `rk_env_d_1/2/3`); the others are canyon scenes. `rd_tile__single_tile` and `rd_plus__low_res` do not give rock (brick, dither, boulders). The usable crops are
+found by a score (few solid 5x5 windows, many edges: 16-px slices at x steps of 8; `w3rock.CANDS`). RD keeps colour and shapes; the tone shift per flank, the despeckle, the snow patches
+and the solid-window ledges are code.
 
 Rule of thumb confirmed from world 2: RD gives good **silhouettes and ideas** (a whole range, a craggy peak); the 16-px tiles, fills and every BOB are drawn in code against
 those references so they are palette-locked, tileable and deterministic. Spend: see the report (3 calls, 0.36 USD of the 1.50 cap).
@@ -180,17 +199,20 @@ those references so they are palette-locked, tileable and deterministic. Spend: 
 - [x] scrolled strips at 12 camera offsets (73 px apart) per mission: `w3-scroll-*.png`, no band seam visible
 - [ ] pilot: 3 x 3 repeat of the flat bench and each fill on the real background (the tile sheet shows the 3-wide repeat; a vertical repeat does not exist, fills are altitude-baked)
 - [ ] pad 48 / 56 / 64 / 80 / 96 px from 8-px units; the lit H reads at 1x from the chopper's height; the tell frame of the AA nest differs in silhouette
-- [ ] chip total re-measured with the real converter after every asset change, against the 62 KB target and the 71 KB WinUAE cap
+- [x] chip total re-computed with the converter formula (section 6); still to be measured with the real converter by the first pilot, against the 62 KB target and the 71 KB WinUAE cap
 - [ ] **Prove It**: whether the strip streams without popping at the screen edges, the mission-start fill (2-4 columns a frame, spike) and the line-dithered haze on WinUAE A500 or
   a real A500: Paul or anyone with WinUAE can fly the spike branch plus the pilot; vAmiga passing is not proof
 
-## 9 Mock-ups (art/world3/out/, copies in Downloads/world3-mockups)
+- [x] round 2 gates in `check_world3.py` (ALL PASS): no solid 8 x 8 area (fills built with the 7x7 + 4x8 edge rule); isolated single pixels in the rock <= 4 % (measured 1.6-1.7 %); every new BOB's silhouette edge is the 1-px 0x111 outline; only the 7 PF1 pens; the HUD font equals the kit's `g_pAgkFont8`
+- [x] before / after: `out/w3-before-after.png` (round 1 left, round 2 right, 2x)
+
+## 9 Mock-ups (art/world3/out, copies in Downloads/world3-mockups/round2)
 
 `w3-m7-foothills.png` (dawn: a low pass, a pad on the saddle, an AA nest on the left shoulder, a lodge on a shelf), `w3-m8-high-pass.png` (noon: the high plateau, the cloud deck
 with a rock roof, a summit pad with its windsock, a tunnel portal, a nest on the wall's top), `w3-m9-cliff-ledges.png` (snow-storm dusk: a spire with a ledge, three stranded people
 and the winch, the enemy helicopter on its tell, a nest, blizzard streaks), each 320 x 256 true size with the HUD strip and the x3 enlargement; `w3-tileset.png` (all tiles, fills,
 ceiling tiles, a pass, a cliff face, a summit, a ledge, 3-wide repeats), `w3-bobs.png`, `w3-scroll-*.png`. Built by `make_scenes.py` and `make_sheets.py`.
-Honest limits: the tiles, fills and BOBs are drawn in code (RD supplied only the far range); the HUD text uses a 5 x 7 stand-in font; the winch rope is a stand-in; terrain
+Honest limits: the rock structure comes from RD (round 2), the clouds, BOBs and all assembly are code; the HUD uses the game's real font (8 px cell pitch, text at x 0 / y 3 and y 14, skill at x 264); the winch is world 2's real art; terrain
 beyond the first screen in the scroll strips is a plain generated range, not level design.
 
 ## 10 Open questions for Paul (and divergences from the plan)
@@ -208,3 +230,19 @@ beyond the first screen in the scroll strips is a plain generated range, not lev
 6. **Enemy helicopter facing** (flip the second facing, -2.1 KB) and M8 without trucks and AA guns: acceptable trade for the 62 KB target?
 7. **SPEC**: if you approve, SPEC.md gets: World 3 band table (section 2), the 62 KB arena target and 71 KB WinUAE cap, `floorAt` reading bench tiles, the nest tell frames by skill, and the
    tile bank limit (40 top tiles, one bank for all three missions). Not edited in this pass (a style draft, no game change).
+
+## 11 Decisions (Paul, 2026-11-24)
+
+1. **Altitude.** Keep the 192 px flyable height with no vertical scrolling and the 100 px peaks. **Level-design rule: the level must never force the chopper through the ~50 px air gap under the cloud deck and over a 100 px wall.** Routes use passes and valleys; only spires and summit pads reach the top.
+2. **Tunnel.** Accept the rock roof under the cloud deck, lit, with the portal BOB, no dark fade. It stays in **mission 8 'High Pass'** as drawn (CONTENT-PLAN amended: the tunnel is in M8; M9 has no portal).
+3. **Cloud ceiling in M8 and M9 only** (no M7 wisps).
+4. **Perspective floor DROPPED in World 3** (CONTENT-PLAN sections 2 and 6.2 amended).
+5. **Valley haze kept as drawn.** Mist wisps on sprite channel 6 only if it feels empty in play.
+6. **Second enemy-helicopter facing is the flipped first** (the lit rim flips); **no trucks or AA guns in M8**, to hit the ~62 KB arena target (section 6).
+7. **SPEC edits** (band table, 62 KB / 71 KB budget, bench tiles in `floorAt`, nest tells by skill, tile bank limit) are done by the hardware pilot agent, not in this pass.
+
+## 12 Remaining roughness (round 2)
+- The lit M8 rock is bright and high-contrast (tan dominates); fills repeat every 16 px column with only two variants per flank, so fall-line stripes (and, in some F fills, a row of arch shapes at depth) show in long flat stretches; each junction of a top tile and its fill is statistical, not exact. Levers: a third fill variant (+756 B each) or a darker M8 body pen.
+- Neighbouring fills are only guaranteed not to join into a solid 8 x 8, not to be invisible at the seam.
+- The new BOB frames are code-drawn on the round-1 bases and not yet seen on a real a500 copper palette; the helicopter hit-frame smoke plume is the weakest drawing.
+- The M8 roof's rock underside is dark purple (ceiling pens 1-2); the tunnel is still a roof stretch plus a portal.

@@ -167,54 +167,37 @@ def pen_rgba(pens, pal):
     return lut[pens]
 
 
-# ---- a 5x7 pixel font for the HUD strip of the mock-ups ---------------------------------------------------------------
-_F = {
-    "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
-    "2": "01110 10001 00001 00010 00100 01000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
-    "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
-    "6": "00110 01000 10000 11110 10001 10001 01110", "7": "11111 00001 00010 00100 01000 01000 01000",
-    "8": "01110 10001 10001 01110 10001 10001 01110", "9": "01110 10001 10001 01111 00001 00010 01100",
-    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
-    "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
-    "E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
-    "G": "01110 10001 10000 10111 10001 10001 01111", "H": "10001 10001 10001 11111 10001 10001 10001",
-    "I": "01110 00100 00100 00100 00100 00100 01110", "J": "00111 00010 00010 00010 00010 10010 01100",
-    "K": "10001 10010 10100 11000 10100 10010 10001", "L": "10000 10000 10000 10000 10000 10000 11111",
-    "M": "10001 11011 10101 10101 10001 10001 10001", "N": "10001 11001 10101 10011 10001 10001 10001",
-    "O": "01110 10001 10001 10001 10001 10001 01110", "P": "11110 10001 10001 11110 10000 10000 10000",
-    "Q": "01110 10001 10001 10001 10101 10010 01101", "R": "11110 10001 10001 11110 10100 10010 10001",
-    "S": "01111 10000 10000 01110 00001 00001 11110", "T": "11111 00100 00100 00100 00100 00100 00100",
-    "U": "10001 10001 10001 10001 10001 10001 01110", "V": "10001 10001 10001 10001 10001 01010 00100",
-    "W": "10001 10001 10001 10101 10101 11011 10001", "X": "10001 10001 01010 00100 01010 10001 10001",
-    "Y": "10001 10001 01010 00100 00100 00100 00100", "Z": "11111 00001 00010 00100 01000 10000 11111",
-    " ": "00000 00000 00000 00000 00000 00000 00000", "-": "00000 00000 00000 11111 00000 00000 00000",
-}
+# ---- the HUD strip of the mock-ups: the game's real font (w3font.FONT = the kit's g_pAgkFont8, 8x8 cells, letter in rows 0-6,
+# ---- shadow one pixel right and down), the game's text positions (main.c: line 1 at x 0 y 3, line 2 at y 14 = RADAR_Y, skill at x 264)
+from w3font import FONT as _FONT
 
 
 def draw_text(img, x, y, s, ink_rows, shadow=0x001):
-    """img: HxWx3 uint8; ink_rows: 7 12-bit colours (one per glyph row, the HUD's copper ink ramp)."""
+    """img: HxWx3 uint8; ink_rows: 8 12-bit colours (one per glyph row, the HUD's copper ink ramp); cell pitch 8"""
     for ch in s:
-        g = _F.get(ch.upper(), _F[" "])
-        for r, row in enumerate(g.split()):
-            for c, b in enumerate(row):
-                if b == "1":
-                    xx, yy = x + c, y + r
-                    if 0 <= xx + 1 < 320 and 0 <= yy + 1 < 256:
-                        img[yy + 1, xx + 1] = rgb12(shadow)
-        for r, row in enumerate(g.split()):
-            for c, b in enumerate(row):
-                if b == "1":
-                    img[y + r, x + c] = rgb12(ink_rows[r])
-        x += 6
+        g = _FONT.get(ch, _FONT[" "])
+        for r in range(8):
+            for c in range(8):
+                if g[r] >> (7 - c) & 1:
+                    xx, yy = x + c + 1, y + r + 1
+                    if 0 <= xx < img.shape[1] and 0 <= yy < img.shape[0]:
+                        img[yy, xx] = rgb12(shadow)
+        for r in range(8):
+            for c in range(8):
+                if g[r] >> (7 - c) & 1:
+                    xx = x + c
+                    if 0 <= xx < img.shape[1]:
+                        img[y + r, xx] = rgb12(ink_rows[r])
+        x += 8
 
 
 def hud(img, line1, line2, route=None):
     for y in range(24):
         img[y, :] = rgb12(HUD_BG[y])
-    ink = [HUD_INK[i] for i in (0, 1, 2, 3, 4, 5, 6)]
-    draw_text(img, 8, 3, line1, ink)
-    draw_text(img, 8, 13, line2[0], ink)
-    draw_text(img, 320 - 8 - 6 * len(line2[1]), 13, line2[1], ink)
+    ink = HUD_INK
+    draw_text(img, 0, 3, line1, ink)
+    draw_text(img, 0, 14, line2[0], ink)
+    draw_text(img, 264, 14, line2[1], ink)
     if route is not None:
         for i, (rx, col) in enumerate(route):
             img[15, rx] = rgb12(col)

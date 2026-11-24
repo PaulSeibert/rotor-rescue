@@ -17,7 +17,7 @@ RAW = os.path.join(W3, "raw")
 LOG = os.path.join(W3, "spend.log")
 API = "https://api.retrodiffusion.ai/v2"
 CRED = r"\\wsl.localhost\Ubuntu-24.04\home\amiga\.config\agk\credentials"
-CAP = 1.50
+CAP = 2.86   # 0.36 spent in round 1 + 2.50 hard cap for the hand-finish job
 
 
 def key():

@@ -61,8 +61,8 @@ def build(mi, with_far=True):
         ter = C.Terrain(M, pts, forced, ncols=80, seed=31)
         ceil = C.Ceiling([0, 0, 1, 2, 2, 1, 0, 0, 0, 1, 2, 3, 2, 1, 0, 0] + _walk(9, 65, 0, 3, start=0), ncols=80)
         objects = [dict(kind="people", x=104), dict(kind="flag", x=150), dict(kind="nest", x=240, frame=1),
-                   dict(kind="heli", x=236, y=88, tell=True),
-                   dict(kind="rope", x=108, y0=146, y1=168)]
+                   dict(kind="heli", x=236, y=88, tell=True, flip=True),
+                   dict(kind="rope", x=104, y0=143, frame=1, climb=0, man_y=22)]
         chopper = (92, 126, False)
         fl = 75
     return dict(M=M, terrain=ter, ceiling=ceil, far=far, objects=objects, chopper=chopper, flakes=fl)

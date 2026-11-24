@@ -127,8 +127,8 @@ world 2 set: +1,152 bytes of chip (a500 chip free 98 -> 97 KB in play), the sque
 | item | plan |
 |---|---|
 | theme and palette | alpine dawn, bright noon, a snow-storm dusk. Cold blues, rock browns, snow whites; each world keeps its own 7-colour band palettes |
-| battlefield | 4096 px [E]. A winding range: foothills, a high pass, a plateau, a ridge with a tunnel. The map is a route you plan, not a straight line |
-| parallax and floor | sky; far range /4 (above line 130); **terrain strip** from line 130 to 255 (125 rows, about 17 KB ring [E]) holding the mountains you fly through; optionally a **cloud-ceiling strip** at 1:1 (lines 44-84, about 5 KB [E]) in the stretches with a cloud ceiling. Behind the terrain strip the COLOR00 haze gradient reads as valley depth. The perspective floor shows only in M7's low foothills (a meadow/scree floor) and is not drawn where the strip is tall. Honest limit: where mountains are tall, they replace the hills and plain, they do not sit in front of them |
+| battlefield | 4096 px [E]. A winding range: foothills, a high pass, a plateau, a ridge; **the tunnel is in mission 8 'High Pass'** (Paul, 2026-11-24: a rock roof under the cloud deck, lit, with a portal BOB, no dark fade). The map is a route you plan, not a straight line |
+| parallax and floor | sky; far range /4 (above line 130); **terrain strip** from line 130 to 255 (125 rows, about 17 KB ring [E]) holding the mountains you fly through; optionally a **cloud-ceiling strip** at 1:1 (lines 44-84, about 5 KB [E]) in the stretches with a cloud ceiling. Behind the terrain strip the COLOR00 haze gradient reads as valley depth. **The perspective floor is DROPPED in World 3** (Paul, 2026-11-24: PF2 holds one bitmap per line and the strip owns lines 130-255; see `docs/STYLE-world3.md` Decisions). Honest limit: where mountains are tall, they replace the hills and plain, they do not sit in front of them |
 | mechanic it introduces | **terrain shapes the route**: passes (a gap you must be at the right height for), valleys (low and safe from jets, but boxed in), a **low cloud ceiling** (you cannot climb; ceiling is a height map too), and a **tunnel** (ceiling and floor both rock). **Barracks at four heights**: valley floor, a mid shelf, a plateau, a **summit pad**. **Winch ledges** where you cannot land. Wind in the passes |
 | new enemies | enemy helicopter (M9), radar site on a peak, truck and AA on slopes (flat segments only), mountain-top AA nests |
 | set piece | M9 "summit duel" at about 50%: an enemy helicopter ace contests the summit while you winch from the ledge. Anti-stall: at 40 s it goes reckless (fires in 3-shot bursts with a 20-frame tell, flies low); at 90 s it is forced to hover over the ridge, in range |
@@ -166,7 +166,7 @@ two [E]; a clean run is about 40% of that [D, from today's 2-minute clean run [S
 | 6 | 2 | Typhoon Strait | 64 / 3 barracks + 1 sinking freighter (16, timed) | time pressure, the destroyer set piece | 1.7 | 7 |
 | 7 | 3 | Foothills | 64 / 4 barracks at 4 heights | terrain strip, slopes, passes, barracks at varied heights | 1.2 | 6 |
 | 8 | 3 | High Pass | 64 / 3 barracks + 1 summit pad (16) | cloud ceiling, summit pad, wind in passes, radar peaks | 1.6 | 7 |
-| 9 | 3 | Cliff Ledges | 64 / 2 barracks (32) + 4 ledge winches (8 each) | ledge winches, the tunnel, the summit helicopter duel | 1.9 | 7.5 |
+| 9 | 3 | Cliff Ledges | 64 / 2 barracks (32) + 4 ledge winches (8 each) | ledge winches, the summit helicopter duel (the tunnel moved to M8) | 1.9 | 7.5 |
 | 10 | 4 | Night Docks | 64 / 4 rooftop and dock barracks | rooftop pads, searchlights, the lit gauntlet | 1.5 | 6 |
 | 11 | 4 | Burning Block | 64 / 2 barracks (32) + 4 rooftop winches (8 each), fires timed | fire time pressure, enemy helicopters in packs | 1.9 | 6.5 |
 | 12 | 4 | Last Light | 64 / 2 rooftop barracks (32) + HQ roof (32, two trips) | the gunship finale, the evacuation | 2.2 | 8 |
@@ -374,7 +374,7 @@ integration, tests); **art** = amiga-art. Size: S about 1-3 days, M about 3-8 da
 |---|---|---|---|
 | 1 Desert | everything | T15 (trucks, AA, garrisons), T21 (convoy) | low risk |
 | 2 Islands | the perspective floor as a sea, the bands, `floorAt` hook | T3, T4, T5 (low strip), T7, T8, T9, T11, T12, T13, T14 | medium; the terrain strip is the risk, but islands are low (48 rows) so it is the easy case of T5 |
-| 3 Highlands | the hook, the band stack | T4, T5 (tall), T17 (ceiling strip and tunnel), T10, winch ledges | high: the tall strip is the technical heart (about 125 rows of PF2 at 3 planes, 17 KB, plus its streaming) |
+| 3 Highlands | the hook, the band stack (no perspective floor in this world) | T4, T5 (tall), T17 (ceiling strip and tunnel in M8), T10, winch ledges | high: the tall strip is the technical heart (about 125 rows of PF2 at 3 planes, 17 KB, plus its streaming) |
 | 4 City | all of the above | T18 (beams), T19, T16 | highest on art and on beams; the city's code is the others' code |
 
 Honest limits: terrain in PF2 means no hills or plain behind it on its lines; mountains up to about 110 px; no vertical

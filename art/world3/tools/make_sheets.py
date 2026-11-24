@@ -7,13 +7,13 @@
 import sys, os
 import numpy as np
 from PIL import Image
-import w3lib as L, w3tiles as T, w3bobs as BO, w3compose as C, w3scenes as S
+import w3lib as L, w3tiles as T, w3bobs as BO, w3bobs2 as B2, w3compose as C, w3scenes as S
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else L.OUT
 
 
 def label(img, x, y, s, col=0xFFF):
-    L.draw_text(img, x, y, s, [col] * 7, shadow=0x000)
+    L.draw_text(img, x, y, s, [col] * 8, shadow=0x000)
 
 
 def paste_pens(canvas, pens, x, y, pal, bg=None):
@@ -35,7 +35,7 @@ def tileset():
     fills = T.build_fills()
     cb = T.build_ceil_bank()
     y = 6
-    label(img, 6, y, "TOP-EDGE TILES 16 PX, ROCK (D = RISE PER 16 PX, 4 9 16 28 44 = 15 25 45 60 70 DEG)", 0x000); y += 12
+    label(img, 6, y, "TOP-EDGE TILES 16 PX: RISE 4 9 16 28 44 PX = 15-70 DEG", 0x000); y += 12
     x = 6
     base_y = y + 70
     names = []
@@ -45,7 +45,7 @@ def tileset():
         paste_pens(img, t["arr"], x, base_y - t["arr"].shape[0], M["strip"])
         x += 19
     y = base_y + 8
-    label(img, 6, y, "SNOW CAPS, SPIRES, NOTCH, PAD BENCHES, PINES", 0x000); y += 12
+    label(img, 6, y, "SNOW CAPS, SPIRES, NOTCH, BENCHES, PINES", 0x000); y += 12
     base_y = y + 70
     x = 6
     for t in bank:
@@ -53,7 +53,7 @@ def tileset():
             paste_pens(img, t["arr"], x, base_y - t["arr"].shape[0], M["strip"])
             x += 19
     y = base_y + 8
-    label(img, 6, y, "ROCK FILLS 16 X 126: L LIT FLANK  R SHADE FLANK  F FRONT  LR RIDGE CREASE  RL VALLEY", 0x000); y += 12
+    label(img, 6, y, "FILLS 16X126: L LIT, R SHADE, F FRONT, LR, RL", 0x000); y += 12
     x = 6
     for fam, v, f in fills:
         paste_pens(img, f[:100], x, y, M["strip"])
@@ -69,14 +69,14 @@ def tileset():
     for k in range(3):
         paste_pens(img, f[:100], x + 16 * k, y, M["strip"])
     y += 106
-    label(img, 6, y, "CEILING STRIP TILES 16 X 41 (CLOUD DECK AND ROCK ROOF UNDER CLOUD)", 0x000); y += 12
+    label(img, 6, y, "CEILING TILES 16X41: CLOUD DECK, ROCK ROOF", 0x000); y += 12
     x = 6
     for t in cb:
         paste_pens(img, t["arr"], x, y, M["ceil"])
         x += 19
     y += 46
     # composed samples: a pass, a cliff face, a snow-capped summit, a ledge
-    label(img, 6, y, "SAMPLES: PASS (SADDLE)    CLIFF FACE    SUMMIT WITH SPIRE    LEDGE", 0x000); y += 12
+    label(img, 6, y, "SAMPLES: PASS, CLIFF FACE, SUMMIT, LEDGE", 0x000); y += 12
     samples = [("pass", (0, 150), [(0, 150), (32, 160), (64, 188), (96, 200), (130, 200), (160, 188), (192, 158), (224, 150)], {}),
                ("cliff", (0, 0), [(0, 190), (30, 190), (46, 146), (110, 146)], {}),
                ("summit", (0, 0), [(0, 200), (40, 170), (80, 146), (100, 142), (120, 148), (160, 190), (200, 204)], {}),
@@ -102,11 +102,17 @@ def tileset():
 def bobs():
     W = 640
     rows = []
-    items = [("PAD 48", BO.pad(48)), ("PAD 64", BO.pad(64)), ("PAD 96", BO.pad(96)), ("LODGE", BO.lodge(False)), ("LODGE OPEN", BO.lodge(True)),
-             ("PORTAL", BO.portal()), ("NEST IDLE", BO.aa_nest(0)), ("NEST TELL", BO.aa_nest(1)), ("NEST FIRE", BO.aa_nest(2)),
-             ("ENEMY HELI", BO.enemy_heli(0)), ("HELI TELL", BO.enemy_heli(1, True)), ("RADAR", BO.shared("radar")[0]),
-             ("WINDSOCK", BO.shared("windsock")[1]), ("CAIRN FLAG", BO.cairn_flag())]
-    img = np.zeros((4 * 100 + 10, W, 3), np.uint8)
+    items = [("PAD 48", BO.pad(48)), ("PAD 64", BO.pad(64)), ("PAD 96", BO.pad(96)),
+             ("LODGE", BO.lodge(False)), ("LODGE OPEN", BO.lodge(True)), ("LODGE SHOT", B2.lodge_shot()),
+             ("BURN 0", B2.lodge_burn(0)), ("BURN 1", B2.lodge_burn(1)),
+             ("PORTAL", B2.portal2()), ("NEST IDLE", BO.aa_nest(0)), ("NEST TELL", BO.aa_nest(1)), ("NEST FIRE", BO.aa_nest(2)),
+             ("HELI R", B2.enemy_heli(0)), ("HELI R1", B2.enemy_heli(1)), ("HELI TELL", B2.enemy_heli(1, True)), ("HELI HIT", B2.enemy_heli_hit(0)),
+             ("HELI L", B2.enemy_heli(0, facing="left")), ("HELI L HIT", B2.enemy_heli_hit(0, "left")),
+             ("RADAR", BO.shared("radar")[0]), ("WINDSOCK", BO.shared("windsock")[1]),
+             ("FLAG 0", B2.cairn_flag(0)), ("FLAG 1", B2.cairn_flag(1)),
+             ("ROPE", B2.winch("winch_rope")[0]), ("LADDER", B2.winch("winch_rope")[1]), ("HOOK", B2.winch("winch_hook")[0]),
+             ("CLIMB", B2.winch("man_climb")[0])]
+    img = np.zeros((6 * 76 + 10, W, 3), np.uint8)
     for i, M in enumerate(L.MISSIONS):
         pass
     # three backdrops side by side strips

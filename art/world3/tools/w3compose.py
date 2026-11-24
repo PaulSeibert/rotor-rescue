@@ -3,7 +3,7 @@ for a mission at a camera offset with the real per-layer speeds (far /4, strips 
 import os, math
 import numpy as np
 from PIL import Image
-import w3lib as L, w3tiles as T, w3bobs as BO
+import w3lib as L, w3tiles as T, w3bobs as BO, w3bobs2 as B2
 
 # ------------------------------------------------------------------------------------------------ terrain strip
 SLOPE_CLASSES = [-44, -28, -16, -9, -4, 0, 4, 9, 16, 28, 44]
@@ -291,13 +291,15 @@ def draw_object(rgba, tag, ob, terrain, cam):
     if kind == "pad":
         pens = BO.pad(ob["w"])
     elif kind == "lodge":
-        pens = BO.lodge(ob.get("open", False))
+        st = ob.get("state", "open" if ob.get("open") else "closed")
+        pens = {"closed": lambda: BO.lodge(False), "open": lambda: BO.lodge(True), "shot": B2.lodge_shot,
+                "burn0": lambda: B2.lodge_burn(0), "burn1": lambda: B2.lodge_burn(1)}[st]()
     elif kind == "nest":
         pens = BO.aa_nest(ob.get("frame", 0))
     elif kind == "portal":
-        pens = BO.portal()
+        pens = B2.portal2()
     elif kind == "flag":
-        pens = BO.cairn_flag()
+        pens = B2.cairn_flag(ob.get("frame", 0))
     elif kind == "windsock":
         pens = BO.shared("windsock")[ob.get("frame", 0)]
     elif kind == "radar":
@@ -309,20 +311,22 @@ def draw_object(rgba, tag, ob, terrain, cam):
             p = fr[fi]
             pens[:, i * 14:i * 14 + 16][p > 0] = p[p > 0]
     elif kind == "heli":
-        pens = BO.enemy_heli(ob.get("rotor", 0), ob.get("tell", False))
-        if ob.get("flip"):
-            pens = BO.mirror(pens)
+        face = "left" if ob.get("flip") else "right"
+        pens = B2.enemy_heli_hit(ob.get("rotor", 0), face) if ob.get("hit") else B2.enemy_heli(ob.get("rotor", 0), ob.get("tell", False), face)
     elif kind == "rope":
-        # indicative winch: rope and ladder from (x, y0) to (x, y1); the real art is T11 (not part of this pass)
-        for y in range(ob["y0"], ob["y1"]):
-            xx = wx - cam
-            if 0 <= xx < 320:
-                rgba[y, xx] = (*L.rgb12(0x998), 255) if (y % 4) else (*L.rgb12(0xFEC), 255)
-                if (y - ob["y0"]) > 8 and (y % 4) == 0:
-                    for k in (-2, -1, 1, 2):
-                        if 0 <= xx + k < 320:
-                            rgba[y, xx + k] = (*L.rgb12(0xFEC), 255)
-        return
+        # the REAL winch art of world 2 (art/world3/ref = branch w2-art-cd): ladder frame 1 hangs from the skid hook-up (BOB top-left =
+        # chopper x + 12, y + 17), the climber sits at ladder_x + 3 - 7 (ladder frames); canvas origin is 8 px left of the ladder
+        rope = B2.winch("winch_rope")[ob.get("frame", 1)]
+        man = B2.winch("man_climb")[ob.get("climb", 0)]
+        cv = np.zeros((40, 16), np.uint8)
+        cv[:, 8:16] = rope[:, :8]
+        my = ob.get("man_y", 24)
+        sub = cv[my:my + man.shape[0], 4:4 + man.shape[1]]
+        m_ = man[:sub.shape[0], :sub.shape[1]] > 0
+        sub[m_] = man[:sub.shape[0], :sub.shape[1]][m_]
+        pens = cv
+        wx = wx - 8
+        ob = dict(ob); ob["y"] = ob["y0"]
     h, w = pens.shape
     x0 = wx - cam
     if "y" in ob:

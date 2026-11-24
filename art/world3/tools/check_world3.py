@@ -97,6 +97,33 @@ bad = [t["name"] for t in bank if t["arr"][0, :].any() and not (t["name"].find("
 ok(not bad, "no tile touches its own top row except benches %s" % bad)
 ok(len(bank) <= 40, "tile bank has %d top tiles (limit 40)" % len(bank))
 # the tile joins: right joint row == the next tile's left joint row for the chain (checked by construction in Terrain._chain)
+# round 2 gates: no salt-and-pepper in the rock, every new BOB outlined, the HUD font is the game's
+import w3bobs2 as B2
+import w3font
+for sc in scenes:
+    a = sc["terrain"].strip
+    iso = tot = 0
+    for y in range(1, a.shape[0] - 1):
+        for x in range(1, a.shape[1] - 1):
+            if a[y, x]:
+                tot += 1
+                v = a[y, x]
+                if a[y - 1, x] != v and a[y + 1, x] != v and a[y, x - 1] != v and a[y, x + 1] != v:
+                    iso += 1
+    ok(iso / float(tot) <= 0.04, "%s: isolated single pixels in the terrain %.1f %% (<= 4 %%)" % (sc["M"]["key"], 100.0 * iso / tot))
+bobs = dict(lodge_shot=B2.lodge_shot(), burn0=B2.lodge_burn(0), burn1=B2.lodge_burn(1), heli=B2.enemy_heli(0), heli_hit=B2.enemy_heli_hit(0),
+            portal=B2.portal2(), flag0=B2.cairn_flag(0), flag1=B2.cairn_flag(1))
+for n, p in bobs.items():
+    h, w = p.shape
+    edge = bad = 0
+    for y in range(1, h - 1):
+        for x in range(1, w - 1):
+            if p[y, x] and 0 in (p[y - 1, x], p[y + 1, x], p[y, x - 1], p[y, x + 1]):
+                edge += 1
+                bad += int(p[y, x] != BO.K)
+    ok(bad == 0, "%s: silhouette edge is the 1-px 0x111 outline (%d of %d edge pixels not K)" % (n, bad, edge))
+ok(set(np.unique(np.concatenate([p.ravel() for p in bobs.values()])).tolist()) <= set(range(8)), "new BOBs use only the 7 PF1 pens")
+ok(len(w3font.FONT) == 46 and w3font.FONT["A"] == (0x38, 0x44, 0x44, 0x7C, 0x44, 0x44, 0x44, 0x00), "HUD font = the kit's g_pAgkFont8 plus the game's ( ) , @")
 print("\n".join([]))
 print("FAILS" if fails else "ALL PASS", len(fails))
 sys.exit(1 if fails else 0)
