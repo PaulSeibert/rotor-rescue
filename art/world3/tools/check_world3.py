@@ -111,7 +111,7 @@ for sc in scenes:
                 if a[y - 1, x] != v and a[y + 1, x] != v and a[y, x - 1] != v and a[y, x + 1] != v:
                     iso += 1
     ok(iso / float(tot) <= 0.04, "%s: isolated single pixels in the terrain %.1f %% (<= 4 %%)" % (sc["M"]["key"], 100.0 * iso / tot))
-bobs = dict(lodge_shot=B2.lodge_shot(), burn0=B2.lodge_burn(0), burn1=B2.lodge_burn(1), heli=B2.enemy_heli(0), heli_hit=B2.enemy_heli_hit(0),
+bobs = dict(lodge_shot=B2.lodge_shot(), burn0=B2.lodge_burn(0), heli=B2.enemy_heli(0), heli_hit=B2.enemy_heli_hit(0),
             portal=B2.portal2(), flag0=B2.cairn_flag(0), flag1=B2.cairn_flag(1))
 for n, p in bobs.items():
     h, w = p.shape
@@ -124,6 +124,127 @@ for n, p in bobs.items():
     ok(bad == 0, "%s: silhouette edge is the 1-px 0x111 outline (%d of %d edge pixels not K)" % (n, bad, edge))
 ok(set(np.unique(np.concatenate([p.ravel() for p in bobs.values()])).tolist()) <= set(range(8)), "new BOBs use only the 7 PF1 pens")
 ok(len(w3font.FONT) == 46 and w3font.FONT["A"] == (0x38, 0x44, 0x44, 0x7C, 0x44, 0x44, 0x44, 0x00), "HUD font = the kit's g_pAgkFont8 plus the game's ( ) , @")
+
+# ---------------------------------------------------------------------------------------------------- round 3 gates
+import w3arch as A, w3copper as CP, w3rock as RK
+
+# (6) NO COPPER PALETTE TEST: the real A500 shows 4 bits per channel through the band table; every pixel of every mock-up frame, every
+# palette entry, every tile and every BOB must be an exact 12-bit value, and no band may use more than 7 pens + the COLOR00 gradient
+for M in L.MISSIONS:
+    ok(all(len(M[k]) == 7 for k in ("far", "strip", "ceil")), "%s: every band palette is exactly 7 pens" % M["key"])
+    ok(all(0 <= c <= 0xFFF for k in ("far", "strip", "ceil", "dots") for c in M[k]) and all(0 <= c <= 0xFFF for c in (M["sky_top"], M["H"], M["V"])),
+       "%s: palette entries are 12-bit (0x000-0xFFF)" % M["key"])
+for mi, sc in enumerate(scenes):
+    M = sc["M"]
+    bad12 = badline = badpf2 = nbandcol = maxpen = 0
+    for cam in (0, 211, 509):
+        pl = C.compose_planes(M, cam, sc["terrain"], sc["ceiling"], sc["far"], sc["objects"], sc["chopper"], flakes_n=sc["flakes"])
+        img = CP.render(M, pl["pf2"], pl["pf1"], pl["spr_rgb"], pl["spr_mask"], pl["hud_img"], pl["hud_mask"])
+        bad12 += int(((img.astype(int) % 17) != 0).any(axis=2).sum())
+        maxpen = max(maxpen, int(pl["pf2"].max()), int(pl["pf1"].max()))
+        for y in range(256):
+            allowed = {L.rgb12(c) for c in CP.allowed_colours(M, y)}
+            for c in {tuple(int(v) for v in px) for px in img[y]}:
+                if c not in allowed:
+                    badline += 1
+            if pl["pf2"][y].any() and CP.band_of(y) is None:
+                badpf2 += 1
+        for bi, (nm, y0, y1, key) in enumerate(CP.BANDS):
+            cols = {tuple(int(v) for v in px) for r in img[y0:y1 + 1] for px in r}
+            c0 = {L.rgb12(c) for c in CP.color00(M)[y0:y1 + 1]}
+            other = c0 | {L.rgb12(c) for c in L.PF1} | {L.rgb12(c) for c in L.CHOPPER.values()} | {L.rgb12(c) for c in M["dots"]}
+            used = cols - other
+            nbandcol = max(nbandcol, len(used))
+            if not used <= {L.rgb12(c) for c in M[key]}:
+                badline += 1
+    ok(bad12 == 0, "%s: every rendered pixel is an exact 12-bit colour (R, G, B multiples of 17): %d off" % (M["key"], bad12))
+    ok(badline == 0, "%s: every line shows only COLOR00(line) + its band's 7 pens + PF1 + sprite colours (%d off)" % (M["key"], badline))
+    ok(badpf2 == 0 and nbandcol <= 7 and maxpen <= 7, "%s: PF2 pixels only inside the band table, pens <= 7, no band over 7 pens + gradient (max %d)" % (M["key"], nbandcol))
+ok(all(int(t["arr"].max()) <= 7 for t in bank) and all(int(f[2].max()) <= 7 for f in T.build_fills()) and all(int(t["arr"].max()) <= 7 for t in T.build_ceil_bank()),
+   "every tile, fill and ceiling tile uses pens 0-7 only (3 bitplanes)")
+
+
+# (1) the arcade of arches: fills picked neighbour-aware, no immediate repeat, no short-period pattern, no repeat inside a screen,
+# the fills themselves free of arches and the rock under the benches free of a 16 px rhythm
+def fill_rule_violations(tokens):
+    bad = []
+    for i in range(1, len(tokens)):
+        if tokens[i] == tokens[i - 1]:
+            bad.append(("repeat", i))
+        for k in (2, 3, 4):
+            if i + 1 >= 2 * k and tokens[i + 1 - k:i + 1] == tokens[i + 1 - 2 * k:i + 1 - k]:
+                bad.append(("square%d" % k, i))
+        if i >= 2:
+            tri = tuple(tokens[i - 2:i + 1])
+            for j in range(max(0, i - 20), i - 2):
+                if tuple(tokens[j:j + 3]) == tri:
+                    bad.append(("triple", i))
+                    break
+    return bad
+
+
+for mi, sc in enumerate(scenes):
+    ter = sc["terrain"]
+    toks = [(c["fam"], c["fi"]) for c in ter.cols]
+    runs, cur = [], [toks[0]]
+    for t_ in toks[1:]:
+        if t_[0] == cur[-1][0]:
+            cur.append(t_)
+        else:
+            runs.append(cur)
+            cur = [t_]
+    runs.append(cur)
+    viol = sum(len(fill_rule_violations(r)) for r in runs)
+    ok(viol == 0, "%s: fill picks never repeat a neighbour, form a short square (AA, ABAB, ABCABC) or repeat a triple within 20 columns (%d)" % (sc["M"]["key"], viol))
+for fam in ("L", "R", "F"):
+    seq = C.pick_fill_sequence([fam] * 256, 5)
+    viol = fill_rule_violations([(fam, v) for v in seq])
+    hard = [v for v in viol if v[0] != "triple"]
+    ok(not hard and len(viol) <= 2 and len(set(seq)) == 4, "fill picker on 256 flat %s columns: no repeat or square, <= 2 soft triple repeats (a fallback when no candidate is left), all 4 variants used (%d hard, %d soft)" % (fam, len(hard), len(viol) - len(hard)))
+fills16 = T.build_fills()
+ok(len(fills16) == 16, "16 fills (L x4, R x4, F x4, LR x2, RL x2)")
+nar = sum(len(A.arches(f[2], True)) + len(A.arches(f[2], False)) for f in fills16)
+ok(nar <= 2, "rock fills hold %d arch / semicircle shapes in total (<= 2 across 16 fills)" % nar)
+wall = []
+for mi, sc in enumerate(scenes):
+    ter = sc["terrain"]
+    cols_f = sorted(ter.forced)
+    groups, cur = [], []
+    for c in cols_f:
+        if cur and c != cur[-1] + 1:
+            groups.append(cur)
+            cur = []
+        cur.append(c)
+    if cur:
+        groups.append(cur)
+    narch = 0
+    for g in groups:
+        if len(g) >= 4:
+            sub = ter.strip[60:126, g[0] * 16:(g[-1] + 1) * 16]
+            narch += len(A.arches(sub, True)) + len(A.arches(sub, False))
+    ok(narch <= 1, "%s: arch / semicircle shapes in the rock under the benches (rows 60-125): %d (<= 1)" % (sc["M"]["key"], narch))
+    wall.append(A.arcade(ter.strip, 0, ter.strip.shape[1], 70, 125))
+print("INFO rock-wall rhythm excess (lags 16/32/48 minus odd lags; round 2 measured 0.20 under the M7 bench) per mission:", ["%.3f" % w for w in wall])
+
+
+# (7) straight diagonals: the rock surface line is never a ruler: no 14-px window whose surface is within 0.6 px of one straight sloped line
+def straight_runs(top, win=14, tol=0.6, minslope=0.2):
+    bad = []
+    xs = np.arange(win, dtype=float)
+    for x in range(0, len(top) - win):
+        ys = top[x:x + win].astype(float)
+        if ys.max() - ys.min() < 3:
+            continue
+        k, b0 = np.polyfit(xs, ys, 1)
+        if abs(k) >= minslope and np.abs(ys - (k * xs + b0)).max() <= tol:
+            bad.append(x)
+    return bad
+
+
+for mi, sc in enumerate(scenes):
+    sr = straight_runs(sc["terrain"].top)
+    ok(len(sr) == 0, "%s: no straight diagonal run in the surface line (%d windows of 14 px within 0.6 px of a line, first at x=%s)" % (sc["M"]["key"], len(sr), sr[:1]))
+
 print("\n".join([]))
 print("FAILS" if fails else "ALL PASS", len(fails))
 sys.exit(1 if fails else 0)

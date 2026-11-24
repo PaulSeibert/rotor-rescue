@@ -5,7 +5,9 @@ import w3lib as L, w3tiles as T, w3bobs as BO
 bank = T.build_bank(); cb = T.build_ceil_bank()
 tb = sum(t["arr"].shape[0] * 6 for t in bank)
 print("top tiles", len(bank), "bytes", tb)
-print("fills 8 x %d = %d" % (126 * 6, 8 * 126 * 6))
+NF = len(T.build_fills())
+print("fills %d x %d = %d (round 2: 8 = 6,048)" % (NF, 126 * 6, NF * 126 * 6))
+print("  if the converter stores fill rows 21-125 only (rows 0-20 are never visible: highest rock row 6 + the 15-row flat tile): %d x %d = %d" % (NF, 105 * 6, NF * 105 * 6))
 print("ceiling tiles", len(cb), "bytes", len(cb) * 41 * 6)
 
 
@@ -25,13 +27,14 @@ for k, v in items.items():
     print("  %-18s %6d" % (k, v))
 for w in (48, 56, 64, 80, 96):
     print("  pad %d: %d" % (w, pad(w)))
-sub = dict(m7=37802, m8=50414, m9=48446)
+FILL_DELTA = (NF - 8) * 126 * 6          # round 2's subtotals (37,802 / 50,414 / 48,446) held 8 fills
+sub = dict(m7=37802 + FILL_DELTA, m8=50414 + FILL_DELTA, m9=48446 + FILL_DELTA)
 bob = dict(
-    m7=items["lodge4"] + pad(64) + items["lamps"] + items["nest"] + items["windsock"] + items["truck"] + items["aagun"] + items["puff"],
-    m8=items["lodge4"] + pad(96) + items["lamps"] + items["nest"] + items["windsock"] + items["radar4"] + items["portal"] + items["puff"],
-    m9=items["lodge4"] + pad(96) + items["lamps"] + items["nest"] + items["windsock"] + items["heli_1facing_4fr"] + items["cairn"] +
+    m7=items["lodge3"] + pad(64) + items["lamps"] + items["nest"] + items["windsock"] + items["truck"] + items["aagun"] + items["puff"],
+    m8=items["lodge3"] + pad(96) + items["lamps"] + items["nest"] + items["windsock"] + items["radar4"] + items["portal"] + items["puff"],
+    m9=items["lodge3"] + pad(96) + items["lamps"] + items["nest"] + items["windsock"] + items["heli_1facing_4fr"] + items["cairn"] +
     items["flakes"] + items["puff"] + items["rope"] + items["man_climb"])
-lev = dict(m7=0, m8=2808 + 984 + (items["lodge4"] - items["lodge3"]), m9=items["lodge4"] - items["lodge3"])
+lev = dict(m7=0, m8=2808 + 984, m9=0)       # round 3: the lodge lever (3 frames: intact, shot, burn) is in the BOB set itself
 for m in ("m7", "m8", "m9"):
     un = sub[m] + bob[m]
     print(m, "BOB set", bob[m], "arena unlevered", un, "%.1f KB" % (un / 1024.0), "levers", lev[m], "levered", un - lev[m], "%.1f KB" % ((un - lev[m]) / 1024.0))

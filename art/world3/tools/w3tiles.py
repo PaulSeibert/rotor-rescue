@@ -64,7 +64,7 @@ def pine(h, lean=0):
 def profile(d, var, flatbump=False, amp=None):
     """integer surface rows s[0..15] for the tile; the left joint row is s0, the right joint row is s0 - d"""
     ad = abs(d)
-    amp = amp if amp is not None else (0.9 if ad <= 4 else 1.5 if ad <= 16 else 2.2)
+    amp = amp if amp is not None else (0.9 if d == 0 else 1.7 if ad <= 4 else 2.0 if ad <= 16 else 2.2)   # round 3: gentle slopes were rulers
     ph1, ph2 = hash01(var, d, 1) * 6.28, hash01(var, d, 2) * 6.28
     s = []
     for x in range(16):
@@ -72,7 +72,8 @@ def profile(d, var, flatbump=False, amp=None):
         env = math.sin(math.pi * (x + 0.5) / 16.0)
         v += amp * env * (0.6 * math.sin(x * 0.9 + ph1) + 0.4 * math.sin(x * 2.1 + ph2))
         if ad >= 16:
-            v += env * 1.6 * (hash01(x, var, d, 17) - 0.5) * 2 + env * 0.45 * ad * 0.1 * math.sin(x * 1.3 + ph2)
+            big = 1.0 if ad < 28 else 1.9                      # round 3: steep faces get a ragged profile (the straight-diagonal gate)
+            v += env * 1.6 * big * (hash01(x, var, d, 17) - 0.5) * 2 + env * 0.45 * ad * 0.1 * big * math.sin(x * 1.3 + ph2) + (env * 0.9 * math.sin(x * 2.9 + ph1) if ad >= 28 else 0.0)
         if flatbump and d == 0:
             v += -2.4 * math.exp(-((x - 4 - 7 * hash01(var, 5)) ** 2) / 5.0)
         s.append(v)
@@ -210,13 +211,15 @@ def build_bank():
 
 
 def build_fills():
+    """16 fills (round 3; round 2 had 8): L x4, R x4, F x4, LR x2, RL x2, in this order. -> [(fam, variant, 126 x 16 pens)]"""
     fills = []
-    for fam, n in (("L", 2), ("R", 2), ("F", 2), ("LR", 1), ("RL", 1)):
-        for v in range(n):
-            crop = None
-            if fam in w3rock.CANDS:
-                nm, x0 = w3rock.CANDS[fam][v]
-                crop = (nm, x0, 0)
+    for fam in ("L", "R", "F"):
+        for v in range(w3rock.N_VARIANTS[fam]):
+            fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=w3rock.CANDS[fam][v])))
+    for fam in ("LR", "RL"):
+        for v in range(w3rock.N_VARIANTS[fam]):
+            a, b = ("L", "R") if fam == "LR" else ("R", "L")
+            crop = (w3rock.CANDS[a][(v + 1) % 4], w3rock.CANDS[b][(v + 2) % 4])
             fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=crop)))
     return fills
 

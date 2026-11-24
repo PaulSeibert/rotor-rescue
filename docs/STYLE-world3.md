@@ -1,7 +1,7 @@
 # ROTOR RESCUE: style addendum, World 3 "Highlands" (missions 7-9)
 
 Addendum to the game's art rules (the art-pilot STYLE.md and `docs/STYLE-world2.md`: light from the top left, 1-px 0x111 outline on everything that moves
-or must be read, bands without outline, locked PF1 colours, no band edge visible). Status: **DRAFT, round 2 hand-finish (2026-11-24)**: Paul's answers to the open questions are in section 11 and override section 10. Nothing here is game code.
+or must be read, bands without outline, locked PF1 colours, no band edge visible). Status: **DRAFT, round 3 fixes (2026-11-24; section 13 supersedes the fill counts, the M8 rock and roof pens, the hit frame, the lodge frames and the chip table of sections 4-6)**: Paul's answers to the open questions are in section 11 and override section 10. Nothing here is game code.
 Mock-ups, tile sheet, generators and the RD spend log are in `art/world3/` (built by `art/world3/tools/`, checked by `check_world3.py`, no network needed).
 Scope source: `docs/CONTENT-PLAN.md` section 2 "World 3" and sections 6, 7, 8; spike `spike-terrain-height` b5cc176 (`docs/spikes/terrain-height.md`).
 
@@ -77,7 +77,7 @@ Copper and palette budget: 3 palette loads (ceiling 7, far 7, strip 7 = 21 colou
   side joined by a crease inside one column, not a ruler line. Snow lives in the top 44 rows of a fill (thinning down) and as a cap on top tiles above the mission's snowline
   (M7 line 176, M8 190, M9 200).
 - **Round 2 rock.** Fills and tile bodies are cut from 16-px slices of RD rock close-ups (strip pens 1-4 as `input_palette`, `rd_plus__environment`, seeds 7211 and 7221; sources `raw/rk_env_*.png`): 1-px noise removed, tones shifted per flank (L lit: body 3, pen 4 only in slab cores; R shaded: 1-3; F front between), altitude baked, snow as whole connected patches that thin with depth (not pepper), and every solid window broken by a strata ledge. Gates: no solid 7 x 7 inside a fill and no solid 4 x 8 at a fill's left or right edge (so two arbitrary neighbours never join into a solid 8 x 8). Byte counts are unchanged (same sizes).
-- **Bank (35 top tiles, limit 40, 6,180 B; 8 fills, 6,048 B)**, in `art/world3/tools/w3tiles.py`, sheet `art/world3/out/w3-tileset.png`:
+- **Bank (35 top tiles, limit 40, 6,180 B; round 3: 16 fills, 12,096 B, see section 13)**, in `art/world3/tools/w3tiles.py`, sheet `art/world3/out/w3-tileset.png`:
 
 | group | tiles | count |
 |---|---|---|
@@ -86,7 +86,7 @@ Copper and palette budget: 3 palette loads (ceiling 7, far 7, strip 7 = 21 colou
 | crags | rock spire, snow spire, V notch | 3 |
 | pad bed / ledge | cut-stone bench (rock, snow): flat, lit lip, block joints; the pad BOB sits on it, a winch ledge is the same bench with a cairn | 2 |
 | pines | flat with 3 pines, up4 and dn4 with 2 (M7 foothills only; they stand inside the tile, base on the surface) | 3 |
-| fills | L x2, R x2, F x2, LR, RL | 8 |
+| fills | round 3: L x4, R x4, F x4, LR x2, RL x2 | 16 |
 
 - A **pass** is a down-slope run, a floor, an up-slope run (sheet sample 1); a **valley** is the same with the fill pair RL; a **summit** is up tiles, a spire or a flat
   top, down tiles with an LR fill; a **ledge** is up tiles, 3 benches, a steeper rise.
@@ -246,3 +246,56 @@ beyond the first screen in the scroll strips is a plain generated range, not lev
 - Neighbouring fills are only guaranteed not to join into a solid 8 x 8, not to be invisible at the seam.
 - The new BOB frames are code-drawn on the round-1 bases and not yet seen on a real a500 copper palette; the helicopter hit-frame smoke plume is the weakest drawing.
 - The M8 roof's rock underside is dark purple (ceiling pens 1-2); the tunnel is still a roof stretch plus a portal.
+
+## 13 Round 3 (2026-11-24): arches, M8 tone, smoke, roof underside, lodge lever, copper test (Paul's fix list after round 2)
+
+What changed (details and format notes for the pilot in `art/world3/CHANGES.md`):
+
+1. **Arcade of arches gone.** 16 fills instead of 8: **L x4, R x4, F x4, LR x2, RL x2**. Round 3 found that the arches came from the lower rows of the RD sources (canyon floors, root flares, slab tops), so each fill is now **two stacked 63-row windows taken from the safe rows (0-95) of two different sources** joined at a strata ledge (`w3rock.CANDS`, scored by `w3pool.py`: arches, flat paint, edge density, tone), with one extra RD source set (`rk_r3a_*`). The fill is picked **per column by a neighbour-aware, position-hashed picker** (`w3compose.pick_fill_sequence`, stored per column as `col["fam"]`, `col["fi"]`): never the previous variant, never the variant two back, never a square (AA, ABAB, ABCABC, ABCDABCD), no repeated triple inside 20 columns (one-step look-ahead; a soft fallback if no candidate is left: about 1 in 4,500 columns), the choice among the rest by `hash01(column, seed, 7)`. Gates (`check_world3.py`): picker rules on the three scenes and on 256 flat columns of each family, `w3arch.arches` (a hump detector on 3x3-smoothed tone regions) finds <= 2 arches in all 16 fills and <= 1 under the benches, plus a rhythm figure printed as INFO (rock wall, lags 16/32/48 minus odd lags: round 2 0.17 / 0.22 / 0.18, round 3 0.09 / 0.15 / 0.07). The round-2 tree fails the same checks (hash picker: 47 / 38 / 52 sequence violations, 3 / 1 / 3 arches under the benches, 0.17-0.22 rhythm).
+2. **M8 rock calmer.** Strip pens 2-4 `445 876 CB8` -> **`544 765 A86`** (pen 1 `123` and the snow pens unchanged): a warmer mid-brown, the lit-to-shade gap about 40 % smaller; lit-left / shaded-right and the snow caps kept; pad and nest still read (PF1 pens are fixed).
+3. **Helicopter hit frame redrawn.** The tail fin and rotor are gone and burn (flame on the boom end and on the roof), the canopy stays cracked, the rotor droops, and the smoke is **one outlined union of five ellipses** falling away from the broken tail, kept left of the fuselage so it cannot merge with the olive and stone hull: dark smoke near the fire (S body, W rim top-left, K shade low right), pale smoke further out (**W body**, S shade low right, O flecks; round 3 deviates from "S body" because a stone-grey plume next to the stone pods read as a rock hanging from the tail, and cream reads as smoke on all three backdrops). No RD was used for it (the sprite is 36 x 22; RD references would not fit its canvas).
+4. **M8 roof underside** ceiling pen 2 `546` (purple) -> **`456`** (cool grey-blue rock; pen 1 `234`, lit tips pen 4 `9BD` ice blue unchanged); all deck gates still pass.
+5. **Lodge lever taken everywhere:** the engine has three lodge frames (intact, shot, burn); the best burning frame (the taller flame silhouette, `lodge_burn(0)`) stays. -1,536 B per mission.
+6. **Copper test.** `w3copper.py` renders every mock-up THROUGH the band table: three index planes (PF2 pens, PF1 pens, sprite) plus the HUD, COLOR00 per line (HUD_BG, sky_top-H, H-V), each PF2 pen resolved through the palette of the band its line belongs to (ceiling 44-84, far 88-129, strip 130-255), PF1 and sprite colours fixed. `check_world3.py` now exits non-zero if any pixel is not an exact 12-bit value (R, G, B multiples of 17), any line shows a colour that is not COLOR00(line) / its band's 7 pens / PF1 / sprite, any PF2 pixel sits outside the band table, or any band exceeds 7 pens plus the gradient; every tile, fill and ceiling tile uses pens 0-7. All pass in all three missions at three camera offsets.
+7. **Second scan** (all three mock-ups and the tile sheet at 1x and x3, plus the 12-offset scroll sheets): gentle slopes (dn4 chains) were straight rulers over 14-28 px and steep faces too regular: the new **straight-diagonal gate** (no 14-px window of the surface within 0.6 px of one sloped line) caught 1 / 9 / 5 windows in round 2 and passes after the profile amplitudes of the dn4/up4/dn9/up9 and steep tiles were raised. The M8 lit tunnel interior reads (lamp, converging floor); the snow cap on the 70-degree flanks is only on the up/down 28 and below (as designed) and the cliff faces stay bare.
+
+### Chip table, round 3 (converter formula rows x frames x ceil(w/16) x 2 x 6)
+
+| part | M7 | M8 | M9 |
+|---|---|---|---|
+| bands and terrain subtotal with 8 fills (round 2) | 37,802 | 50,414 | 48,446 |
+| **+ 8 more fills (16 x 756 = 12,096 instead of 6,048)** | +6,048 | +6,048 | +6,048 |
+| bands and terrain subtotal | **43,850** | **56,462** | **54,494** |
+| BOB set (lodge at 3 frames: 4,608) | 12,648 | 16,224 | 14,784 |
+| arena unlevered | 56,498 (55.2 KB) | 72,686 (71.0 KB) | 69,278 (67.7 KB) |
+| levers: radar 2 frames, no cloud tile variants | none | -2,808 -984 | none |
+| **arena, levered** | **56,498 (55.2 KB)** | **68,894 (67.3 KB)** | **69,278 (67.7 KB)** |
+| vs 62 KB target (63,488) | under by 6,990 | **over by 5,406** | **over by 5,790** |
+| vs WinUAE cap 71 KB (72,704) | under | under by 3,810 | under by 3,426 |
+
+**The extra fills do not fit the a500 62 KB target in M8 and M9** (with the agreed levers they had 642 B and 258 B of room: not even one more fill). All three missions stay under the WinUAE cap. Numbers for the compromises (M8 / M9 levered):
+
+| option | fills | M8 | M9 | note |
+|---|---|---|---|---|
+| round 2 | 8 (L2 R2 F2 LR1 RL1) | 62,846 (61.4 KB) | 63,230 (61.7 KB) | arcades |
+| **built (default)** | 16 | 68,894 (67.3 KB) | 69,278 (67.7 KB) | all rules and gates |
+| 16, converter stores fill rows 21-125 only | 16 x 630 | 66,878 (65.3 KB) | 67,262 (65.7 KB) | rows 0-20 of a fill are never visible (highest rock row 6 + the 15-row flat tile); -2,016 B, a converter change, no art change |
+| 11 (L3 R3 F3 LR1 RL1), rows 21-125 | 11 x 630 | 63,728 (62.2 KB) | 64,112 (62.6 KB) | misses the target by 240 / 624 B; 3 variants cannot satisfy the no-repeated-triple rule (they still avoid squares) |
+| 11, full rows | 11 x 756 | 65,114 (63.6 KB) | 65,498 (64.0 KB) | |
+
+(The round-2 row already includes the lodge lever.) Recommendation: ship the 16 fills with rows 21-125 only and treat 65.3-65.7 KB as the new a500 ceiling for World 3, **or** take 11 fills with rows 21-125 plus one more 0.6 KB lever (the 96 px pad at skill 3-4 is 1,656 B, the 64 px pad 1,104: -552 B for M8/M9 where skill allows). Paul decides; the pilot re-measures the real arena either way.
+
+### RD log, round 3 (job cap 1.50 USD; balance 5.03 at the start)
+
+| name | style | size | n | seed | cost | balance after | use |
+|---|---|---|---|---|---|---|---|
+| rk_r3a | `rd_plus__environment`, `input_palette` = the 4 rock pens, keep background | 128 x 128 | 4 | 7401 | 0.24 (free price check first) | 4.79 | `rk_r3a_0..3`: canyon scenes again, but their wall strips (vertical fall lines) joined the source pool; floors and flares avoided by the safe-row rule |
+
+Total round 3: **0.24 USD of the 1.50 cap**, balance 5.03 -> 4.79. Finding: RD never returns a rock wall without a floor or a sky patch for this prompt; the useful part is always the upper 60-95 rows, which is why the fill is built from two safe windows.
+
+### Remaining roughness after round 3
+- Fills are statistical at junctions (not invisible), and the two windows of a fill meet at a strata ledge that is visible as a horizontal break in the lower third (it reads as a ledge); vertical flow dominates now (columnar rock), a little uniform.
+- The LR ridge crease is a thin dotted lit line (reads like a zip on the M7 and M9 summits).
+- The smoke plume is a cream puff (the canvas gives it 11 x 11 px); it reads as smoke at 1x, as a cloud rather than a trail.
+- Sheet labels still overlap on the BOB sheet; the tunnel is still a roof stretch plus a portal.
+- Everything is rendered through the band model, but nothing was seen on a real A500: **Prove It**: WinUAE or real A500 (Paul or anyone with WinUAE running the w3-pilot branch) must confirm the per-line palettes, the 7-pen bands and that the 12-bit gradients look as modelled.

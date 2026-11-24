@@ -136,27 +136,29 @@ def fix_solid(p, seed, win=7):
     return p
 
 
-# candidate source slices per family: (source, x0), ranked by the structure score (few solid windows, many edges) in tools_local/score.py;
-# lit flanks take the bright slabs, shaded flanks the dark strata, the front mixes both
+# candidate source slices per family: (source, x0, y0), FOUR per family (round 3; scored by w3pool.py: arches, flat paint, edge density, tone;
+# the shortlists are in pool_L/R/F.txt and the picks were looked at as a sheet).  Lit flanks take the bright slabs, shaded flanks the dark
+# strata, the front mixes both.  Round 2 used two per family (rk_env_d_1 88/80, d_3 24, a_0 72 ...); the arch-bearing ones are gone.
 CANDS = {
-    "L": [("rk_env_d_1", 88), ("rk_env_d_1", 80), ("rk_env_d_3", 24), ("rk_env_a_0", 72)],
-    "R": [("rk_env_d_2", 32), ("rk_env_d_0", 48), ("rk_env_a_0", 56), ("rk_env_d_3", 40)],
-    "F": [("rk_env_d_3", 32), ("rk_env_d_0", 40), ("rk_env_a_0", 64), ("rk_env_d_2", 56)],
+    "L": [(('rk_env_d_0', 56, 0), ('rk_env_a_0', 56, 0)), (('rk_env_d_2', 32, 0), ('rk_env_d_2', 56, 0)), (('rk_env_d_3', 24, 0), ('rk_r3a_0', 104, 0)), (('rk_r3a_0', 48, 0), ('rk_env_d_0', 32, 32))],
+    "R": [(('rk_env_d_0', 56, 0), ('rk_env_d_3', 24, 16)), (('rk_r3a_2', 64, 0), ('rk_r3a_1', 40, 0)), (('rk_env_d_1', 80, 0), ('rk_r3a_0', 104, 0)), (('rk_env_d_2', 32, 0), ('rk_env_d_0', 32, 32))],
+    "F": [(('rk_env_a_0', 56, 0), ('rk_r3a_0', 32, 32)), (('rk_env_d_0', 56, 0), ('rk_r3a_0', 48, 16)), (('rk_env_d_2', 32, 0), ('rk_env_d_2', 56, 0)), (('rk_env_d_3', 16, 16), ('rk_r3a_0', 104, 0))],
 }
+N_VARIANTS = {"L": 4, "R": 4, "F": 4, "LR": 2, "RL": 2}
 
 
 def pick(fam, seed):
     c = CANDS[fam]
-    r1, r3 = hash01(seed, 1, 90), hash01(seed, 3, 90)
-    nm, x0 = c[int(r1 * len(c))]
-    return nm, x0, int(r3 * 3)
+    return c[int(hash01(seed, 1, 90) * len(c))]
 
 
 def fill(fam, seed, H=126, crop=None):
-    """-> H x 16 pens 1-6 for a flank family ('L', 'R', 'F'; 'LR' and 'RL' are two halves joined along a jagged crease)"""
+    """-> H x 16 pens 1-6 for a flank family ('L', 'R', 'F'; 'LR' and 'RL' are two halves joined along a jagged crease; for those `crop` is
+    a pair of crops (first half, second half))"""
     if fam in ("LR", "RL"):
         a, b = ("L", "R") if fam == "LR" else ("R", "L")
-        fa, fb = fill(a, seed + 1, H), fill(b, seed + 2, H)
+        ca, cb = crop if crop else (None, None)
+        fa, fb = fill(a, seed + 1, H, crop=ca), fill(b, seed + 2, H, crop=cb)
         out = fa.copy()
         jag = 0.0
         for y in range(H):
@@ -172,10 +174,16 @@ def fill(fam, seed, H=126, crop=None):
                     out[y, cut - 1] = 1
                     out[y, cut] = max(out[y, cut], 4) if hash01(y, seed, 5) < 0.7 else out[y, cut]
         return out
-    name, x0, y0 = crop or pick(fam, seed)
-    s = src(name)
-    ys = [(y0 + i) % 128 for i in range(H)]
-    t = s[ys][:, x0:x0 + 16]
+    crop = crop or pick(fam, seed)
+    if isinstance(crop[0], str):                       # one window of H rows (the safe-row rule does not apply: ceiling tiles, H <= 63)
+        name, x0, y0 = crop
+        s = src(name)
+        ys = [(y0 + i) % 128 for i in range(H)]
+        t = s[ys][:, x0:x0 + 16]
+    else:                                              # round 3: two stacked windows from the SAFE rows (0-95) of two sources, joined at
+        (n1, xa, ya), (n2, xb, yb) = crop              # a strata ledge: the canyon floors and root flares of the lower rows (arches) stay out
+        h1 = H // 2
+        t = np.vstack([src(n1)[ya:ya + h1, xa:xa + 16], src(n2)[yb:yb + H - h1, xb:xb + 16]])
     t = despeckle(t)
     p = tone_map(t, fam, H)
     p = fix_solid(p, seed)

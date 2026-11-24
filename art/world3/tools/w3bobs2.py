@@ -174,23 +174,40 @@ def enemy_heli_hit(rotor=0, facing="right"):
     # cracked canopy: a yellow crack and a dark hole (the canopy is at x 24-31, y 5-10 in the right-facing frame)
     put(a, [(27, 6), (26, 7), (27, 8), (28, 8), (29, 9)], K)
     put(a, [(28, 7), (25, 6)], Y)
-    # smoking engine deck with flame and black smoke over the cabin roof
-    put(a, [(15, 4), (16, 3), (14, 4), (15, 3)], R)
-    put(a, [(15, 3), (16, 2)], Y)
-    # a flame at the tail boom
-    for (x, y, p) in ((4, 6, R), (3, 7, R), (4, 7, Y), (2, 8, R), (3, 8, Y), (1, 9, R), (2, 9, R)):
-        if a[y, x] == 0 or True:
-            a[y, x] = p
-    # smoke plume trailing behind and down: three puffs of growing size, S body, K shade, W lit top-left
-    plume = np.zeros_like(a)
-    for (cx, cy, r) in ((6, 12, 1.6), (3, 14, 1.9), (7, 17, 2.1), (4, 19, 2.0)):
-        blob(plume, cx, cy, r, r * 0.9, K, int(cx * 7 + cy), 0.2)
+    # engine deck on fire: a small flame on the roof
+    _flame(a, 17, 3, 4, 3, 1)
+    put(a, [(15, 4), (16, 3), (14, 4)], R)
+    # the tail boom burns: the tail fin and rotor are gone, a flame rises from the boom end
+    a[2:8, 0:10] = 0
+    a[8, 2:4] = 0
+    _flame(a, 5.5, 8, 7, 6, 1)
+    put(a, [(2, 7), (3, 6)], R)
+    # smoke plume: ONE outlined union of ellipses falling away from the broken tail (it stays left of the fuselage, x <= 10, so it never
+    # merges with the olive and stone body). Dark smoke near the fire (O body, S rim, K shade low right), lighter smoke further out
+    # (S body, W rim top-left, O rim lower-right).
+    ell_dark = [(7.0, 11.4, 1.9, 1.7), (4.4, 13.4, 2.6, 2.3)]
+    ell_light = [(6.6, 16.2, 2.7, 2.7), (3.4, 17.8, 3.2, 2.9), (7.6, 19.8, 2.6, 1.9)]
+    allell = ell_dark + ell_light
+    def inside(x, y, lst):
+        return any(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0 for (cx, cy, rx, ry) in lst)
+    U = np.zeros(a.shape, bool)
     for y in range(22):
         for x in range(36):
-            if plume[y, x] and a[y, x] == 0:
-                a[y, x] = plume[y, x]
-                if y > 0 and plume[y - 1, x] == 0 or x > 0 and plume[y, x - 1] == 0:
-                    a[y, x] = S                          # lit rim top-left
+            U[y, x] = inside(x + 0.5, y + 0.5, allell) and a[y, x] == 0
+    D = np.zeros(a.shape, bool)
+    for y in range(22):
+        for x in range(36):
+            D[y, x] = U[y, x] and inside(x + 0.5, y + 0.5, ell_dark)
+    for y in range(22):
+        for x in range(36):
+            if not U[y, x]:
+                continue
+            ul = not (x > 0 and y > 0 and U[y - 1, x - 1] and U[y - 1, x] and U[y, x - 1])
+            lr = not (x < 35 and y < 21 and U[y + 1, x + 1] and U[y + 1, x] and U[y, x + 1])
+            if D[y, x]:                                    # dark smoke near the fire: S body, W rim top-left, K shade low right
+                a[y, x] = K if (lr and (x + y) % 2 == 0) else (W if ul else S)
+            else:                                          # pale smoke: W body (cream reads as smoke against the olive/stone hull), S shade low right, O flecks
+                a[y, x] = S if lr else (O if (x * 5 + y * 3) % 11 == 0 else W)
     a = outline(a)
     return a if facing == "right" else mirror(a)
 

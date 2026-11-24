@@ -9,6 +9,56 @@ import w3lib as L, w3tiles as T, w3bobs as BO, w3bobs2 as B2
 SLOPE_CLASSES = [-44, -28, -16, -9, -4, 0, 4, 9, 16, 28, 44]
 
 
+def pick_fill_sequence(fams, seed, counts=None, first_col=0):
+    """Round 3: the neighbour-aware, position-hashed fill picker. fams: the flank family of every column ('L', 'R', 'F', 'LR', 'RL');
+    -> list of variant numbers (0..counts[fam]-1), one per column.
+    Rules, strictest first (a rule is dropped only when it leaves no candidate): (1) never the previous column's variant; (2) the last 2k
+    columns never form a square u u for k = 1..4 (so no AA, ABAB, ABCABC, ABCDABCD: the sequence is never periodic with a short period);
+    (3) the last three columns (a triple) did not occur in the previous 20 columns (no repeat inside one 20-column screen); (4) not the
+    variant two columns back either. Among the candidates left the choice is position-hashed: hash01(column, seed, 7). Deterministic."""
+    counts = counts or {"L": 4, "R": 4, "F": 4, "LR": 2, "RL": 2}
+    hist = []                              # tokens (fam, variant)
+    out = []
+    for c, fam in enumerate(fams):
+        n = counts[fam]
+        cands = list(range(n))
+
+        def ok_level(v, lvl, hist=hist, fam=fam):
+            tok = (fam, v)
+            h = hist + [tok]
+            if lvl <= 3 and hist and hist[-1] == tok:
+                return False
+            if lvl <= 2:
+                for k in (1, 2, 3, 4):
+                    if len(h) >= 2 * k and h[-k:] == h[-2 * k:-k]:
+                        return False
+            if lvl <= 1 and len(h) >= 3:
+                tri = tuple(h[-3:])
+                for j in range(max(0, len(h) - 23), len(h) - 3):
+                    if tuple(h[j:j + 3]) == tri:
+                        return False
+            if lvl <= 0 and len(hist) >= 2 and hist[-2] == tok:
+                return False
+            return True
+
+        def feasible(v):
+            """the next column (same family) still has a candidate at level 1 after v (one step look-ahead: no dead ends)"""
+            nxt = fams[c + 1] if c + 1 < len(fams) else None
+            if nxt is None or nxt != fam:
+                return True
+            h2 = hist + [(fam, v)]
+            return any(ok_level(u, 1, hist=h2, fam=fam) for u in range(counts[fam]))
+        pool = []
+        for lvl in (0, 1, 2, 3, 4):
+            pool = [v for v in cands if ok_level(v, lvl) and (lvl > 1 or feasible(v))]
+            if pool:
+                break
+        v = pool[int(L.hash01(c + first_col, seed, 7) * len(pool)) % len(pool)]
+        hist.append((fam, v))
+        out.append(v)
+    return out
+
+
 class Terrain:
     def __init__(self, M, pts, forced=None, ncols=80, seed=3, pines=False, snowline=None):
         self.M = M
@@ -71,18 +121,13 @@ class Terrain:
             yl = Y + tile["rrow"]
             prev_d = deff
 
-    def _fill(self, fam, c):
-        opts = [f for f in self.fills if f[0] == fam]
-        return opts[int(L.hash01(c, self.seed, 7) * len(opts)) % len(opts)][2]
-
-    def _raster(self):
-        W = self.ncols * 16
-        a = np.zeros((L.STRIP_H, W), np.uint8)
-        self.top = np.full(W, L.STRIP_Y + L.STRIP_H, int)           # first rock line per world column
+    def _families(self):
+        """the flank family of every column (as the converter reads it): bench/spike/notch = F, else by the tile's slope; a lit-to-shade
+        change across a ridge is LR, shade-to-lit across a valley RL"""
+        fams = []
         prev = 0
         for c, col in enumerate(self.cols):
-            t = col["tile"]; arr = t["arr"]
-            r0 = col["Y"] - L.STRIP_Y
+            t = col["tile"]
             d = col["d"]
             if t["name"].find("bench") >= 0 or t["name"].find("spike") >= 0 or t["name"].find("notch") >= 0:
                 fam = "F"
@@ -93,7 +138,27 @@ class Terrain:
             elif prev < 0 and d > 0:
                 fam = "RL"
             prev = d if d != 0 else prev
-            fill = self._fill(fam, c)
+            fams.append(fam)
+        return fams
+
+    def _raster(self):
+        W = self.ncols * 16
+        a = np.zeros((L.STRIP_H, W), np.uint8)
+        self.top = np.full(W, L.STRIP_Y + L.STRIP_H, int)           # first rock line per world column
+        fams = self._families()
+        counts = {}
+        for f in self.fills:
+            counts[f[0]] = counts.get(f[0], 0) + 1
+        picks = pick_fill_sequence(fams, self.seed, counts)
+        self.fams, self.picks = fams, picks
+        for c, col in enumerate(self.cols):
+            t = col["tile"]; arr = t["arr"]
+            r0 = col["Y"] - L.STRIP_Y
+            fam = fams[c]
+            opts = [i for i, f in enumerate(self.fills) if f[0] == fam]
+            fi = opts[picks[c]]
+            col["fam"], col["fi"] = fam, fi                          # fill table index of this column (the converter reads these)
+            fill = self.fills[fi][2]
             rb = r0 + arr.shape[0]
             x0 = c * 16
             if rb < L.STRIP_H:
@@ -220,7 +285,8 @@ def far_band(M, raw_name="far_a_1.png", rawdir=L.RAW):
 
 
 # ------------------------------------------------------------------------------------------------ compose
-def layer_pixels(img, tag, y0, strip, pal, cam, speed_div, band_id, wrap=None):
+def layer_pixels(pf2, tag, y0, strip, cam, speed_div, band_id, wrap=None):
+    """a band's strip scrolled by the camera into the PF2 index plane (pens 1-7); the pens meet their palette only in the copper render"""
     h, w = strip.shape
     for r in range(h):
         y = y0 + r
@@ -230,45 +296,42 @@ def layer_pixels(img, tag, y0, strip, pal, cam, speed_div, band_id, wrap=None):
         xs = xs % wrap if wrap else xs
         row = strip[r][xs]
         m = row > 0
-        lut = np.array([(0, 0, 0)] + [L.rgb12(c) for c in pal], np.uint8)
-        img[y][m] = lut[row[m]]
+        pf2[y][m] = row[m]
         tag[y][m] = band_id * 8 + row[m]
 
 
-def compose(M, cam, terrain, ceiling=None, far=None, objects=(), chopper=None, hud_text=True, flakes_n=0, wisps=True, bob_layer=True):
-    """-> (RGB uint8 256 x 320, tag int [256][320]: band*8+pen, 0 = backdrop; band 1 ceiling, 2 far, 3 strip, 4 BOB, 5 sprite)"""
-    img = np.zeros((256, 320, 3), np.uint8)
+def compose_planes(M, cam, terrain, ceiling=None, far=None, objects=(), chopper=None, hud_text=True, flakes_n=0, wisps=True):
+    """-> dict(pf2, pf1, spr_rgb, spr_mask, hud_img, tag): the index planes of the frame (see w3copper)"""
+    pf2 = np.zeros((256, 320), np.uint8)
+    pf1 = np.zeros((256, 320), np.uint8)
     tag = np.zeros((256, 320), np.int32)
-    sky = L.grad12(M["sky_top"], M["H"], L.STRIP_Y - L.HUD_END)
-    val = L.grad12(M["H"], M["V"], L.STRIP_H)
-    for y in range(L.HUD_END, 256):
-        c = sky[y - L.HUD_END] if y < L.STRIP_Y else val[y - L.STRIP_Y]
-        img[y, :] = L.rgb12(c)
+    wisp = np.zeros((256, 320), np.uint8)          # sky wisps: sprite channel 6 pixels (3 colours), drawn over COLOR00
+    wisp_rgb = np.zeros((256, 320, 3), np.uint8)
     if wisps:
         for i, (yy, xx, ln) in enumerate([(30, 70, 12), (36, 250, 10), (52, 150, 9)]):
             if ceiling is None or yy < L.CEIL_Y:
                 for k in range(ln):
-                    img[yy, (xx + k - cam // 8) % 320] = L.rgb12(M["dots"][1] if 3 < k < ln - 3 else M["dots"][0])
+                    wisp[yy, (xx + k - cam // 8) % 320] = 1
+                    wisp_rgb[yy, (xx + k - cam // 8) % 320] = L.rgb12(M["dots"][1] if 3 < k < ln - 3 else M["dots"][0])
     if ceiling is not None:
-        layer_pixels(img, tag, L.CEIL_Y, ceiling.strip, M["ceil"], cam, 1, 1)
+        layer_pixels(pf2, tag, L.CEIL_Y, ceiling.strip, cam, 1, 1)
     if far is not None:
-        layer_pixels(img, tag, L.FAR_Y, far, M["far"], cam, 4, 2, wrap=320)
-    layer_pixels(img, tag, L.STRIP_Y, terrain.strip, M["strip"], cam, 1, 3)
-    # PF1 BOBs
-    rgba = np.zeros((256, 320, 4), np.uint8)
+        layer_pixels(pf2, tag, L.FAR_Y, far, cam, 4, 2, wrap=320)
+    layer_pixels(pf2, tag, L.STRIP_Y, terrain.strip, cam, 1, 3)
     for ob in objects:
-        draw_object(rgba, tag, ob, terrain, cam)
+        draw_object(pf1, tag, ob, terrain, cam)
     if flakes_n:
-        for (x, y, s) in BO.flakes(1009, flakes_n):
-            for k in range(s):
-                xx, yy = (x - cam // 1 // 7 * 0 + k * -1) % 320, y + k
+        for (x, y, s_) in BO.flakes(1009, flakes_n):
+            for k in range(s_):
+                xx, yy = (x - k) % 320, y + k
                 if yy < 256:
-                    rgba[yy, xx] = (*L.rgb12(0xFEC), 255)
-                    if s == 3 and k == 1:
-                        rgba[yy, (xx + 1) % 320] = (*L.rgb12(0xFEC), 255)
-    m = rgba[..., 3] > 0
-    img[m] = rgba[..., :3][m]
+                    pf1[yy, xx] = 4
+                    if s_ == 3 and k == 1:
+                        pf1[yy, (xx + 1) % 320] = 4
+    m = pf1 > 0
     tag[m] = 4 * 8 + 1
+    spr_rgb = wisp_rgb.copy()
+    spr_mask = wisp > 0
     if chopper is not None:
         cx, cy, left = chopper
         spr = BO.chopper(left)
@@ -276,15 +339,28 @@ def compose(M, cam, terrain, ceiling=None, far=None, objects=(), chopper=None, h
         for y in range(h):
             for x in range(w):
                 if spr[y, x, 3] and 0 <= cy + y < 256 and 0 <= cx + x < 320:
-                    img[cy + y, cx + x] = spr[y, x, :3]
+                    spr_rgb[cy + y, cx + x] = spr[y, x, :3]
+                    spr_mask[cy + y, cx + x] = True
                     tag[cy + y, cx + x] = 5 * 8 + 1
+    hud_img = np.zeros((256, 320, 3), np.uint8)
+    hud_mask = np.zeros((256, 320), bool)
     if hud_text:
-        L.hud(img, "SAVED 00 ABOARD 00 LOST 00 SCORE 000000", ("HELI 3", "SKILL 3"),
+        L.hud(hud_img, "SAVED 00 ABOARD 00 LOST 00 SCORE 000000", ("HELI 3", "SKILL 3"),
               route=[(120 + 14 * i, 0x69B if i != 4 else 0xFC3) for i in range(11)])
-    return img, tag
+        hud_mask[:L.HUD_END] = True
+    return dict(pf2=pf2, pf1=pf1, spr_rgb=spr_rgb, spr_mask=spr_mask, hud_img=hud_img, hud_mask=hud_mask, tag=tag)
 
 
-def draw_object(rgba, tag, ob, terrain, cam):
+def compose(M, cam, terrain, ceiling=None, far=None, objects=(), chopper=None, hud_text=True, flakes_n=0, wisps=True, bob_layer=True):
+    """-> (RGB uint8 256 x 320 rendered THROUGH the band table (w3copper), tag int [256][320]: band*8+pen, 0 = backdrop;
+    band 1 ceiling, 2 far, 3 strip, 4 BOB, 5 sprite)"""
+    import w3copper as CP
+    pl = compose_planes(M, cam, terrain, ceiling, far, objects, chopper, hud_text, flakes_n, wisps)
+    img = CP.render(M, pl["pf2"], pl["pf1"], pl["spr_rgb"], pl["spr_mask"], pl["hud_img"], pl["hud_mask"] if hud_text else None)
+    return img, pl["tag"]
+
+
+def draw_object(pf1, tag, ob, terrain, cam):
     kind = ob["kind"]
     wx = ob["x"]
     pens = None
@@ -293,7 +369,7 @@ def draw_object(rgba, tag, ob, terrain, cam):
     elif kind == "lodge":
         st = ob.get("state", "open" if ob.get("open") else "closed")
         pens = {"closed": lambda: BO.lodge(False), "open": lambda: BO.lodge(True), "shot": B2.lodge_shot,
-                "burn0": lambda: B2.lodge_burn(0), "burn1": lambda: B2.lodge_burn(1)}[st]()
+                "burn0": lambda: B2.lodge_burn(0), "burn1": lambda: B2.lodge_burn(0)}[st]()
     elif kind == "nest":
         pens = BO.aa_nest(ob.get("frame", 0))
     elif kind == "portal":
@@ -333,8 +409,7 @@ def draw_object(rgba, tag, ob, terrain, cam):
         y0 = ob["y"]
     else:
         y0 = terrain.surface(max(0, wx + 4), wx + w - 4) - h + ob.get("sink", 0)
-    px = BO.rgba_from_pens(pens)
     for y in range(h):
         for x in range(w):
             if pens[y, x] and 0 <= y0 + y < 256 and 0 <= x0 + x < 320:
-                rgba[y0 + y, x0 + x] = px[y, x]
+                pf1[y0 + y, x0 + x] = pens[y, x]

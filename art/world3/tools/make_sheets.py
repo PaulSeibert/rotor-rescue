@@ -104,7 +104,7 @@ def bobs():
     rows = []
     items = [("PAD 48", BO.pad(48)), ("PAD 64", BO.pad(64)), ("PAD 96", BO.pad(96)),
              ("LODGE", BO.lodge(False)), ("LODGE OPEN", BO.lodge(True)), ("LODGE SHOT", B2.lodge_shot()),
-             ("BURN 0", B2.lodge_burn(0)), ("BURN 1", B2.lodge_burn(1)),
+             ("BURN", B2.lodge_burn(0)),
              ("PORTAL", B2.portal2()), ("NEST IDLE", BO.aa_nest(0)), ("NEST TELL", BO.aa_nest(1)), ("NEST FIRE", BO.aa_nest(2)),
              ("HELI R", B2.enemy_heli(0)), ("HELI R1", B2.enemy_heli(1)), ("HELI TELL", B2.enemy_heli(1, True)), ("HELI HIT", B2.enemy_heli_hit(0)),
              ("HELI L", B2.enemy_heli(0, facing="left")), ("HELI L HIT", B2.enemy_heli_hit(0, "left")),
