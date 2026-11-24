@@ -203,7 +203,7 @@ for fam in ("L", "R", "F"):
     ok(not hard and len(viol) <= 2 and len(set(seq)) == 4, "fill picker on 256 flat %s columns: no repeat or square, <= 2 soft triple repeats (a fallback when no candidate is left), all 4 variants used (%d hard, %d soft)" % (fam, len(hard), len(viol) - len(hard)))
 fills16 = T.build_fills()
 ok(len(fills16) == 16, "16 fills (L x4, R x4, F x4, LR x2, RL x2)")
-nar = sum(len(A.arches(f[2], True)) + len(A.arches(f[2], False)) for f in fills16)
+nar = sum(len(A.arches(f[2][21:], True)) + len(A.arches(f[2][21:], False)) for f in fills16)     # rows 0-20 are never stored or visible
 ok(nar <= 2, "rock fills hold %d arch / semicircle shapes in total (<= 2 across 16 fills)" % nar)
 wall = []
 for mi, sc in enumerate(scenes):
@@ -244,6 +244,63 @@ def straight_runs(top, win=14, tol=0.6, minslope=0.2):
 for mi, sc in enumerate(scenes):
     sr = straight_runs(sc["terrain"].top)
     ok(len(sr) == 0, "%s: no straight diagonal run in the surface line (%d windows of 14 px within 0.6 px of a line, first at x=%s)" % (sc["M"]["key"], len(sr), sr[:1]))
+
+# ---------------------------------------------------------------------------------------------------- round 4 gates
+import w3struct as ST, w3metrics as W3M
+
+# (1) the two halves of a fill no longer meet at a strata ledge: each fill is ONE source window (+ a mirrored continuation of at most 30 rows,
+# only 8-25 rows above the strip bottom) and the join passes the seam metric: tone step, ledge energy, adjacent-row jump and edge-direction
+# change across the join row all within the fill's own variation (score <= 1; the round-3 two-window fills scored 0.6-5.7, mean 3.4)
+seam_rows = []
+for i, (fam, v, p) in enumerate(fills16):
+    seed = 500 + 13 * v + len(fam) * 31
+    js = RK.JOINS.get((fam, seed), [])
+    for j in js:
+        m = ST.seam_metrics(p, j)
+        seam_rows.append((i, fam, v, j, m["score"]))
+worst = max([r[4] for r in seam_rows] or [0.0])
+ok(worst <= 1.0, "fill join seam score: worst %.2f over %d mirrored joins (<= 1.0; the round-3 joins at row 63 scored mean 3.4, max 5.7)" % (worst, len(seam_rows)))
+ok(all(126 - r[3] <= 30 and r[3] >= 100 for r in seam_rows), "every mirrored continuation is at most 30 rows and starts at row >= 100 (lines 230-255)")
+print("INFO seam scores per join:", ", ".join("%s%d@%d=%.2f" % (r[1], r[2], r[3], r[4]) for r in seam_rows))
+# the composed strips: no row in the rock stands out as a ledge across many columns (round 3 had its worst row at 63: z 4.9 / 2.8 / 4.5)
+zs = []
+for mi, sc in enumerate(scenes):
+    z, row, E = W3M.row_ledge_profile(sc["terrain"].strip)
+    zs.append((z, row))
+    ok(z <= 3.4, "%s: worst row-ledge z-score of the rock strip rows 60-125 is %.2f at row %d (<= 3.4; the tile-bottom rows of long flats are the worst)" % (sc["M"]["key"], z, row))
+
+# (2) variety of rock structure
+rows4 = W3M.fill_table(fills16)
+top_d = float(np.mean([r[5] for r in rows4])); low_d = float(np.mean([r[6] for r in rows4]))
+ok(top_d >= 1.12 * low_d, "fall-line density by altitude: rows 21-55 %.3f vs rows 90-125 %.3f = x%.2f (>= x1.12; round 3 x1.04)" % (top_d, low_d, top_d / low_d))
+hor = float(np.mean([r[7] for r in rows4]))
+vert = float(np.mean([W3M.vertical_edges(f[2], 21, 126) for f in fills16]))
+ok(hor / vert >= 0.75, "horizontal strata vs fall lines: horizontal-edge density %.3f / vertical %.3f = %.2f (>= 0.75; round 3 0.51)" % (hor, vert, hor / vert))
+ok(all(len({int(x) for x in np.unique(f[2][21:]) if x <= 4}) >= (3 if f[0] == "R" else 4) for f in fills16), "every fill uses its rock pens in the stored rows (L, F, LR, RL: all four; the shaded flank R: at least three)")
+# per-flank character: lit faces more faceted (more distinct diagonal edge pixels) than shaded faces
+def diag_share(p):
+    q = p[21:].astype(int)
+    d1 = (q[1:, 1:] != q[:-1, :-1]) & (q[1:, 1:] == q[1:, :-1])        # an edge that runs along the diagonal
+    d2 = (q[1:, :-1] != q[:-1, 1:]) & (q[1:, :-1] == q[1:, 1:])
+    return float((d1 | d2).mean())
+fl = {f: [diag_share(x[2]) for x in fills16 if x[0] == f] for f in ("L", "R", "F")}
+ok(np.mean(fl["L"]) >= 1.08 * np.mean(fl["R"]), "lit flank fills are more faceted than shaded flank fills, L >= 1.08 x R (diagonal edge share L %.3f, F %.3f, R %.3f)" % (np.mean(fl["L"]), np.mean(fl["F"]), np.mean(fl["R"])))
+
+# (3) the ridge / valley creases are broken jagged ridges, not a dotted 1-px line
+seeds_c = [(fam, 500 + 13 * v + len(fam) * 31) for fam in ("LR", "RL") for v in range(2)]
+cst = [ST.crease_stats(126, ST.crease_seed(f, sd)) for f, sd in seeds_c]
+ok(all(c["run"] <= 7 for c in cst), "crease: no straight vertical run longer than 7 rows (%s)" % [c["run"] for c in cst])
+ok(all(c["span"] >= 3 for c in cst), "crease wanders at least 3 px sideways (%s)" % [c["span"] for c in cst])
+ok(all({1, 2, 3} <= set(c["widths"]) for c in cst), "crease width varies 1-3 px in every ridge/valley fill (%s)" % [c["widths"] for c in cst])
+ok(all(0.05 <= c["gaps"] <= 0.35 for c in cst), "crease is broken: %s of the stored rows are gaps (0.05-0.35)" % ["%.2f" % c["gaps"] for c in cst])
+for (fam, sd), f in zip(seeds_c, [x for x in fills16 if x[0] in ("LR", "RL")]):
+    pp = f[2][21:]
+    dark1 = int((pp == 1).sum())
+    ok(dark1 >= 40, "%s crease fill has a dark core and a lit lip (pen-1 pixels %d)" % (fam, dark1))
+
+# (4) bytes: 16 fills, rows 21-125 only: unchanged from the agreed levers (the converter formula rows x ceil(w/16) x 2 x 6)
+ok(len(fills16) == 16 and all(f[2].shape == (126, 16) for f in fills16) and 16 * (126 - 21) * 1 * 2 * 3 == 10080,
+   "fills: 16 x 126 x 16 pens, stored rows 21-125: 16 x 105 x 6 = 10,080 B (round 3 after the lever: the same)")
 
 print("\n".join([]))
 print("FAILS" if fails else "ALL PASS", len(fails))

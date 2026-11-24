@@ -38,6 +38,10 @@ lev = dict(m7=0, m8=2808 + 984, m9=0)       # round 3: the lodge lever (3 frames
 for m in ("m7", "m8", "m9"):
     un = sub[m] + bob[m]
     print(m, "BOB set", bob[m], "arena unlevered", un, "%.1f KB" % (un / 1024.0), "levers", lev[m], "levered", un - lev[m], "%.1f KB" % ((un - lev[m]) / 1024.0))
+STORED = NF * 21 * 6                        # round 4 (as agreed after round 3): the converter stores fill rows 21-125 only
+for m in ("m7", "m8", "m9"):
+    un = sub[m] + bob[m] - lev[m] - STORED
+    print(m, "arena, levers + fill rows 21-125 only: %d B = %.2f KB (binary) = %.1f KB (decimal); WinUAE cap 72,704 B; headroom %d B" % (un, un / 1024.0, un / 1000.0, 72704 - un))
 for M in L.MISSIONS:
     print(M["key"], M["name"], M["mood"])
     for k in ("far", "strip", "ceil"):

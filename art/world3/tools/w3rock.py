@@ -144,7 +144,17 @@ CANDS = {
     "R": [(('rk_env_d_0', 56, 0), ('rk_env_d_3', 24, 16)), (('rk_r3a_2', 64, 0), ('rk_r3a_1', 40, 0)), (('rk_env_d_1', 80, 0), ('rk_r3a_0', 104, 0)), (('rk_env_d_2', 32, 0), ('rk_env_d_0', 32, 32))],
     "F": [(('rk_env_a_0', 56, 0), ('rk_r3a_0', 32, 32)), (('rk_env_d_0', 56, 0), ('rk_r3a_0', 48, 16)), (('rk_env_d_2', 32, 0), ('rk_env_d_2', 56, 0)), (('rk_env_d_3', 16, 16), ('rk_r3a_0', 104, 0))],
 }
+# round 4: the fill specs (source, x0, y0, hs): ONE window of hs safe rows + a mirrored continuation (w3rock.assemble); picked from w3pool.py's
+# shortlists and looked at as a sheet (no sky, no floor, no arch).  b_0 and d_1 are full-height slab walls (hs 105: no join at all).
+FILLS4 = {
+    "L": [('rk_env_d_1', 88, 7, 105), ('rk_env_d_1', 64, 14, 105), ('rk_env_b_0', 64, 21, 105), ('rk_env_b_0', 80, 5, 105)],
+    "R": [('rk_env_d_3', 24, 0, 96), ('rk_env_d_2', 72, 0, 96), ('rk_env_d_2', 40, 0, 96), ('rk_env_d_0', 56, 0, 96)],
+    "F": [('rk_r3a_0', 32, 0, 90), ('rk_r3a_2', 40, 0, 90), ('rk_r3a_1', 80, 0, 80), ('rk_env_d_0', 88, 0, 96)],
+}
 N_VARIANTS = {"L": 4, "R": 4, "F": 4, "LR": 2, "RL": 2}
+# round 4: which spec of the two flank families each half of the LR (ridge) / RL (valley) fills takes: (index into the first family, index into the
+# second); picked by w3pick2.py (no arch, seam score <= 0.7)
+LRPAIRS = {'LR': [(0, 1), (3, 0)], 'RL': [(2, 1), (0, 0)]}
 
 
 def pick(fam, seed):
@@ -152,41 +162,60 @@ def pick(fam, seed):
     return c[int(hash01(seed, 1, 90) * len(c))]
 
 
+FIRST = 21          # fill rows 0-20 are never visible (highest rock row 6 + the 15-row flat tile): the converter stores rows 21-125 only
+JOINS = {}          # (fam, seed) -> list of join rows of the mirrored continuations ([] = one full-height window); filled by fill()
+
+
+def assemble(spec, H=126):
+    """Round 4: ONE source window of `hs` safe rows placed at fill rows FIRST..FIRST+hs-1, then a MIRRORED continuation of the same source
+    (rows read backwards, the duplicate row skipped) down to row H-1; rows 0..FIRST-1 (never visible) mirror the first rows.  No second
+    source, so strata phase and tone are continuous across the join by construction.  spec = (name, x0, y0, hs).
+    -> (tone array H x 16, join row or None)"""
+    name, x0, y0, hs = spec
+    s = src(name)
+    n = H - FIRST
+    hs = min(hs, n, 128 - y0)
+    win = s[y0:y0 + hs, x0:x0 + 16]
+    need = n - hs
+    if need > 0:
+        assert need <= hs - 1, "continuation longer than the window"
+        win = np.vstack([win, win[-2::-1][:need]])
+    top = win[1:FIRST + 1][::-1]
+    return np.vstack([top, win]), (FIRST + hs if need > 0 else None)
+
+
 def fill(fam, seed, H=126, crop=None):
     """-> H x 16 pens 1-6 for a flank family ('L', 'R', 'F'; 'LR' and 'RL' are two halves joined along a jagged crease; for those `crop` is
-    a pair of crops (first half, second half))"""
+    a pair of specs (first half, second half)).  A spec (name, x0, y0, hs) is the round-4 build (one window + mirrored continuation +
+    structure pass); a pair of (name, x0, y0) is the round-3 two-window build (tile faces only); (name, x0, y0) is a single H-row window."""
+    import w3struct as S
     if fam in ("LR", "RL"):
         a, b = ("L", "R") if fam == "LR" else ("R", "L")
         ca, cb = crop if crop else (None, None)
         fa, fb = fill(a, seed + 1, H, crop=ca), fill(b, seed + 2, H, crop=cb)
-        out = fa.copy()
-        jag = 0.0
-        for y in range(H):
-            jag += (hash01(y, seed, 3) - 0.5) * 1.6
-            jag = max(-3.0, min(3.0, jag))
-            cut = int(round(8 + jag))
-            out[y, cut:] = fb[y, cut:]
-            if 0 < cut < 15:                         # crease: a dark line on the shaded side, a lit lip on the lit side
-                if fam == "LR":
-                    out[y, cut] = 1
-                    out[y, cut - 1] = max(out[y, cut - 1], 4)
-                else:
-                    out[y, cut - 1] = 1
-                    out[y, cut] = max(out[y, cut], 4) if hash01(y, seed, 5) < 0.7 else out[y, cut]
+        out = S.crease(fa, fb, fam, seed)
+        JOINS[(fam, seed)] = JOINS.get((a, seed + 1), []) + JOINS.get((b, seed + 2), [])
         return out
     crop = crop or pick(fam, seed)
-    if isinstance(crop[0], str):                       # one window of H rows (the safe-row rule does not apply: ceiling tiles, H <= 63)
+    join = None
+    new = isinstance(crop[0], str) and len(crop) == 4
+    if new:
+        t, join = assemble(crop, H)
+    elif isinstance(crop[0], str):                     # one window of H rows (the safe-row rule does not apply: ceiling tiles, H <= 63)
         name, x0, y0 = crop
         s = src(name)
         ys = [(y0 + i) % 128 for i in range(H)]
         t = s[ys][:, x0:x0 + 16]
-    else:                                              # round 3: two stacked windows from the SAFE rows (0-95) of two sources, joined at
-        (n1, xa, ya), (n2, xb, yb) = crop              # a strata ledge: the canyon floors and root flares of the lower rows (arches) stay out
+    else:                                              # round 3: two stacked windows from the SAFE rows (0-95) of two sources
+        (n1, xa, ya), (n2, xb, yb) = crop
         h1 = H // 2
         t = np.vstack([src(n1)[ya:ya + h1, xa:xa + 16], src(n2)[yb:yb + H - h1, xb:xb + 16]])
     t = despeckle(t)
     p = tone_map(t, fam, H)
+    if new:
+        S.structure(p, fam, seed, FIRST)
     p = fix_solid(p, seed)
+    JOINS[(fam, seed)] = [join] if join else []
     # snow: whole lit patches (connected clusters of pen 4 / 3 on the lit side), thinning with depth below the summit
     lit = fam in ("L", "F")
     mask = (p == 4) if lit else (p >= 3)

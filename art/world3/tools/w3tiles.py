@@ -124,7 +124,12 @@ def make_top(d, var, snow=False, pines=0, bench=False, spike=False, notch=False)
     fam = "L" if d > 0 else "R" if d < 0 else "F"
     if spike:
         fam = "F"
-    body = rock_fill(fam, 100 + var * 7 + (d + 50) * 3 + (1 if snow else 0), H=TH + 60)[56:56 + TH]
+    # round 4: the tile face comes from the same builder as the fills (one window + structure pass), rows 21.. (the top of the wall), so the
+    # top tile and the fill under it have one character (the tile-to-fill junction was the other horizontal seam of the strip)
+    sd = 100 + var * 7 + (d + 50) * 3 + (1 if snow else 0)
+    spec = w3rock.FILLS4[fam][int(hash01(sd, 3, 91) * 4) % 4]
+    body = rock_fill(fam, sd, H=126, crop=spec)[w3rock.FIRST:w3rock.FIRST + TH]
+    body = np.where(body > 4, 4 if fam != "R" else 3, body).astype(np.uint8)       # the fill's snow patches are cut by the slice: no lone white dots in a tile body
     arr = np.zeros((TH, 16), np.uint8)
     for x in range(16):
         sx = max(0, min(TH - 1, surf[x]))
@@ -215,11 +220,12 @@ def build_fills():
     fills = []
     for fam in ("L", "R", "F"):
         for v in range(w3rock.N_VARIANTS[fam]):
-            fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=w3rock.CANDS[fam][v])))
+            fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=w3rock.FILLS4[fam][v])))
     for fam in ("LR", "RL"):
         for v in range(w3rock.N_VARIANTS[fam]):
             a, b = ("L", "R") if fam == "LR" else ("R", "L")
-            crop = (w3rock.CANDS[a][(v + 1) % 4], w3rock.CANDS[b][(v + 2) % 4])
+            ia, ib = w3rock.LRPAIRS[fam][v]
+            crop = (w3rock.FILLS4[a][ia], w3rock.FILLS4[b][ib])
             fills.append((fam, v, rock_fill(fam, 500 + 13 * v + len(fam) * 31, crop=crop)))
     return fills
 

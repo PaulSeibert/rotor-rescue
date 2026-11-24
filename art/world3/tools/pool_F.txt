@@ -1,450 +1,195 @@
-0.00 rk_env_a_0 x0=56 y0=0 arches=0 edge=0.31 mean=2.31 solid=0.00
-0.00 rk_env_a_0 x0=56 y0=16 arches=0 edge=0.34 mean=2.21 solid=0.00
-0.00 rk_env_a_0 x0=56 y0=32 arches=0 edge=0.32 mean=2.06 solid=0.00
-0.00 rk_env_d_0 x0=56 y0=0 arches=0 edge=0.33 mean=2.51 solid=0.00
-0.00 rk_env_d_0 x0=56 y0=16 arches=0 edge=0.33 mean=2.46 solid=0.00
-0.00 rk_env_d_2 x0=32 y0=0 arches=0 edge=0.30 mean=2.71 solid=0.00
-0.00 rk_env_d_2 x0=32 y0=16 arches=0 edge=0.32 mean=2.60 solid=0.00
-0.00 rk_env_d_2 x0=32 y0=32 arches=0 edge=0.34 mean=2.54 solid=0.00
-0.00 rk_env_d_3 x0=16 y0=16 arches=0 edge=0.32 mean=2.09 solid=0.00
-0.00 rk_env_d_3 x0=24 y0=0 arches=0 edge=0.34 mean=2.25 solid=0.00
-0.00 rk_env_d_3 x0=24 y0=16 arches=0 edge=0.34 mean=2.38 solid=0.00
-0.00 rk_env_d_3 x0=24 y0=32 arches=0 edge=0.33 mean=2.29 solid=0.00
-0.01 rk_r3a_0 x0=32 y0=32 arches=0 edge=0.30 mean=2.24 solid=0.00
-0.22 rk_env_d_3 x0=16 y0=0 arches=0 edge=0.31 mean=2.22 solid=0.01
-0.27 rk_r3a_0 x0=48 y0=16 arches=0 edge=0.28 mean=2.26 solid=0.00
-0.29 rk_env_d_2 x0=56 y0=0 arches=0 edge=0.28 mean=2.25 solid=0.00
-0.35 rk_r3a_0 x0=104 y0=0 arches=0 edge=0.27 mean=2.10 solid=0.00
-0.41 rk_r3a_0 x0=48 y0=0 arches=0 edge=0.28 mean=2.40 solid=0.01
-0.42 rk_env_d_0 x0=32 y0=32 arches=0 edge=0.26 mean=2.20 solid=0.00
-0.44 rk_env_d_1 x0=80 y0=0 arches=0 edge=0.30 mean=2.71 solid=0.01
-0.53 rk_env_a_0 x0=72 y0=32 arches=0 edge=0.26 mean=2.09 solid=0.00
-0.59 rk_env_d_0 x0=32 y0=16 arches=0 edge=0.25 mean=2.13 solid=0.00
-0.62 rk_r3a_0 x0=32 y0=16 arches=0 edge=0.27 mean=2.14 solid=0.01
-0.78 rk_r3a_0 x0=40 y0=32 arches=0 edge=0.29 mean=2.09 solid=0.02
-0.89 rk_env_a_0 x0=72 y0=16 arches=0 edge=0.24 mean=2.06 solid=0.01
-0.89 rk_env_d_0 x0=48 y0=32 arches=0 edge=0.31 mean=2.38 solid=0.02
-0.89 rk_env_d_1 x0=88 y0=32 arches=0 edge=0.31 mean=2.51 solid=0.02
-0.98 rk_r3a_0 x0=48 y0=32 arches=0 edge=0.27 mean=2.08 solid=0.02
-1.05 rk_env_d_0 x0=32 y0=0 arches=0 edge=0.25 mean=2.20 solid=0.01
-1.10 rk_env_d_1 x0=16 y0=0 arches=0 edge=0.28 mean=2.37 solid=0.02
-1.11 rk_env_d_1 x0=88 y0=16 arches=0 edge=0.31 mean=2.45 solid=0.03
-1.18 rk_env_d_1 x0=80 y0=16 arches=0 edge=0.29 mean=2.68 solid=0.03
-1.21 rk_r3a_1 x0=48 y0=16 arches=0 edge=0.25 mean=2.48 solid=0.02
-1.30 rk_env_d_1 x0=80 y0=32 arches=0 edge=0.28 mean=2.72 solid=0.03
-1.56 rk_env_d_0 x0=48 y0=16 arches=0 edge=0.30 mean=2.39 solid=0.04
-1.56 rk_env_d_0 x0=56 y0=32 arches=0 edge=0.31 mean=2.35 solid=0.04
-1.69 rk_env_b_0 x0=88 y0=0 arches=0 edge=0.29 mean=2.74 solid=0.04
-1.70 rk_r3a_1 x0=40 y0=0 arches=0 edge=0.23 mean=2.72 solid=0.02
-1.73 rk_env_d_0 x0=48 y0=0 arches=0 edge=0.27 mean=2.47 solid=0.03
-1.91 rk_env_d_2 x0=56 y0=16 arches=0 edge=0.29 mean=1.92 solid=0.03
-1.93 rk_env_d_2 x0=24 y0=0 arches=0 edge=0.29 mean=2.03 solid=0.04
-2.01 rk_env_a_0 x0=72 y0=0 arches=0 edge=0.26 mean=2.13 solid=0.04
-2.03 rk_env_d_1 x0=72 y0=32 arches=0 edge=0.30 mean=2.49 solid=0.05
-2.16 rk_r3a_0 x0=56 y0=0 arches=0 edge=0.29 mean=2.04 solid=0.05
-2.18 rk_r3a_0 x0=104 y0=16 arches=0 edge=0.28 mean=1.99 solid=0.04
-2.22 rk_r3a_1 x0=40 y0=16 arches=0 edge=0.24 mean=2.57 solid=0.04
-2.25 rk_env_d_1 x0=88 y0=0 arches=0 edge=0.30 mean=2.17 solid=0.06
-2.38 rk_env_b_0 x0=16 y0=32 arches=0 edge=0.29 mean=2.38 solid=0.06
-2.44 rk_env_d_3 x0=16 y0=32 arches=0 edge=0.33 mean=1.94 solid=0.05
-2.84 rk_r3a_1 x0=32 y0=0 arches=0 edge=0.21 mean=2.57 solid=0.04
-2.89 rk_env_d_1 x0=72 y0=16 arches=0 edge=0.29 mean=2.90 solid=0.05
-3.02 rk_r3a_2 x0=72 y0=0 arches=0 edge=0.22 mean=2.80 solid=0.05
-3.06 rk_env_b_0 x0=16 y0=16 arches=0 edge=0.27 mean=2.36 solid=0.07
-3.06 rk_env_b_0 x0=96 y0=0 arches=0 edge=0.27 mean=2.64 solid=0.07
-3.19 rk_r3a_1 x0=48 y0=32 arches=0 edge=0.24 mean=2.57 solid=0.06
-3.38 rk_env_b_0 x0=96 y0=16 arches=0 edge=0.24 mean=2.63 solid=0.07
-3.38 rk_env_b_0 x0=8 y0=32 arches=0 edge=0.26 mean=2.60 solid=0.07
-3.65 rk_r3a_0 x0=96 y0=32 arches=0 edge=0.29 mean=1.95 solid=0.08
-3.92 rk_env_d_1 x0=16 y0=16 arches=0 edge=0.27 mean=2.05 solid=0.09
-4.00 rk_env_d_3 x0=40 y0=32 arches=0 edge=0.30 mean=2.29 solid=0.10
-4.07 rk_env_b_0 x0=16 y0=0 arches=0 edge=0.26 mean=2.22 solid=0.09
-4.12 rk_r3a_2 x0=72 y0=16 arches=0 edge=0.23 mean=2.70 solid=0.08
-4.15 rk_r3a_1 x0=32 y0=16 arches=0 edge=0.25 mean=2.58 solid=0.09
-4.16 rk_env_b_0 x0=24 y0=32 arches=0 edge=0.26 mean=1.95 solid=0.08
-4.34 rk_env_d_0 x0=96 y0=0 arches=0 edge=0.27 mean=1.80 solid=0.06
-4.37 rk_env_b_0 x0=0 y0=32 arches=0 edge=0.26 mean=2.88 solid=0.08
-4.38 rk_env_d_0 x0=40 y0=32 arches=0 edge=0.29 mean=2.54 solid=0.11
-4.42 rk_env_b_0 x0=80 y0=16 arches=0 edge=0.29 mean=2.87 solid=0.09
-4.56 rk_env_d_2 x0=56 y0=32 arches=0 edge=0.28 mean=1.71 solid=0.05
-4.68 rk_r3a_1 x0=40 y0=32 arches=0 edge=0.24 mean=2.62 solid=0.10
-4.69 rk_env_d_0 x0=40 y0=0 arches=0 edge=0.26 mean=2.44 solid=0.11
-4.77 rk_env_d_2 x0=24 y0=16 arches=0 edge=0.28 mean=1.96 solid=0.11
-4.77 rk_r3a_0 x0=80 y0=32 arches=0 edge=0.29 mean=1.79 solid=0.07
-4.87 rk_env_d_0 x0=96 y0=16 arches=0 edge=0.31 mean=1.78 solid=0.08
-4.87 rk_r3a_0 x0=56 y0=32 arches=0 edge=0.27 mean=1.88 solid=0.09
-4.93 rk_r3a_1 x0=32 y0=32 arches=0 edge=0.24 mean=2.46 solid=0.11
-4.96 rk_env_b_0 x0=8 y0=16 arches=0 edge=0.28 mean=2.67 solid=0.12
-5.24 rk_env_b_0 x0=104 y0=0 arches=0 edge=0.23 mean=2.28 solid=0.11
-5.26 rk_env_d_1 x0=24 y0=16 arches=0 edge=0.26 mean=1.85 solid=0.09
-5.27 rk_env_d_0 x0=40 y0=16 arches=0 edge=0.29 mean=2.46 solid=0.13
-5.33 rk_env_d_2 x0=40 y0=16 arches=0 edge=0.32 mean=2.05 solid=0.13
-5.45 rk_env_d_1 x0=64 y0=32 arches=0 edge=0.25 mean=2.64 solid=0.12
-5.55 rk_env_b_0 x0=104 y0=16 arches=0 edge=0.25 mean=2.11 solid=0.12
-5.56 rk_env_b_0 x0=0 y0=0 arches=0 edge=0.26 mean=3.10 solid=0.07
-5.82 rk_env_b_0 x0=80 y0=0 arches=0 edge=0.28 mean=3.13 solid=0.07
-5.84 rk_r3a_0 x0=80 y0=16 arches=0 edge=0.29 mean=1.70 solid=0.08
-5.87 rk_env_b_0 x0=72 y0=32 arches=0 edge=0.28 mean=3.03 solid=0.09
-5.90 rk_env_d_2 x0=64 y0=16 arches=0 edge=0.29 mean=2.83 solid=0.14
-5.90 rk_r3a_2 x0=8 y0=32 arches=0 edge=0.26 mean=1.49 solid=0.03
-6.00 rk_env_a_0 x0=64 y0=32 arches=1 edge=0.31 mean=2.08 solid=0.00
-6.01 rk_env_b_0 x0=80 y0=32 arches=0 edge=0.28 mean=3.05 solid=0.09
-6.12 rk_env_b_0 x0=88 y0=16 arches=0 edge=0.25 mean=2.94 solid=0.11
-6.17 rk_env_b_0 x0=96 y0=32 arches=0 edge=0.21 mean=2.58 solid=0.13
-6.22 rk_env_a_0 x0=64 y0=16 arches=1 edge=0.31 mean=2.12 solid=0.01
-6.42 rk_r3a_2 x0=72 y0=32 arches=0 edge=0.23 mean=2.55 solid=0.14
-6.58 rk_r3a_1 x0=56 y0=32 arches=0 edge=0.25 mean=2.53 solid=0.15
-6.62 rk_env_b_0 x0=8 y0=0 arches=0 edge=0.27 mean=2.66 solid=0.16
-6.88 rk_r3a_0 x0=40 y0=0 arches=1 edge=0.28 mean=2.13 solid=0.02
-6.89 rk_env_d_2 x0=40 y0=32 arches=1 edge=0.34 mean=2.36 solid=0.02
-6.89 rk_env_d_3 x0=32 y0=0 arches=1 edge=0.33 mean=2.20 solid=0.02
-6.89 rk_env_d_3 x0=32 y0=16 arches=1 edge=0.31 mean=2.20 solid=0.02
-6.90 rk_env_d_3 x0=32 y0=32 arches=1 edge=0.30 mean=2.34 solid=0.02
-6.98 rk_env_d_1 x0=32 y0=0 arches=0 edge=0.28 mean=1.97 solid=0.16
-7.00 rk_env_b_0 x0=0 y0=16 arches=0 edge=0.24 mean=3.06 solid=0.11
-7.09 rk_env_d_1 x0=72 y0=0 arches=0 edge=0.27 mean=3.25 solid=0.08
-7.13 rk_env_b_0 x0=24 y0=16 arches=0 edge=0.24 mean=1.81 solid=0.12
-7.19 rk_env_a_0 x0=64 y0=0 arches=1 edge=0.29 mean=2.13 solid=0.03
-7.32 rk_r3a_0 x0=40 y0=16 arches=1 edge=0.28 mean=2.12 solid=0.03
-7.33 rk_env_d_0 x0=88 y0=0 arches=0 edge=0.31 mean=2.26 solid=0.18
-7.53 rk_r3a_2 x0=64 y0=0 arches=1 edge=0.27 mean=2.63 solid=0.03
-7.55 rk_r3a_0 x0=104 y0=32 arches=0 edge=0.28 mean=1.83 solid=0.15
-7.59 rk_env_d_1 x0=24 y0=0 arches=1 edge=0.26 mean=2.03 solid=0.03
-7.62 rk_env_d_1 x0=24 y0=32 arches=0 edge=0.24 mean=1.78 solid=0.13
-7.62 rk_r3a_0 x0=32 y0=0 arches=1 edge=0.26 mean=2.01 solid=0.03
-7.65 rk_env_d_1 x0=96 y0=32 arches=0 edge=0.25 mean=1.71 solid=0.12
-7.71 rk_env_d_0 x0=96 y0=32 arches=0 edge=0.31 mean=1.68 solid=0.13
-7.94 rk_env_d_1 x0=16 y0=32 arches=0 edge=0.25 mean=1.92 solid=0.17
-7.99 rk_env_d_1 x0=8 y0=16 arches=0 edge=0.25 mean=1.77 solid=0.14
-8.00 rk_env_d_1 x0=0 y0=16 arches=0 edge=0.28 mean=1.72 solid=0.14
-8.28 rk_r3a_2 x0=32 y0=32 arches=0 edge=0.29 mean=1.67 solid=0.14
-8.58 rk_env_d_1 x0=8 y0=0 arches=0 edge=0.25 mean=2.13 solid=0.20
-8.58 rk_r3a_0 x0=80 y0=0 arches=0 edge=0.28 mean=1.60 solid=0.13
-8.59 rk_r3a_3 x0=48 y0=16 arches=0 edge=0.29 mean=1.83 solid=0.18
-8.67 rk_env_d_2 x0=64 y0=32 arches=1 edge=0.33 mean=2.56 solid=0.07
-8.87 rk_r3a_1 x0=24 y0=0 arches=0 edge=0.25 mean=1.96 solid=0.20
-8.89 rk_env_b_0 x0=104 y0=32 arches=0 edge=0.23 mean=1.91 solid=0.18
-8.93 rk_r3a_1 x0=48 y0=0 arches=0 edge=0.27 mean=2.87 solid=0.20
-9.13 rk_r3a_2 x0=64 y0=32 arches=1 edge=0.24 mean=2.49 solid=0.06
-9.23 rk_env_a_0 x0=80 y0=32 arches=0 edge=0.32 mean=2.81 solid=0.23
-9.33 rk_r3a_0 x0=56 y0=16 arches=1 edge=0.29 mean=1.93 solid=0.07
-9.38 rk_env_d_1 x0=96 y0=16 arches=0 edge=0.24 mean=1.67 solid=0.15
-9.40 rk_r3a_2 x0=64 y0=16 arches=1 edge=0.22 mean=2.63 solid=0.06
-9.44 rk_r3a_1 x0=56 y0=16 arches=0 edge=0.29 mean=2.39 solid=0.23
-9.49 rk_env_d_2 x0=88 y0=0 arches=0 edge=0.29 mean=2.31 solid=0.23
-9.50 rk_env_d_1 x0=8 y0=32 arches=0 edge=0.20 mean=1.69 solid=0.14
-9.56 rk_env_d_2 x0=88 y0=32 arches=0 edge=0.31 mean=2.15 solid=0.24
-9.61 rk_env_d_1 x0=64 y0=16 arches=0 edge=0.24 mean=2.72 solid=0.22
-9.94 rk_env_b_0 x0=88 y0=32 arches=0 edge=0.24 mean=3.23 solid=0.14
-10.00 rk_env_b_0 x0=24 y0=0 arches=0 edge=0.23 mean=1.60 solid=0.15
-10.07 rk_r3a_3 x0=104 y0=32 arches=0 edge=0.32 mean=1.94 solid=0.24
-10.07 rk_env_b_0 x0=72 y0=16 arches=0 edge=0.26 mean=3.23 solid=0.16
-10.12 rk_env_d_1 x0=32 y0=16 arches=0 edge=0.25 mean=1.79 solid=0.19
-10.26 rk_env_d_2 x0=88 y0=16 arches=0 edge=0.30 mean=2.11 solid=0.26
-10.33 rk_env_d_1 x0=32 y0=32 arches=0 edge=0.23 mean=1.72 solid=0.18
-10.44 rk_env_d_2 x0=40 y0=0 arches=0 edge=0.30 mean=2.00 solid=0.26
-10.67 rk_env_d_1 x0=40 y0=32 arches=0 edge=0.24 mean=1.68 solid=0.18
-10.69 rk_r3a_0 x0=88 y0=32 arches=0 edge=0.27 mean=1.79 solid=0.22
-10.86 rk_r3a_2 x0=8 y0=16 arches=0 edge=0.25 mean=1.44 solid=0.14
-10.87 rk_r3a_2 x0=32 y0=16 arches=0 edge=0.29 mean=1.66 solid=0.20
-10.89 rk_env_d_2 x0=24 y0=32 arches=0 edge=0.30 mean=1.67 solid=0.21
-10.95 rk_r3a_0 x0=96 y0=16 arches=0 edge=0.27 mean=1.92 solid=0.25
-11.09 rk_r3a_3 x0=40 y0=0 arches=0 edge=0.31 mean=1.75 solid=0.23
-11.10 rk_env_d_1 x0=0 y0=32 arches=1 edge=0.24 mean=1.78 solid=0.07
-11.11 rk_env_d_3 x0=40 y0=16 arches=0 edge=0.33 mean=2.20 solid=0.28
-11.11 rk_r3a_3 x0=104 y0=16 arches=0 edge=0.33 mean=2.02 solid=0.28
-11.34 rk_r3a_2 x0=32 y0=0 arches=0 edge=0.29 mean=1.71 solid=0.22
-11.67 rk_env_d_2 x0=48 y0=32 arches=0 edge=0.26 mean=1.54 solid=0.19
-11.79 rk_env_b_0 x0=56 y0=0 arches=0 edge=0.24 mean=2.13 solid=0.28
-11.93 rk_r3a_3 x0=72 y0=0 arches=0 edge=0.28 mean=2.90 solid=0.27
-12.01 rk_r3a_2 x0=16 y0=32 arches=0 edge=0.30 mean=1.53 solid=0.21
-12.17 rk_env_a_0 x0=24 y0=0 arches=0 edge=0.25 mean=1.45 solid=0.18
-12.20 rk_r3a_3 x0=48 y0=0 arches=0 edge=0.34 mean=1.98 solid=0.30
-12.20 rk_env_d_1 x0=48 y0=0 arches=0 edge=0.26 mean=1.45 solid=0.18
-12.22 rk_env_d_0 x0=64 y0=0 arches=0 edge=0.33 mean=2.22 solid=0.31
-12.37 rk_r3a_3 x0=48 y0=32 arches=0 edge=0.26 mean=1.60 solid=0.22
-12.45 rk_r3a_2 x0=40 y0=32 arches=0 edge=0.35 mean=1.92 solid=0.29
-12.53 rk_env_b_0 x0=56 y0=16 arches=0 edge=0.27 mean=2.43 solid=0.31
-12.56 rk_env_a_0 x0=80 y0=16 arches=0 edge=0.33 mean=2.93 solid=0.29
-12.69 rk_r3a_1 x0=24 y0=16 arches=0 edge=0.26 mean=1.90 solid=0.28
-12.70 rk_r3a_2 x0=80 y0=0 arches=0 edge=0.24 mean=2.97 solid=0.27
-12.79 rk_r3a_3 x0=80 y0=32 arches=0 edge=0.26 mean=3.01 solid=0.27
-12.84 rk_env_d_1 x0=64 y0=0 arches=0 edge=0.25 mean=2.50 solid=0.31
-12.92 rk_env_b_0 x0=64 y0=0 arches=0 edge=0.25 mean=3.18 solid=0.23
-13.32 rk_env_a_0 x0=24 y0=16 arches=0 edge=0.26 mean=1.54 solid=0.23
-13.33 rk_env_d_3 x0=40 y0=0 arches=0 edge=0.30 mean=2.30 solid=0.33
-13.33 rk_r3a_3 x0=104 y0=0 arches=0 edge=0.34 mean=2.07 solid=0.33
-13.39 rk_env_d_1 x0=96 y0=0 arches=0 edge=0.22 mean=1.55 solid=0.22
-13.60 rk_env_a_0 x0=80 y0=0 arches=0 edge=0.29 mean=3.10 solid=0.28
-13.63 rk_env_d_0 x0=24 y0=0 arches=0 edge=0.26 mean=1.50 solid=0.23
-13.68 rk_env_d_3 x0=8 y0=16 arches=0 edge=0.27 mean=1.55 solid=0.24
-13.78 rk_env_d_0 x0=64 y0=16 arches=0 edge=0.32 mean=2.18 solid=0.34
-13.84 rk_r3a_0 x0=24 y0=32 arches=0 edge=0.26 mean=1.81 solid=0.29
-13.84 rk_env_b_0 x0=72 y0=0 arches=0 edge=0.26 mean=3.41 solid=0.21
-13.94 rk_r3a_0 x0=112 y0=0 arches=0 edge=0.26 mean=1.65 solid=0.27
-14.00 rk_r3a_3 x0=72 y0=16 arches=0 edge=0.31 mean=2.60 solid=0.35
-14.06 rk_env_d_1 x0=0 y0=0 arches=0 edge=0.28 mean=1.65 solid=0.28
-14.07 rk_r3a_3 x0=112 y0=0 arches=0 edge=0.29 mean=1.78 solid=0.31
-14.09 rk_env_d_2 x0=64 y0=0 arches=0 edge=0.32 mean=3.14 solid=0.28
-14.14 rk_env_a_0 x0=48 y0=32 arches=0 edge=0.26 mean=1.60 solid=0.26
-14.19 rk_env_d_3 x0=8 y0=32 arches=0 edge=0.29 mean=1.54 solid=0.26
-14.29 rk_env_d_1 x0=40 y0=0 arches=0 edge=0.29 mean=1.81 solid=0.32
-14.40 rk_env_d_1 x0=40 y0=16 arches=0 edge=0.25 mean=1.77 solid=0.30
-14.49 rk_env_d_1 x0=48 y0=16 arches=0 edge=0.26 mean=1.44 solid=0.24
-14.92 rk_r3a_3 x0=88 y0=16 arches=0 edge=0.27 mean=2.95 solid=0.33
-15.02 rk_r3a_2 x0=80 y0=16 arches=0 edge=0.27 mean=2.58 solid=0.37
-15.11 rk_r3a_3 x0=88 y0=32 arches=0 edge=0.31 mean=2.49 solid=0.38
-15.13 rk_r3a_1 x0=88 y0=0 arches=0 edge=0.28 mean=2.18 solid=0.37
-15.21 rk_r3a_0 x0=72 y0=32 arches=0 edge=0.28 mean=1.75 solid=0.32
-15.22 rk_r3a_1 x0=96 y0=0 arches=0 edge=0.24 mean=2.07 solid=0.36
-15.47 rk_r3a_2 x0=96 y0=16 arches=0 edge=0.29 mean=1.99 solid=0.38
-15.77 rk_r3a_2 x0=96 y0=0 arches=0 edge=0.28 mean=2.18 solid=0.39
-15.88 rk_r3a_1 x0=88 y0=16 arches=0 edge=0.27 mean=2.03 solid=0.39
-16.21 rk_env_d_0 x0=88 y0=16 arches=0 edge=0.28 mean=2.14 solid=0.40
-16.29 rk_r3a_3 x0=56 y0=32 arches=0 edge=0.33 mean=1.91 solid=0.39
-16.35 rk_r3a_2 x0=8 y0=0 arches=0 edge=0.25 mean=1.39 solid=0.27
-16.36 rk_r3a_1 x0=56 y0=0 arches=0 edge=0.27 mean=2.63 solid=0.40
-16.40 rk_r3a_2 x0=80 y0=32 arches=0 edge=0.27 mean=2.34 solid=0.40
-16.59 rk_env_a_0 x0=32 y0=32 arches=0 edge=0.29 mean=1.72 solid=0.36
-16.64 rk_r3a_1 x0=88 y0=32 arches=0 edge=0.25 mean=1.77 solid=0.36
-16.76 rk_env_d_0 x0=24 y0=16 arches=0 edge=0.27 mean=1.50 solid=0.31
-16.77 rk_env_a_0 x0=16 y0=0 arches=0 edge=0.25 mean=1.49 solid=0.30
-16.89 rk_r3a_0 x0=88 y0=16 arches=0 edge=0.25 mean=1.64 solid=0.33
-17.11 rk_r3a_3 x0=96 y0=0 arches=0 edge=0.30 mean=2.17 solid=0.43
-17.17 rk_r3a_3 x0=112 y0=16 arches=0 edge=0.30 mean=1.74 solid=0.38
-17.25 rk_r3a_2 x0=0 y0=32 arches=0 edge=0.23 mean=1.34 solid=0.28
-17.41 rk_r3a_0 x0=64 y0=32 arches=0 edge=0.27 mean=1.62 solid=0.35
-17.44 rk_env_d_1 x0=112 y0=16 arches=0 edge=0.26 mean=1.53 solid=0.33
-17.48 rk_r3a_2 x0=40 y0=16 arches=0 edge=0.34 mean=1.98 solid=0.43
-17.84 rk_env_d_2 x0=48 y0=16 arches=0 edge=0.26 mean=1.44 solid=0.32
-17.97 rk_r3a_1 x0=24 y0=32 arches=0 edge=0.26 mean=1.72 solid=0.38
-18.16 rk_r3a_2 x0=16 y0=16 arches=0 edge=0.27 mean=1.44 solid=0.33
-18.21 rk_env_d_0 x0=64 y0=32 arches=0 edge=0.28 mean=2.12 solid=0.45
-18.32 rk_env_a_0 x0=48 y0=16 arches=0 edge=0.26 mean=1.60 solid=0.37
-18.39 rk_env_b_0 x0=64 y0=16 arches=0 edge=0.27 mean=3.35 solid=0.34
-18.46 rk_env_d_1 x0=112 y0=0 arches=0 edge=0.26 mean=1.51 solid=0.35
-18.62 rk_env_d_3 x0=8 y0=0 arches=0 edge=0.26 mean=1.53 solid=0.36
-18.67 rk_env_a_0 x0=24 y0=32 arches=0 edge=0.26 mean=1.53 solid=0.36
-18.68 rk_r3a_3 x0=40 y0=16 arches=0 edge=0.29 mean=1.54 solid=0.37
-18.85 rk_env_b_0 x0=64 y0=32 arches=0 edge=0.27 mean=3.37 solid=0.35
-18.92 rk_env_d_1 x0=112 y0=32 arches=0 edge=0.24 mean=1.50 solid=0.36
-18.97 rk_r3a_3 x0=112 y0=32 arches=0 edge=0.29 mean=1.59 solid=0.39
-19.07 rk_r3a_0 x0=96 y0=0 arches=0 edge=0.27 mean=1.79 solid=0.43
-19.28 rk_r3a_1 x0=64 y0=32 arches=0 edge=0.27 mean=2.29 solid=0.47
-19.55 rk_r3a_3 x0=80 y0=16 arches=0 edge=0.27 mean=3.31 solid=0.38
-19.66 rk_r3a_3 x0=88 y0=0 arches=0 edge=0.26 mean=3.12 solid=0.42
-19.67 rk_r3a_1 x0=80 y0=32 arches=0 edge=0.27 mean=1.95 solid=0.47
-20.24 rk_env_d_0 x0=24 y0=32 arches=0 edge=0.26 mean=1.52 solid=0.40
-20.24 rk_r3a_0 x0=24 y0=16 arches=0 edge=0.24 mean=1.72 solid=0.43
-20.35 rk_env_b_0 x0=48 y0=0 arches=0 edge=0.26 mean=1.52 solid=0.40
-20.52 rk_env_b_0 x0=56 y0=32 arches=1 edge=0.29 mean=2.55 solid=0.36
-20.75 rk_env_d_1 x0=48 y0=32 arches=0 edge=0.26 mean=1.38 solid=0.38
-20.79 rk_r3a_3 x0=72 y0=32 arches=0 edge=0.29 mean=2.30 solid=0.52
-20.89 rk_r3a_2 x0=40 y0=0 arches=0 edge=0.36 mean=2.03 solid=0.52
-20.89 rk_env_a_0 x0=48 y0=0 arches=0 edge=0.28 mean=1.62 solid=0.44
-20.93 rk_env_d_2 x0=48 y0=0 arches=0 edge=0.26 mean=1.45 solid=0.40
-21.11 rk_r3a_2 x0=88 y0=32 arches=0 edge=0.30 mean=2.20 solid=0.53
-21.18 rk_r3a_2 x0=88 y0=0 arches=0 edge=0.29 mean=2.98 solid=0.49
-21.56 rk_env_d_0 x0=88 y0=32 arches=0 edge=0.33 mean=2.01 solid=0.54
-21.75 rk_r3a_2 x0=88 y0=16 arches=0 edge=0.28 mean=2.59 solid=0.54
-21.84 rk_r3a_0 x0=112 y0=16 arches=0 edge=0.25 mean=1.53 solid=0.44
-21.89 rk_env_d_1 x0=56 y0=32 arches=0 edge=0.27 mean=1.89 solid=0.52
-22.03 rk_env_b_0 x0=32 y0=0 arches=0 edge=0.27 mean=1.42 solid=0.43
-22.29 rk_r3a_0 x0=64 y0=16 arches=0 edge=0.29 mean=1.40 solid=0.43
-22.34 rk_r3a_0 x0=64 y0=0 arches=0 edge=0.26 mean=1.41 solid=0.43
-22.39 rk_env_b_0 x0=112 y0=0 arches=0 edge=0.24 mean=1.52 solid=0.44
-22.45 rk_r3a_0 x0=0 y0=0 arches=0 edge=0.24 mean=1.50 solid=0.44
-22.47 rk_r3a_2 x0=24 y0=32 arches=0 edge=0.26 mean=1.47 solid=0.44
-22.49 rk_r3a_2 x0=0 y0=16 arches=0 edge=0.22 mean=1.28 solid=0.39
-22.49 rk_env_d_3 x0=112 y0=32 arches=0 edge=0.23 mean=1.27 solid=0.39
-22.56 rk_env_b_0 x0=48 y0=16 arches=0 edge=0.23 mean=1.53 solid=0.45
-22.63 rk_env_a_0 x0=16 y0=16 arches=0 edge=0.24 mean=1.46 solid=0.44
-22.65 rk_env_d_2 x0=72 y0=32 arches=0 edge=0.33 mean=3.02 solid=0.52
-22.70 rk_env_d_0 x0=80 y0=0 arches=0 edge=0.30 mean=2.18 solid=0.57
-22.70 rk_env_d_3 x0=80 y0=0 arches=0 edge=0.23 mean=1.57 solid=0.46
-22.83 rk_env_b_0 x0=112 y0=16 arches=0 edge=0.24 mean=1.46 solid=0.44
-22.89 rk_r3a_2 x0=56 y0=0 arches=0 edge=0.33 mean=2.32 solid=0.57
-22.89 rk_r3a_2 x0=56 y0=16 arches=0 edge=0.31 mean=2.23 solid=0.57
-22.89 rk_r3a_2 x0=56 y0=32 arches=0 edge=0.32 mean=2.18 solid=0.57
-22.93 rk_r3a_0 x0=88 y0=0 arches=0 edge=0.25 mean=1.52 solid=0.46
-23.02 rk_r3a_3 x0=96 y0=16 arches=0 edge=0.29 mean=2.10 solid=0.57
-23.13 rk_env_a_0 x0=32 y0=16 arches=0 edge=0.24 mean=1.53 solid=0.47
-23.31 rk_r3a_2 x0=96 y0=32 arches=0 edge=0.26 mean=1.78 solid=0.53
-23.82 rk_r3a_2 x0=16 y0=0 arches=0 edge=0.27 mean=1.37 solid=0.46
-24.22 rk_env_d_2 x0=16 y0=0 arches=0 edge=0.25 mean=1.49 solid=0.49
-24.24 rk_env_a_0 x0=40 y0=32 arches=0 edge=0.27 mean=1.59 solid=0.52
-24.68 rk_env_b_0 x0=32 y0=32 arches=0 edge=0.24 mean=1.43 solid=0.48
-24.72 rk_env_b_0 x0=32 y0=16 arches=0 edge=0.26 mean=1.39 solid=0.48
-24.91 rk_r3a_3 x0=56 y0=16 arches=0 edge=0.35 mean=1.97 solid=0.62
-25.10 rk_env_b_0 x0=40 y0=0 arches=0 edge=0.25 mean=1.58 solid=0.53
-25.33 rk_r3a_3 x0=96 y0=32 arches=0 edge=0.32 mean=2.02 solid=0.63
-25.43 rk_env_b_0 x0=48 y0=32 arches=0 edge=0.23 mean=1.59 solid=0.53
-25.65 rk_r3a_1 x0=96 y0=16 arches=0 edge=0.25 mean=1.70 solid=0.57
-25.78 rk_r3a_3 x0=64 y0=0 arches=0 edge=0.32 mean=2.15 solid=0.64
-25.89 rk_env_d_1 x0=56 y0=16 arches=0 edge=0.27 mean=1.70 solid=0.58
-26.04 rk_r3a_0 x0=24 y0=0 arches=0 edge=0.24 mean=1.65 solid=0.56
-26.05 rk_env_d_3 x0=72 y0=0 arches=0 edge=0.27 mean=1.96 solid=0.63
-26.06 rk_r3a_0 x0=72 y0=16 arches=0 edge=0.26 mean=1.53 solid=0.54
-26.22 rk_env_d_3 x0=48 y0=32 arches=0 edge=0.34 mean=2.14 solid=0.66
-26.53 rk_env_d_2 x0=96 y0=32 arches=0 edge=0.26 mean=1.29 solid=0.51
-26.55 rk_r3a_3 x0=80 y0=0 arches=0 edge=0.24 mean=3.50 solid=0.51
-26.66 rk_r3a_3 x0=0 y0=32 arches=0 edge=0.25 mean=1.38 solid=0.53
-26.72 rk_env_b_0 x0=112 y0=32 arches=0 edge=0.22 mean=1.42 solid=0.53
-26.91 rk_env_a_0 x0=96 y0=32 arches=0 edge=0.31 mean=2.83 solid=0.67
-27.09 rk_r3a_1 x0=96 y0=32 arches=0 edge=0.26 mean=1.47 solid=0.56
-27.11 rk_env_d_3 x0=80 y0=16 arches=0 edge=0.25 mean=1.46 solid=0.56
-27.13 rk_r3a_1 x0=80 y0=16 arches=0 edge=0.30 mean=2.03 solid=0.68
-27.56 rk_env_d_2 x0=16 y0=16 arches=0 edge=0.25 mean=1.35 solid=0.54
-27.57 rk_r3a_3 x0=40 y0=32 arches=0 edge=0.26 mean=1.31 solid=0.54
-27.85 rk_env_d_2 x0=104 y0=32 arches=0 edge=0.23 mean=1.20 solid=0.52
-27.93 rk_env_a_0 x0=16 y0=32 arches=0 edge=0.24 mean=1.43 solid=0.57
-27.93 rk_r3a_3 x0=8 y0=32 arches=0 edge=0.25 mean=1.50 solid=0.58
-28.07 rk_r3a_1 x0=64 y0=16 arches=0 edge=0.29 mean=2.11 solid=0.70
-28.55 rk_env_d_2 x0=80 y0=16 arches=0 edge=0.32 mean=3.09 solid=0.66
-28.58 rk_env_d_2 x0=80 y0=32 arches=0 edge=0.31 mean=3.01 solid=0.67
-28.66 rk_env_d_3 x0=112 y0=16 arches=0 edge=0.24 mean=1.26 solid=0.55
-28.67 rk_r3a_1 x0=72 y0=32 arches=0 edge=0.33 mean=2.07 solid=0.72
-28.75 rk_env_a_0 x0=104 y0=16 arches=0 edge=0.28 mean=3.00 solid=0.67
-28.96 rk_env_d_2 x0=72 y0=16 arches=0 edge=0.29 mean=3.22 solid=0.64
-29.02 rk_env_d_2 x0=104 y0=16 arches=0 edge=0.23 mean=1.19 solid=0.54
-29.17 rk_env_d_3 x0=80 y0=32 arches=0 edge=0.22 mean=1.39 solid=0.58
-29.25 rk_env_a_0 x0=8 y0=16 arches=0 edge=0.24 mean=1.36 solid=0.58
-29.33 rk_env_a_0 x0=8 y0=0 arches=0 edge=0.23 mean=1.35 solid=0.58
-29.33 rk_env_d_1 x0=104 y0=32 arches=0 edge=0.24 mean=1.25 solid=0.57
-29.33 rk_env_d_2 x0=80 y0=0 arches=0 edge=0.29 mean=3.29 solid=0.63
-29.43 rk_env_d_1 x0=56 y0=0 arches=0 edge=0.25 mean=1.42 solid=0.61
-29.81 rk_env_d_2 x0=96 y0=16 arches=0 edge=0.25 mean=1.27 solid=0.58
-30.15 rk_env_a_0 x0=88 y0=32 arches=0 edge=0.28 mean=3.09 solid=0.69
-30.30 rk_env_a_0 x0=112 y0=16 arches=0 edge=0.29 mean=2.64 solid=0.76
-30.44 rk_env_d_2 x0=96 y0=0 arches=0 edge=0.25 mean=1.30 solid=0.61
-30.84 rk_env_d_1 x0=104 y0=16 arches=0 edge=0.24 mean=1.24 solid=0.60
-31.11 rk_r3a_3 x0=56 y0=0 arches=0 edge=0.31 mean=2.01 solid=0.78
-31.39 rk_r3a_3 x0=32 y0=0 arches=0 edge=0.24 mean=1.36 solid=0.64
-31.42 rk_env_d_3 x0=72 y0=32 arches=0 edge=0.28 mean=1.77 solid=0.73
-31.55 rk_r3a_0 x0=112 y0=32 arches=0 edge=0.27 mean=1.41 solid=0.66
-31.56 rk_env_d_3 x0=48 y0=16 arches=0 edge=0.32 mean=2.05 solid=0.79
-31.56 rk_env_d_0 x0=104 y0=16 arches=0 edge=0.25 mean=1.30 solid=0.63
-31.57 rk_env_a_0 x0=112 y0=32 arches=0 edge=0.30 mean=2.23 solid=0.79
-31.62 rk_r3a_1 x0=0 y0=32 arches=0 edge=0.25 mean=1.35 solid=0.64
-31.64 rk_env_d_3 x0=48 y0=0 arches=0 edge=0.29 mean=2.10 solid=0.79
-31.84 rk_env_d_0 x0=104 y0=0 arches=0 edge=0.26 mean=1.30 solid=0.64
-31.93 rk_env_b_0 x0=40 y0=16 arches=0 edge=0.25 mean=1.39 solid=0.66
-31.94 rk_env_d_3 x0=72 y0=16 arches=0 edge=0.30 mean=1.81 solid=0.76
-31.96 rk_r3a_2 x0=0 y0=0 arches=0 edge=0.23 mean=1.25 solid=0.63
-31.99 rk_env_a_0 x0=32 y0=0 arches=0 edge=0.25 mean=1.29 solid=0.64
-32.00 rk_r3a_1 x0=64 y0=0 arches=0 edge=0.30 mean=2.02 solid=0.80
-32.03 rk_r3a_3 x0=64 y0=16 arches=0 edge=0.30 mean=2.06 solid=0.80
-32.07 rk_r3a_3 x0=64 y0=32 arches=0 edge=0.34 mean=1.99 solid=0.80
-32.14 rk_env_d_3 x0=112 y0=0 arches=0 edge=0.23 mean=1.25 solid=0.63
-32.29 rk_env_a_0 x0=8 y0=32 arches=0 edge=0.23 mean=1.35 solid=0.66
-32.42 rk_env_d_0 x0=0 y0=32 arches=0 edge=0.23 mean=1.24 solid=0.64
-32.42 rk_env_d_2 x0=104 y0=0 arches=0 edge=0.24 mean=1.20 solid=0.63
-32.44 rk_r3a_1 x0=104 y0=0 arches=0 edge=0.23 mean=1.53 solid=0.69
-32.75 rk_env_a_0 x0=104 y0=32 arches=1 edge=0.29 mean=2.57 solid=0.67
-32.82 rk_env_d_2 x0=16 y0=32 arches=0 edge=0.22 mean=1.24 solid=0.64
-32.89 rk_env_d_0 x0=72 y0=0 arches=0 edge=0.32 mean=2.01 solid=0.82
-32.96 rk_env_a_0 x0=112 y0=0 arches=0 edge=0.27 mean=3.09 solid=0.76
-32.99 rk_env_d_1 x0=104 y0=0 arches=0 edge=0.22 mean=1.22 solid=0.64
-33.33 rk_env_d_0 x0=80 y0=16 arches=0 edge=0.33 mean=2.04 solid=0.83
-33.54 rk_r3a_2 x0=24 y0=16 arches=0 edge=0.23 mean=1.32 solid=0.68
-33.60 rk_r3a_0 x0=0 y0=16 arches=0 edge=0.25 mean=1.34 solid=0.69
-34.55 rk_env_d_3 x0=0 y0=32 arches=0 edge=0.26 mean=1.27 solid=0.71
-34.69 rk_env_a_0 x0=96 y0=16 arches=0 edge=0.25 mean=3.29 solid=0.76
-34.92 rk_env_d_0 x0=104 y0=32 arches=0 edge=0.23 mean=1.26 solid=0.71
-35.05 rk_r3a_0 x0=72 y0=0 arches=0 edge=0.26 mean=1.39 solid=0.74
-35.09 rk_r3a_1 x0=8 y0=32 arches=0 edge=0.24 mean=1.29 solid=0.72
-35.15 rk_r3a_1 x0=112 y0=32 arches=0 edge=0.25 mean=1.24 solid=0.71
-35.18 rk_r3a_1 x0=72 y0=16 arches=0 edge=0.31 mean=1.99 solid=0.88
-35.33 rk_r3a_1 x0=80 y0=0 arches=0 edge=0.30 mean=2.01 solid=0.88
-35.77 rk_r3a_3 x0=16 y0=32 arches=0 edge=0.24 mean=1.39 solid=0.76
-35.82 rk_r3a_2 x0=48 y0=32 arches=0 edge=0.33 mean=1.97 solid=0.89
-35.85 rk_env_d_2 x0=72 y0=0 arches=0 edge=0.27 mean=3.38 solid=0.77
-35.87 rk_env_a_0 x0=88 y0=16 arches=0 edge=0.28 mean=3.37 solid=0.78
-35.96 rk_env_a_0 x0=0 y0=16 arches=0 edge=0.26 mean=1.27 solid=0.74
-35.97 rk_r3a_3 x0=32 y0=16 arches=0 edge=0.21 mean=1.24 solid=0.72
-36.05 rk_env_a_0 x0=40 y0=16 arches=0 edge=0.27 mean=1.40 solid=0.77
-36.12 rk_env_a_0 x0=104 y0=0 arches=0 edge=0.27 mean=3.40 solid=0.77
-36.14 rk_r3a_3 x0=0 y0=16 arches=0 edge=0.25 mean=1.31 solid=0.75
-36.43 rk_r3a_1 x0=16 y0=32 arches=0 edge=0.23 mean=1.25 solid=0.74
-36.45 rk_env_a_0 x0=0 y0=0 arches=0 edge=0.23 mean=1.24 solid=0.74
-37.04 rk_env_d_3 x0=104 y0=32 arches=0 edge=0.24 mean=1.24 solid=0.76
-37.08 rk_env_d_0 x0=8 y0=32 arches=0 edge=0.22 mean=1.26 solid=0.76
-37.49 rk_r3a_1 x0=112 y0=0 arches=0 edge=0.24 mean=1.24 solid=0.77
-37.62 rk_r3a_1 x0=104 y0=32 arches=0 edge=0.25 mean=1.24 solid=0.77
-37.70 rk_env_a_0 x0=88 y0=0 arches=0 edge=0.26 mean=3.57 solid=0.78
-37.78 rk_env_d_3 x0=64 y0=0 arches=0 edge=0.30 mean=2.00 solid=0.94
-38.08 rk_r3a_1 x0=16 y0=0 arches=0 edge=0.23 mean=1.31 solid=0.79
-38.11 rk_env_d_3 x0=56 y0=0 arches=0 edge=0.32 mean=1.99 solid=0.95
-38.47 rk_env_d_2 x0=112 y0=16 arches=0 edge=0.25 mean=1.21 solid=0.79
-38.53 rk_r3a_1 x0=112 y0=16 arches=0 edge=0.24 mean=1.21 solid=0.79
-38.66 rk_env_d_0 x0=80 y0=32 arches=0 edge=0.31 mean=1.97 solid=0.96
-38.71 rk_r3a_2 x0=48 y0=16 arches=0 edge=0.32 mean=1.97 solid=0.96
-38.77 rk_env_d_0 x0=72 y0=16 arches=0 edge=0.32 mean=1.96 solid=0.96
-38.92 rk_r3a_3 x0=32 y0=32 arches=0 edge=0.23 mean=1.21 solid=0.79
-39.24 rk_r3a_2 x0=112 y0=32 arches=0 edge=0.23 mean=1.20 solid=0.80
-39.28 rk_env_d_0 x0=72 y0=32 arches=0 edge=0.31 mean=1.95 solid=0.97
-39.37 rk_env_d_0 x0=16 y0=32 arches=0 edge=0.24 mean=1.28 solid=0.82
-39.40 rk_r3a_1 x0=72 y0=0 arches=0 edge=0.33 mean=1.96 solid=0.98
-39.58 rk_env_d_0 x0=0 y0=16 arches=0 edge=0.25 mean=1.21 solid=0.82
-39.67 rk_env_a_0 x0=0 y0=32 arches=0 edge=0.25 mean=1.25 solid=0.83
-39.80 rk_env_d_3 x0=0 y0=16 arches=0 edge=0.25 mean=1.26 solid=0.83
-39.81 rk_r3a_3 x0=8 y0=16 arches=0 edge=0.25 mean=1.32 solid=0.84
-39.85 rk_env_d_0 x0=16 y0=0 arches=0 edge=0.23 mean=1.21 solid=0.82
-39.87 rk_r3a_1 x0=16 y0=16 arches=0 edge=0.24 mean=1.27 solid=0.83
-40.26 rk_env_d_2 x0=112 y0=32 arches=0 edge=0.24 mean=1.20 solid=0.83
-40.34 rk_env_a_0 x0=96 y0=0 arches=0 edge=0.25 mean=3.52 solid=0.85
-40.37 rk_env_d_3 x0=56 y0=16 arches=0 edge=0.32 mean=1.95 solid=1.00
-40.37 rk_env_d_3 x0=56 y0=32 arches=0 edge=0.32 mean=1.95 solid=1.00
-40.37 rk_env_d_3 x0=64 y0=16 arches=0 edge=0.32 mean=1.95 solid=1.00
-40.37 rk_env_d_3 x0=64 y0=32 arches=0 edge=0.32 mean=1.95 solid=1.00
-40.37 rk_r3a_2 x0=48 y0=0 arches=0 edge=0.32 mean=1.95 solid=1.00
-40.50 rk_r3a_0 x0=8 y0=0 arches=0 edge=0.24 mean=1.27 solid=0.85
-40.54 rk_env_b_0 x0=40 y0=32 arches=0 edge=0.22 mean=1.22 solid=0.83
-40.59 rk_r3a_2 x0=104 y0=16 arches=0 edge=0.26 mean=1.29 solid=0.86
-40.79 rk_env_d_2 x0=112 y0=0 arches=0 edge=0.25 mean=1.20 solid=0.84
-40.82 rk_r3a_2 x0=104 y0=0 arches=0 edge=0.25 mean=1.28 solid=0.86
-40.95 rk_r3a_2 x0=104 y0=32 arches=0 edge=0.25 mean=1.26 solid=0.86
-41.06 rk_env_d_2 x0=8 y0=16 arches=0 edge=0.25 mean=1.22 solid=0.86
-41.07 rk_r3a_3 x0=24 y0=32 arches=0 edge=0.26 mean=1.26 solid=0.87
-41.30 rk_r3a_2 x0=24 y0=0 arches=0 edge=0.22 mean=1.24 solid=0.86
-41.31 rk_env_d_3 x0=88 y0=0 arches=0 edge=0.23 mean=1.22 solid=0.86
-41.33 rk_env_d_0 x0=16 y0=16 arches=0 edge=0.24 mean=1.23 solid=0.86
-41.41 rk_env_d_2 x0=8 y0=32 arches=0 edge=0.23 mean=1.20 solid=0.86
-41.67 rk_r3a_3 x0=24 y0=16 arches=0 edge=0.24 mean=1.19 solid=0.86
-41.95 rk_env_d_2 x0=8 y0=0 arches=0 edge=0.23 mean=1.20 solid=0.87
-42.07 rk_env_d_3 x0=104 y0=0 arches=0 edge=0.24 mean=1.21 solid=0.88
-42.16 rk_r3a_0 x0=16 y0=32 arches=0 edge=0.23 mean=1.28 solid=0.89
-42.22 rk_r3a_0 x0=0 y0=32 arches=0 edge=0.22 mean=1.23 solid=0.88
-42.24 rk_r3a_1 x0=104 y0=16 arches=0 edge=0.24 mean=1.29 solid=0.89
-42.24 rk_r3a_2 x0=112 y0=16 arches=0 edge=0.23 mean=1.19 solid=0.87
-42.41 rk_env_d_3 x0=96 y0=0 arches=0 edge=0.22 mean=1.18 solid=0.87
-42.62 rk_r3a_3 x0=24 y0=0 arches=0 edge=0.24 mean=1.21 solid=0.89
-42.67 rk_env_d_3 x0=104 y0=16 arches=0 edge=0.24 mean=1.20 solid=0.89
-43.07 rk_env_d_3 x0=96 y0=16 arches=0 edge=0.24 mean=1.20 solid=0.90
-43.38 rk_env_d_3 x0=96 y0=32 arches=0 edge=0.24 mean=1.20 solid=0.91
-43.42 rk_r3a_1 x0=0 y0=16 arches=0 edge=0.24 mean=1.21 solid=0.91
-43.60 rk_env_d_3 x0=0 y0=0 arches=0 edge=0.24 mean=1.22 solid=0.92
-43.69 rk_env_a_0 x0=40 y0=0 arches=0 edge=0.25 mean=1.23 solid=0.92
-43.87 rk_env_d_3 x0=88 y0=16 arches=0 edge=0.25 mean=1.23 solid=0.93
-43.94 rk_r3a_2 x0=112 y0=0 arches=0 edge=0.24 mean=1.20 solid=0.92
-44.69 rk_r3a_1 x0=8 y0=16 arches=0 edge=0.24 mean=1.20 solid=0.94
-45.43 rk_env_d_3 x0=88 y0=32 arches=0 edge=0.24 mean=1.20 solid=0.96
-45.48 rk_r3a_0 x0=16 y0=16 arches=0 edge=0.24 mean=1.23 solid=0.97
-45.52 rk_env_d_0 x0=8 y0=16 arches=0 edge=0.23 mean=1.19 solid=0.96
-45.66 rk_r3a_0 x0=8 y0=16 arches=0 edge=0.26 mean=1.22 solid=0.97
-46.04 rk_r3a_3 x0=16 y0=16 arches=0 edge=0.24 mean=1.22 solid=0.98
-46.40 rk_env_d_2 x0=0 y0=0 arches=0 edge=0.24 mean=1.20 solid=0.98
-46.45 rk_env_d_2 x0=0 y0=16 arches=0 edge=0.24 mean=1.20 solid=0.98
-46.62 rk_r3a_3 x0=0 y0=0 arches=0 edge=0.24 mean=1.21 solid=0.99
-46.62 rk_env_d_2 x0=0 y0=32 arches=0 edge=0.23 mean=1.19 solid=0.98
-47.07 rk_r3a_0 x0=16 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_env_d_0 x0=0 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_env_d_0 x0=8 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_env_d_0 x0=112 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_env_d_0 x0=112 y0=16 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_env_d_0 x0=112 y0=32 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_r3a_0 x0=8 y0=32 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_r3a_1 x0=0 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_r3a_1 x0=8 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_r3a_3 x0=8 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
-47.12 rk_r3a_3 x0=16 y0=0 arches=0 edge=0.24 mean=1.20 solid=1.00
+0.26 rk_env_d_1 x0=16 hs=105 arches=0 edge=0.33 mean=2.11 seam=0.00 solid=0.01
+0.26 rk_env_d_1 x0=80 hs=105 arches=0 edge=0.34 mean=2.63 seam=0.00 solid=0.01
+0.26 rk_r3a_0 x0=40 hs=90 arches=0 edge=0.32 mean=2.00 seam=0.00 solid=0.01
+0.65 rk_env_b_0 x0=8 hs=105 arches=0 edge=0.31 mean=2.58 seam=0.00 solid=0.02
+0.73 rk_env_d_1 x0=64 hs=105 arches=0 edge=0.28 mean=2.47 seam=0.00 solid=0.01
+0.78 rk_env_b_0 x0=88 hs=105 arches=0 edge=0.31 mean=2.74 seam=0.00 solid=0.02
+0.78 rk_env_b_0 x0=96 hs=105 arches=0 edge=0.31 mean=2.53 seam=0.00 solid=0.02
+0.85 rk_env_b_0 x0=16 hs=105 arches=0 edge=0.29 mean=2.27 seam=0.00 solid=0.02
+0.94 rk_env_b_1 x0=104 hs=70 arches=0 edge=0.28 mean=2.34 seam=0.06 solid=0.01
+0.98 rk_r3a_0 x0=32 hs=90 arches=0 edge=0.31 mean=2.01 seam=0.15 solid=0.01
+0.99 rk_env_d_2 x0=32 hs=96 arches=0 edge=0.35 mean=2.53 seam=0.18 solid=0.01
+1.10 rk_r3a_2 x0=40 hs=90 arches=0 edge=0.31 mean=1.98 seam=0.06 solid=0.02
+1.11 rk_env_d_2 x0=56 hs=96 arches=0 edge=0.28 mean=2.09 seam=0.00 solid=0.02
+1.16 rk_r3a_2 x0=56 hs=90 arches=0 edge=0.33 mean=2.32 seam=0.03 solid=0.03
+1.23 rk_r3a_0 x0=56 hs=90 arches=0 edge=0.31 mean=2.01 seam=0.05 solid=0.03
+1.43 rk_env_b_0 x0=56 hs=105 arches=0 edge=0.26 mean=2.40 seam=0.00 solid=0.02
+1.48 rk_env_d_1 x0=72 hs=105 arches=0 edge=0.32 mean=2.90 seam=0.00 solid=0.02
+1.52 rk_env_b_0 x0=104 hs=105 arches=0 edge=0.28 mean=2.06 seam=0.00 solid=0.03
+1.59 rk_env_c_0 x0=40 hs=70 arches=0 edge=0.30 mean=2.05 seam=0.09 solid=0.03
+1.64 rk_env_c_0 x0=56 hs=70 arches=0 edge=0.28 mean=2.79 seam=0.05 solid=0.03
+1.70 rk_env_a_1 x0=32 hs=70 arches=0 edge=0.29 mean=2.71 seam=0.22 solid=0.02
+1.77 rk_env_d_2 x0=24 hs=96 arches=0 edge=0.31 mean=2.12 seam=0.21 solid=0.02
+1.81 rk_env_d_0 x0=88 hs=96 arches=0 edge=0.34 mean=2.13 seam=0.32 solid=0.01
+1.85 rk_env_d_1 x0=8 hs=105 arches=0 edge=0.28 mean=2.00 seam=0.00 solid=0.04
+1.89 rk_env_b_0 x0=0 hs=105 arches=0 edge=0.32 mean=2.92 seam=0.00 solid=0.02
+2.07 rk_env_c_0 x0=104 hs=70 arches=0 edge=0.30 mean=2.17 seam=0.32 solid=0.02
+2.40 rk_r3a_2 x0=64 hs=90 arches=0 edge=0.32 mean=2.46 seam=0.37 solid=0.02
+2.43 rk_env_d_0 x0=32 hs=96 arches=0 edge=0.30 mean=2.17 seam=0.57 solid=0.00
+2.46 rk_env_d_1 x0=40 hs=105 arches=0 edge=0.28 mean=1.81 seam=0.00 solid=0.02
+2.50 rk_env_b_0 x0=24 hs=105 arches=0 edge=0.28 mean=1.83 seam=0.00 solid=0.02
+2.57 rk_env_b_0 x0=64 hs=105 arches=0 edge=0.30 mean=3.01 seam=0.00 solid=0.02
+2.63 rk_r3a_1 x0=88 hs=80 arches=0 edge=0.29 mean=2.04 seam=0.30 solid=0.03
+2.70 rk_env_b_0 x0=80 hs=105 arches=0 edge=0.31 mean=3.01 seam=0.00 solid=0.03
+2.72 rk_env_a_0 x0=80 hs=96 arches=0 edge=0.30 mean=2.83 seam=0.45 solid=0.02
+2.83 rk_r3a_0 x0=104 hs=90 arches=0 edge=0.30 mean=1.84 seam=0.25 solid=0.01
+2.93 rk_env_d_1 x0=56 hs=105 arches=0 edge=0.28 mean=1.72 seam=0.00 solid=0.01
+2.94 rk_env_b_0 x0=72 hs=105 arches=0 edge=0.31 mean=3.09 seam=0.00 solid=0.02
+3.04 rk_env_a_1 x0=88 hs=70 arches=0 edge=0.34 mean=2.32 seam=0.60 solid=0.02
+3.05 rk_r3a_1 x0=80 hs=80 arches=0 edge=0.30 mean=2.06 seam=0.60 solid=0.02
+3.19 rk_r3a_2 x0=96 hs=90 arches=0 edge=0.25 mean=2.06 seam=0.16 solid=0.05
+3.22 rk_r3a_1 x0=48 hs=80 arches=0 edge=0.31 mean=2.72 seam=0.54 solid=0.03
+3.25 rk_r3a_0 x0=48 hs=90 arches=0 edge=0.30 mean=2.13 seam=0.68 solid=0.01
+3.28 rk_env_d_2 x0=64 hs=96 arches=0 edge=0.32 mean=2.86 seam=0.66 solid=0.00
+3.46 rk_r3a_0 x0=72 hs=90 arches=0 edge=0.26 mean=1.75 seam=0.05 solid=0.02
+3.51 rk_r3a_0 x0=24 hs=90 arches=0 edge=0.26 mean=1.78 seam=0.04 solid=0.03
+3.51 rk_r3a_1 x0=72 hs=80 arches=0 edge=0.30 mean=2.01 seam=0.45 solid=0.04
+3.56 rk_r3a_3 x0=64 hs=80 arches=0 edge=0.30 mean=2.21 seam=0.37 solid=0.05
+3.59 rk_env_d_2 x0=88 hs=96 arches=0 edge=0.31 mean=2.19 seam=0.83 solid=0.01
+3.66 rk_r3a_2 x0=88 hs=90 arches=0 edge=0.27 mean=2.60 seam=0.27 solid=0.06
+3.72 rk_env_b_0 x0=48 hs=105 arches=0 edge=0.25 mean=1.78 seam=0.00 solid=0.03
+3.74 rk_env_b_1 x0=72 hs=70 arches=0 edge=0.32 mean=3.21 seam=0.11 solid=0.00
+3.75 rk_env_d_0 x0=48 hs=96 arches=0 edge=0.34 mean=2.37 seam=0.81 solid=0.01
+3.81 rk_env_d_0 x0=56 hs=96 arches=0 edge=0.33 mean=2.32 seam=0.69 solid=0.03
+3.93 rk_env_d_2 x0=40 hs=96 arches=0 edge=0.31 mean=2.18 seam=0.85 solid=0.01
+3.93 rk_env_c_0 x0=48 hs=70 arches=0 edge=0.25 mean=2.67 seam=0.22 solid=0.06
+3.96 rk_r3a_2 x0=48 hs=90 arches=0 edge=0.29 mean=2.01 seam=0.41 solid=0.06
+3.98 rk_env_b_0 x0=112 hs=105 arches=0 edge=0.26 mean=1.64 seam=0.00 solid=0.02
+4.02 rk_r3a_3 x0=96 hs=80 arches=0 edge=0.29 mean=2.26 seam=0.27 solid=0.07
+4.02 rk_env_d_1 x0=0 hs=105 arches=0 edge=0.27 mean=1.76 seam=0.00 solid=0.05
+4.08 rk_r3a_0 x0=80 hs=90 arches=0 edge=0.30 mean=1.75 seam=0.19 solid=0.03
+4.11 rk_env_b_0 x0=40 hs=105 arches=0 edge=0.27 mean=1.66 seam=0.00 solid=0.03
+4.37 rk_env_b_1 x0=64 hs=70 arches=0 edge=0.31 mean=3.25 seam=0.02 solid=0.02
+4.48 rk_env_d_0 x0=96 hs=96 arches=0 edge=0.28 mean=1.76 seam=0.49 solid=0.01
+4.54 rk_r3a_2 x0=32 hs=90 arches=0 edge=0.30 mean=1.65 seam=0.18 solid=0.03
+4.54 rk_env_d_1 x0=96 hs=105 arches=0 edge=0.26 mean=1.62 seam=0.00 solid=0.03
+4.55 rk_env_b_1 x0=80 hs=70 arches=0 edge=0.29 mean=3.22 seam=0.10 solid=0.02
+4.55 rk_r3a_3 x0=104 hs=80 arches=0 edge=0.32 mean=2.04 seam=0.94 solid=0.02
+4.65 rk_env_a_0 x0=56 hs=96 arches=0 edge=0.33 mean=2.16 seam=1.13 solid=0.00
+4.68 rk_r3a_0 x0=112 hs=90 arches=0 edge=0.25 mean=1.64 seam=0.00 solid=0.03
+4.70 rk_env_d_3 x0=64 hs=96 arches=0 edge=0.29 mean=2.06 seam=0.60 solid=0.06
+4.71 rk_env_d_0 x0=80 hs=96 arches=0 edge=0.28 mean=2.17 seam=0.68 solid=0.05
+4.79 rk_env_d_0 x0=72 hs=96 arches=0 edge=0.29 mean=2.09 seam=0.65 solid=0.05
+4.93 rk_env_c_0 x0=72 hs=70 arches=0 edge=0.26 mean=3.04 seam=0.11 solid=0.05
+4.97 rk_r3a_1 x0=96 hs=80 arches=0 edge=0.26 mean=2.01 seam=0.79 solid=0.03
+5.01 rk_r3a_3 x0=40 hs=80 arches=0 edge=0.29 mean=1.71 seam=0.40 solid=0.02
+5.07 rk_env_c_0 x0=96 hs=70 arches=0 edge=0.28 mean=3.02 seam=0.39 solid=0.04
+5.07 rk_env_b_1 x0=40 hs=70 arches=0 edge=0.27 mean=1.78 seam=0.21 solid=0.05
+5.14 rk_r3a_2 x0=8 hs=90 arches=0 edge=0.26 mean=1.48 seam=0.10 solid=0.00
+5.15 rk_env_a_1 x0=96 hs=70 arches=0 edge=0.29 mean=1.62 seam=0.14 solid=0.04
+5.15 rk_env_d_1 x0=112 hs=105 arches=0 edge=0.25 mean=1.49 seam=0.00 solid=0.01
+5.31 rk_env_b_1 x0=8 hs=70 arches=0 edge=0.27 mean=1.52 seam=0.04 solid=0.02
+5.32 rk_env_c_0 x0=80 hs=70 arches=0 edge=0.27 mean=3.16 seam=0.26 solid=0.03
+5.35 rk_r3a_1 x0=24 hs=80 arches=0 edge=0.27 mean=1.96 seam=0.93 solid=0.02
+5.36 rk_env_a_0 x0=112 hs=96 arches=0 edge=0.27 mean=2.78 seam=0.79 solid=0.05
+5.38 rk_env_b_0 x0=32 hs=105 arches=0 edge=0.25 mean=1.62 seam=0.00 solid=0.04
+5.38 rk_env_d_3 x0=56 hs=96 arches=0 edge=0.28 mean=2.05 seam=0.64 solid=0.07
+5.46 rk_r3a_0 x0=0 hs=90 arches=0 edge=0.22 mean=1.63 seam=0.00 solid=0.04
+5.47 rk_env_d_1 x0=104 hs=105 arches=0 edge=0.24 mean=1.47 seam=0.00 solid=0.01
+5.72 rk_env_a_1 x0=80 hs=70 arches=0 edge=0.29 mean=3.18 seam=0.30 solid=0.03
+5.79 rk_env_d_1 x0=48 hs=105 arches=0 edge=0.25 mean=1.53 seam=0.00 solid=0.04
+5.87 rk_env_a_1 x0=16 hs=70 arches=0 edge=0.23 mean=2.00 seam=0.89 solid=0.04
+5.90 rk_env_b_1 x0=96 hs=70 arches=0 edge=0.26 mean=3.13 seam=0.13 solid=0.06
+5.98 rk_r3a_0 x0=64 hs=90 arches=0 edge=0.28 mean=1.70 seam=0.31 solid=0.05
+6.04 rk_r3a_1 x0=40 hs=80 arches=0 edge=0.30 mean=2.61 seam=1.38 solid=0.01
+6.13 rk_env_d_1 x0=88 hs=105 arches=1 edge=0.31 mean=2.01 seam=0.00 solid=0.00
+6.13 rk_env_c_0 x0=64 hs=70 arches=0 edge=0.25 mean=2.95 seam=0.73 solid=0.04
+6.14 rk_r3a_0 x0=88 hs=90 arches=0 edge=0.26 mean=1.69 seam=0.36 solid=0.04
+6.18 rk_r3a_2 x0=104 hs=90 arches=0 edge=0.24 mean=1.46 seam=0.00 solid=0.03
+6.42 rk_env_d_3 x0=48 hs=96 arches=0 edge=0.28 mean=2.16 seam=0.98 solid=0.06
+6.47 rk_env_d_3 x0=72 hs=96 arches=0 edge=0.28 mean=1.98 seam=1.22 solid=0.03
+6.57 rk_env_d_1 x0=24 hs=105 arches=1 edge=0.32 mean=1.99 seam=0.00 solid=0.01
+6.65 rk_env_a_0 x0=24 hs=96 arches=0 edge=0.26 mean=1.51 seam=0.42 solid=0.01
+6.70 rk_env_a_0 x0=104 hs=96 arches=0 edge=0.27 mean=2.95 seam=0.72 solid=0.06
+6.78 rk_env_a_1 x0=112 hs=70 arches=0 edge=0.27 mean=1.49 seam=0.35 solid=0.02
+6.83 rk_env_d_2 x0=48 hs=96 arches=0 edge=0.27 mean=1.65 seam=0.59 solid=0.03
+6.90 rk_env_a_1 x0=24 hs=70 arches=0 edge=0.24 mean=2.23 seam=0.99 solid=0.06
+6.93 rk_env_a_0 x0=48 hs=96 arches=0 edge=0.28 mean=1.67 seam=0.75 solid=0.03
+6.93 rk_env_a_1 x0=40 hs=70 arches=0 edge=0.27 mean=3.15 seam=0.59 solid=0.04
+6.96 rk_env_d_3 x0=80 hs=96 arches=0 edge=0.23 mean=1.69 seam=0.28 solid=0.06
+7.06 rk_env_a_1 x0=8 hs=70 arches=0 edge=0.24 mean=1.61 seam=0.41 solid=0.04
+7.15 rk_env_b_1 x0=88 hs=70 arches=0 edge=0.25 mean=3.45 seam=0.04 solid=0.03
+7.18 rk_env_d_2 x0=80 hs=96 arches=0 edge=0.28 mean=3.00 seam=0.89 solid=0.05
+7.19 rk_r3a_0 x0=8 hs=90 arches=0 edge=0.21 mean=1.43 seam=0.00 solid=0.04
+7.25 rk_r3a_2 x0=112 hs=90 arches=0 edge=0.22 mean=1.38 seam=0.00 solid=0.03
+7.31 rk_r3a_1 x0=64 hs=80 arches=0 edge=0.29 mean=2.19 seam=1.50 solid=0.03
+7.34 rk_r3a_3 x0=48 hs=80 arches=0 edge=0.31 mean=1.82 seam=1.19 solid=0.03
+7.39 rk_env_d_2 x0=96 hs=96 arches=0 edge=0.24 mean=1.48 seam=0.46 solid=0.02
+7.39 rk_env_d_2 x0=16 hs=96 arches=0 edge=0.24 mean=1.57 seam=0.28 solid=0.05
+7.46 rk_env_b_1 x0=112 hs=70 arches=0 edge=0.25 mean=1.64 seam=0.73 solid=0.03
+7.59 rk_env_b_1 x0=16 hs=70 arches=0 edge=0.23 mean=1.51 seam=0.19 solid=0.05
+7.65 rk_env_a_1 x0=56 hs=70 arches=0 edge=0.26 mean=3.44 seam=0.32 solid=0.02
+7.66 rk_env_d_1 x0=32 hs=105 arches=1 edge=0.27 mean=1.95 seam=0.00 solid=0.02
+7.68 rk_env_a_0 x0=16 hs=96 arches=0 edge=0.24 mean=1.45 seam=0.38 solid=0.03
+7.69 rk_env_a_1 x0=64 hs=70 arches=0 edge=0.26 mean=3.52 seam=0.14 solid=0.02
+7.77 rk_env_b_1 x0=24 hs=70 arches=0 edge=0.25 mean=1.52 seam=0.37 solid=0.05
+7.78 rk_r3a_3 x0=80 hs=80 arches=0 edge=0.30 mean=3.24 seam=0.73 solid=0.03
+7.78 rk_env_c_0 x0=88 hs=70 arches=0 edge=0.25 mean=3.37 seam=0.25 solid=0.04
+7.78 rk_env_b_1 x0=56 hs=70 arches=1 edge=0.33 mean=2.61 seam=0.22 solid=0.02
+7.79 rk_env_c_0 x0=16 hs=70 arches=0 edge=0.24 mean=1.39 seam=0.31 solid=0.02
+7.88 rk_env_a_0 x0=96 hs=96 arches=0 edge=0.27 mean=3.10 seam=0.95 solid=0.03
+7.90 rk_env_a_1 x0=72 hs=70 arches=0 edge=0.26 mean=3.45 seam=0.19 solid=0.04
+7.92 rk_r3a_1 x0=104 hs=80 arches=0 edge=0.22 mean=1.65 seam=0.65 solid=0.04
+8.02 rk_env_a_1 x0=104 hs=70 arches=0 edge=0.25 mean=1.46 seam=0.48 solid=0.03
+8.16 rk_r3a_3 x0=72 hs=80 arches=1 edge=0.31 mean=2.76 seam=0.35 solid=0.02
+8.18 rk_r3a_0 x0=16 hs=90 arches=0 edge=0.22 mean=1.41 seam=0.21 solid=0.04
+8.35 rk_r3a_2 x0=72 hs=90 arches=1 edge=0.26 mean=2.57 seam=0.09 solid=0.04
+8.47 rk_env_d_2 x0=104 hs=96 arches=0 edge=0.22 mean=1.35 seam=0.30 solid=0.03
+8.47 rk_env_d_0 x0=104 hs=96 arches=0 edge=0.23 mean=1.44 seam=0.34 solid=0.04
+8.50 rk_r3a_2 x0=0 hs=90 arches=0 edge=0.22 mean=1.34 seam=0.15 solid=0.04
+8.63 rk_env_c_0 x0=24 hs=70 arches=0 edge=0.26 mean=1.45 seam=0.65 solid=0.03
+8.77 rk_r3a_3 x0=0 hs=80 arches=0 edge=0.24 mean=1.43 seam=0.67 solid=0.02
+8.79 rk_env_d_3 x0=88 hs=96 arches=0 edge=0.21 mean=1.41 seam=0.41 solid=0.03
+8.84 rk_r3a_2 x0=80 hs=90 arches=1 edge=0.28 mean=2.64 seam=0.38 solid=0.03
+8.91 rk_env_d_0 x0=8 hs=96 arches=0 edge=0.24 mean=1.39 seam=0.70 solid=0.01
+8.96 rk_env_d_2 x0=112 hs=96 arches=0 edge=0.22 mean=1.37 seam=0.38 solid=0.04
+9.07 rk_env_d_0 x0=112 hs=96 arches=0 edge=0.22 mean=1.37 seam=0.45 solid=0.03
+9.11 rk_r3a_3 x0=112 hs=80 arches=0 edge=0.29 mean=1.87 seam=1.90 solid=0.01
+9.12 rk_r3a_0 x0=96 hs=90 arches=1 edge=0.30 mean=1.82 seam=0.32 solid=0.01
+9.14 rk_env_d_3 x0=104 hs=96 arches=0 edge=0.24 mean=1.41 seam=0.74 solid=0.02
+9.15 rk_env_c_0 x0=32 hs=70 arches=0 edge=0.28 mean=1.48 seam=0.71 solid=0.05
+9.25 rk_env_d_3 x0=96 hs=96 arches=0 edge=0.22 mean=1.38 seam=0.43 solid=0.04
+9.37 rk_env_d_2 x0=0 hs=96 arches=0 edge=0.22 mean=1.37 seam=0.45 solid=0.04
+9.49 rk_env_b_1 x0=0 hs=70 arches=0 edge=0.22 mean=1.43 seam=0.72 solid=0.03
+9.51 rk_env_c_0 x0=112 hs=70 arches=0 edge=0.26 mean=1.60 seam=1.13 solid=0.03
+9.53 rk_r3a_1 x0=16 hs=80 arches=0 edge=0.22 mean=1.47 seam=0.79 solid=0.03
+9.54 rk_env_d_0 x0=0 hs=96 arches=0 edge=0.22 mean=1.37 seam=0.47 solid=0.04
+9.54 rk_env_d_3 x0=16 hs=96 arches=0 edge=0.35 mean=1.96 seam=2.08 solid=0.02
+9.58 rk_env_d_2 x0=8 hs=96 arches=0 edge=0.21 mean=1.38 seam=0.36 solid=0.05
+9.78 rk_env_a_1 x0=0 hs=70 arches=0 edge=0.22 mean=1.38 seam=0.59 solid=0.04
+9.87 rk_r3a_3 x0=16 hs=80 arches=0 edge=0.22 mean=1.38 seam=0.67 solid=0.03
+9.88 rk_env_d_3 x0=40 hs=96 arches=1 edge=0.33 mean=2.24 seam=0.94 solid=0.00
+9.91 rk_r3a_1 x0=56 hs=80 arches=1 edge=0.29 mean=2.60 seam=0.78 solid=0.02
+10.10 rk_env_a_0 x0=8 hs=96 arches=0 edge=0.23 mean=1.43 seam=0.75 solid=0.04
+10.10 rk_r3a_3 x0=24 hs=80 arches=0 edge=0.23 mean=1.41 seam=0.89 solid=0.02
+10.10 rk_env_a_0 x0=0 hs=96 arches=0 edge=0.24 mean=1.44 seam=0.99 solid=0.02
+10.10 rk_env_a_0 x0=32 hs=96 arches=0 edge=0.25 mean=1.60 seam=1.35 solid=0.02
+10.12 rk_env_c_0 x0=0 hs=70 arches=0 edge=0.20 mean=1.36 seam=0.73 solid=0.02
+10.15 rk_env_d_3 x0=8 hs=96 arches=0 edge=0.24 mean=1.49 seam=0.90 solid=0.05
+10.19 rk_env_b_1 x0=32 hs=70 arches=1 edge=0.32 mean=1.78 seam=0.49 solid=0.01
+10.33 rk_env_d_0 x0=64 hs=96 arches=0 edge=0.31 mean=2.18 seam=2.13 solid=0.05
+10.38 rk_r3a_2 x0=24 hs=90 arches=0 edge=0.24 mean=1.50 seam=1.03 solid=0.04
+10.52 rk_r3a_2 x0=16 hs=90 arches=1 edge=0.29 mean=1.56 seam=0.08 solid=0.01
+10.57 rk_r3a_1 x0=32 hs=80 arches=0 edge=0.29 mean=2.48 seam=2.42 solid=0.02
+10.84 rk_env_a_0 x0=72 hs=96 arches=1 edge=0.29 mean=2.12 seam=0.96 solid=0.02
+10.89 rk_env_c_0 x0=8 hs=70 arches=0 edge=0.25 mean=1.35 seam=0.91 solid=0.04
+10.91 rk_env_a_0 x0=64 hs=96 arches=1 edge=0.31 mean=2.07 seam=1.06 solid=0.02
+11.08 rk_r3a_1 x0=0 hs=80 arches=0 edge=0.23 mean=1.37 seam=1.07 solid=0.02
+11.14 rk_r3a_1 x0=112 hs=80 arches=0 edge=0.22 mean=1.41 seam=0.97 solid=0.04
+11.23 rk_env_d_2 x0=72 hs=96 arches=0 edge=0.28 mean=3.18 seam=1.83 solid=0.02
+11.26 rk_env_d_0 x0=16 hs=96 arches=0 edge=0.23 mean=1.46 seam=1.35 solid=0.02
+11.34 rk_r3a_1 x0=8 hs=80 arches=0 edge=0.23 mean=1.38 seam=1.24 solid=0.01
+11.38 rk_env_a_0 x0=40 hs=96 arches=0 edge=0.24 mean=1.61 seam=1.77 solid=0.01
+11.80 rk_env_d_0 x0=40 hs=96 arches=1 edge=0.32 mean=2.45 seam=1.26 solid=0.02
+12.57 rk_r3a_3 x0=88 hs=80 arches=0 edge=0.28 mean=2.93 seam=2.49 solid=0.03
+12.85 rk_env_d_3 x0=0 hs=96 arches=0 edge=0.23 mean=1.39 seam=1.35 solid=0.04
+12.98 rk_env_d_3 x0=112 hs=96 arches=0 edge=0.22 mean=1.39 seam=1.44 solid=0.04
+13.05 rk_env_a_1 x0=48 hs=70 arches=1 edge=0.26 mean=3.36 seam=0.14 solid=0.04
+13.11 rk_env_d_3 x0=32 hs=96 arches=1 edge=0.34 mean=2.27 seam=1.61 solid=0.02
+13.30 rk_env_a_0 x0=88 hs=96 arches=1 edge=0.26 mean=3.13 seam=0.65 solid=0.04
+13.68 rk_env_d_3 x0=24 hs=96 arches=2 edge=0.36 mean=2.31 seam=0.35 solid=0.01
+13.74 rk_env_b_1 x0=48 hs=70 arches=2 edge=0.30 mean=2.02 seam=0.04 solid=0.04
+14.05 rk_r3a_3 x0=56 hs=80 arches=1 edge=0.31 mean=1.98 seam=1.55 solid=0.04
+16.27 rk_r3a_3 x0=8 hs=80 arches=1 edge=0.23 mean=1.45 seam=0.86 solid=0.04
+17.39 rk_env_d_0 x0=24 hs=96 arches=0 edge=0.27 mean=1.66 seam=3.30 solid=0.03
+18.88 rk_r3a_3 x0=32 hs=80 arches=0 edge=0.25 mean=1.51 seam=3.46 solid=0.01
