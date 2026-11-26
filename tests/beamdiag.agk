@@ -1,0 +1,49 @@
+# World 4 searchlight beam spike: where the beams' CPU time goes on the A500 (a measurement, read from the perf lines in the serial log).
+# Same flight as beamquiet, copper chain mode, windows of 100 frames:
+#   normal  ->  diag 1 (no per-picture edge writes)  ->  diag 2 (only the 50 lower single-beam lines)  ->  diag 3 (no sweep, no hit test)  ->  normal
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x0A
+wait-serial "AGK world 3 loaded" 400
+wait 150
+key 0x63
+key 0x28
+wait 5
+key 0x02
+wait 40
+press up 40
+hold right
+wait 120
+screenshot normal
+wait 100
+key 0x63
+key 0x28
+wait 5
+key 0x33
+wait 120
+screenshot diag1
+key 0x63
+key 0x28
+wait 5
+key 0x33
+wait 120
+screenshot diag2
+key 0x63
+key 0x28
+wait 5
+key 0x33
+wait 120
+screenshot diag3
+key 0x63
+key 0x28
+wait 5
+key 0x33
+wait 120
+release
+expect-serial "AGK beam diag=1"
+expect-serial "AGK beam diag=3"
+expect-no-serial "ERR|missing|not built"

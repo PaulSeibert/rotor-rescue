@@ -386,6 +386,7 @@ static void chipSqueeze(ULONG ulKb) {
 static void beamKey(void);        // (the W4 beam spike, below: Ctrl+L, V cycles copper / stipple / probe / copper; Ctrl+L, A the auto fallback;
 static void beamAutoKey(void);    // Ctrl+L, F freezes the beams at their frame-0 angle (tests); Ctrl+L, W, 0 starts world 3's night level with the beams on)
 static void beamFreezeKey(void);
+static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
 
 __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
@@ -431,6 +432,11 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	if(keyUse(KEY_F)) {
 		s_ubSkillKeyWait = 0;
 		beamFreezeKey();
+		return;
+	}
+	if(keyUse(KEY_C)) {
+		s_ubSkillKeyWait = 0;
+		beamDiagKey();
 		return;
 	}
 	if(keyUse(KEY_T)) {
@@ -823,6 +829,7 @@ static UBYTE s_ubBeamAuto;            // the frame budget may switch copper to s
 static UBYTE s_ubBeamGen;             // a change of colours (mode, lock): every list writes them again
 static UBYTE s_pBeamGenList[2] = {0xFF, 0xFF};
 static UBYTE s_ubBeamLockState;
+static UBYTE s_ubBeamDiag;            // Ctrl+L, C: where the CPU time goes (beamDiagKey)
 static UWORD s_uwBeamLock;            // frames left locked
 static UBYTE s_ubBeamOver;            // consecutive pictures over the budget
 static UWORD s_pBeamSlot[2][2][BEAM_A_LINES];   // [list][group][line from the top]: the group's first span entry, a byte offset into the list
@@ -1013,7 +1020,9 @@ __attribute__((noinline, optimize("O2"))) static void beamWrite(tCopCmd *pList, 
 __attribute__((noinline, optimize("O2"))) static void beamWriteChain(tCopCmd *pList, UBYTE ubBfr) {
 	int32_t accA = logicBeamAcc0(&s_sBeam[0]), stepA = logicBeamAccStep(&s_sBeam[0]);
 	int32_t accB = logicBeamAcc0(&s_sBeam[1]), stepB = logicBeamAccStep(&s_sBeam[1]);
-	for(UWORD i = 0; i < BEAM_A_LINES; ++i, accA += stepA) {
+	UWORD uwFrom = 0;
+	if(s_ubBeamDiag == 2) { uwFrom = BEAM_B_LINES; accA += (int32_t)stepA * BEAM_B_LINES; }
+	for(UWORD i = uwFrom; i < BEAM_A_LINES; ++i, accA += stepA) {
 		const UWORD uwVp = s_pBeamVp[i];
 		const WORD wMax = s_pBeamMax[i], wHalf = i < BEAM_SIX_AT ? BEAM_CH_HALF3 : BEAM_CH_HALF6;
 		WORD cA = (WORD)(BEAM_HP0 + ((WORD)(accA >> 16) << 1));
@@ -1057,7 +1066,7 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 		// (the WAIT's byte walks 0x44, 0x46 ... 0x62 over 16 lines and starts again: where the first colour really lands, per byte)
 		for(UWORD i = 0; i < BEAM_A_LINES; ++i) BEAM_SLOT(pList, ubBfr, 0, i)[0] = (UWORD)(s_pBeamVp[i] + 0x44 + ((i & 15) << 1));
 	}
-	else if(s_ubBeamMode == BM_COPPER) beamWriteChain(pList, ubBfr);
+	else if(s_ubBeamMode == BM_COPPER && s_ubBeamDiag != 1) beamWriteChain(pList, ubBfr);
 	else if(s_ubBeamMode == BM_PAIRS) beamWrite(pList, ubBfr);
 }
 
@@ -1143,6 +1152,12 @@ static void beamKey(void) {
 }
 
 static UBYTE s_ubBeamFreeze;   // the sweep held at frame 0 (tests/beamlock.agk: beam 0 leans left, through x 176 at line 120)
+static void beamDiagKey(void) {
+	s_ubBeamDiag = s_ubBeamDiag >= 3 ? 0 : (UBYTE)(s_ubBeamDiag + 1);
+	agkState("beam diag", s_ubBeamDiag);
+	agkEnd();
+}
+
 static void beamFreezeKey(void) {
 	s_ubBeamFreeze = !s_ubBeamFreeze;
 	agkState("beam freeze", s_ubBeamFreeze);
@@ -1174,6 +1189,7 @@ static void beamStart(void) {
 
 // Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
 static void beamLogic(UWORD uwLines) {
+	if(s_ubBeamDiag == 3) return;
 	if(!s_ubBeamList || s_ubWorld != W3_WORLD || s_sGame.world != s_ubWorld) return;
 	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : s_sGame.frame, b);
 	if(s_uwBeamLock && !--s_uwBeamLock) {
