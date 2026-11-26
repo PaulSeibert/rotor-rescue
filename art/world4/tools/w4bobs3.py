@@ -8,8 +8,8 @@
     smoke_col()                 24 x 48   rising smoke column, outlined union of puffs
     flare()                     16 x 16   the flare that pops over a lit chopper (starburst, trail)
     pool(lock)                  40 x 8    the beam's footprint on a roof or the street (blue-noise stipple, cream), lock = red rim
-    gunship(frame)              64 x 34   the finale boss body: 0 idle, 1 tell (nose gun and rocket pods lit), 2 core open (belly hatch glowing), 3 hit
-    gunship_rotor(frame)        80 x 8    its rotor, 2 frames
+    gunship(frame)              80 x 40   the finale boss body: 0 idle, 1 tell (nose gun and rocket pods lit), 2 core open (belly hatch glowing), 3 hit
+    gunship_rotor(frame)        96 x 8    its rotor, 2 frames
     beacon(frame)               10 x 18   roof rescue beacon: a signal lamp on a post (2 frames), replaces world 3's cairn flag
 """
 import math
@@ -316,127 +316,113 @@ def pool(lock=False):
 
 # ------------------------------------------------------------------------------------------------ the gunship (M12 boss)
 def _gunship_body():
-    a = blank(64, 34)
-    # fuselage: a fat armoured hull, nose to the right (faces right like the chopper), stepped canopy, tail boom to the left
-    for y in range(34):
-        for x in range(64):
-            pass
-    # hull ellipse
-    for y in range(8, 28):
-        for x in range(18, 60):
-            d = ((x - 38.0) / 21.5) ** 2 + ((y - 17.0) / 9.5) ** 2
+    """80 x 40, nose to the right (faces right like the chopper), tail boom to the left; olive hull lit top-left"""
+    a = blank(80, 40)
+    # hull: a fat armoured ellipse
+    for y in range(8, 34):
+        for x in range(20, 76):
+            d = ((x - 46.0) / 28.0) ** 2 + ((y - 21.0) / 12.0) ** 2
             if d <= 1.0:
                 p = O
-                if ((x - 30.0) + (y - 12.0)) < 0 and d > 0.35:
-                    p = S                                   # lit upper-left
-                if y > 21:
-                    p = K if d > 0.7 else O
+                if ((x - 36.0) + (y - 14.0)) < 0 and d > 0.30:
+                    p = S                                   # lit upper left
+                if y > 27:
+                    p = K if d > 0.72 else O
                 a[y, x] = p
-    # canopy: a stepped armoured glass wedge at the nose, cream glint, yellow tint
-    for y in range(9, 20):
-        for x in range(46, 62):
-            if x - 46 + (19 - y) * 0.9 <= 15 and y >= 9 + (x - 46) * 0.25:
-                a[y, x] = B if (x + y) % 6 else K
-    rect(a, 47, 10, 50, 11, W)
-    put(a, [(52, 12), (53, 12), (51, 13)], W)
-    for x in range(47, 60, 4):
-        line(a, x, 19, min(61, x + 3), 11 + (x - 47) // 4, K, 1)     # frame bars across the glass
-    # tail boom with a dark stripe and a fin
-    rect(a, 2, 14, 20, 17, O)
-    rect(a, 2, 14, 20, 14, S)
-    rect(a, 2, 17, 20, 17, K)
-    for k in range(7):
-        rect(a, 1 + k // 2, 9 + k, 3 + k // 2, 9 + k, S)
-    rect(a, 2, 8, 3, 15, O)
-    rect(a, 1, 8, 1, 14, S)
-    # stub wings with rocket pods (red tips) on both sides of the hull
-    rect(a, 24, 24, 48, 26, S)
-    rect(a, 24, 24, 48, 24, W)
-    rect(a, 24, 26, 48, 26, K)
-    for px in (26, 34, 42):
-        rect(a, px, 27, px + 4, 30, S)
-        rect(a, px, 27, px + 4, 27, W)
-        rect(a, px, 30, px + 4, 30, K)
-        put(a, [(px + 4, 28), (px + 4, 29)], R)
-    # chin cannon, a long barrel with a muzzle
-    rect(a, 50, 24, 62, 25, K)
-    rect(a, 50, 23, 58, 23, S)
-    rect(a, 60, 24, 63, 25, S)
-    # engine intakes on the shoulders and the rotor mast
-    rect(a, 28, 5, 40, 8, S)
-    rect(a, 28, 5, 40, 5, W)
-    rect(a, 28, 8, 40, 8, O)
-    rect(a, 33, 2, 35, 4, O)
-    # panel lines and rivets on the hull
-    for x in range(24, 56, 6):
-        rect(a, x, 18, x, 22, K)
-    put(a, [(26, 12), (30, 11), (34, 11), (38, 11), (42, 12)], W)
-    # belly hatch (the weak point): closed here, plates
-    rect(a, 30, 21, 42, 22, S)
-    # tail rotor: a blur disc on the fin
-    for y in range(3, 15):
+    # canopy: ONE simple tinted glass wedge at the nose, a lit glint, one frame bar (simplified from round 1's hatching)
+    for y in range(11, 24):
+        for x in range(58, 77):
+            if y >= 11 + (x - 58) * 0.30 and (x - 58) + (23 - y) * 0.8 <= 18:
+                a[y, x] = B
+    rect(a, 60, 12, 64, 13, W)
+    put(a, [(66, 14), (65, 15)], W)
+    line(a, 68, 12, 68, 22, K, 1)
+    # tail boom with a dark stripe, fin and the tail rotor blur
+    rect(a, 3, 17, 25, 21, O)
+    rect(a, 3, 17, 25, 17, S)
+    rect(a, 3, 21, 25, 21, K)
+    for k in range(10):
+        rect(a, 2 + k // 2, 8 + k, 5 + k // 2, 8 + k, S)
+    rect(a, 3, 8, 5, 18, O)
+    rect(a, 2, 8, 2, 17, S)
+    for y in range(3, 19):
         a[y, 0] = S if y % 2 else O
-    # twin engine nacelles on the shoulders with dark exhausts at the back, intake lips lit
-    rect(a, 24, 6, 28, 10, O); rect(a, 24, 6, 28, 6, S); rect(a, 22, 7, 23, 9, K)
-    rect(a, 40, 6, 44, 10, O); rect(a, 40, 6, 44, 6, S)
-    put(a, [(45, 7), (45, 8), (45, 9)], K)
-    # armour plates: darker panels on the lower hull
-    for x in range(22, 58, 9):
-        rect(a, x, 21, x + 6, 23, K)
-        a[21, x] = S
-    # marker lamp on the tail
-    a[11, 3] = R
+    # stub wings under the hull with three rocket pods on each side (red tips)
+    rect(a, 28, 30, 62, 32, S)
+    rect(a, 28, 30, 62, 30, W)
+    rect(a, 28, 32, 62, 32, K)
+    for px in (30, 40, 50):
+        rect(a, px, 33, px + 6, 37, S)
+        rect(a, px, 33, px + 6, 33, W)
+        rect(a, px, 37, px + 6, 37, K)
+        put(a, [(px + 6, 34), (px + 6, 35), (px + 6, 36)], R)
+    # chin cannon: a long barrel and a muzzle
+    rect(a, 62, 31, 78, 33, K)
+    rect(a, 62, 30, 72, 30, S)
+    rect(a, 76, 31, 79, 33, S)
+    # twin nacelles on the shoulders and the mast
+    rect(a, 28, 5, 36, 10, O); rect(a, 28, 5, 36, 5, S); rect(a, 25, 6, 27, 9, K)
+    rect(a, 48, 5, 56, 10, O); rect(a, 48, 5, 56, 5, S)
+    put(a, [(57, 6), (57, 7), (57, 8)], K)
+    rect(a, 41, 1, 44, 4, O)
+    # armour plates and rivets
+    for x in range(26, 70, 9):
+        rect(a, x, 25, x + 6, 27, K)
+        a[25, x] = S
+    put(a, [(30, 14), (34, 13), (38, 13), (42, 13), (46, 14), (50, 14)], W)
+    # belly hatch (the weak point), closed
+    rect(a, 36, 28, 52, 29, S)
+    a[14, 4] = R
     return a
 
 
 def gunship(frame):
-    """0 idle, 1 tell (nose gun and rocket tips lit yellow-white), 2 core open (belly hatch open, glowing red-yellow: the weak point), 3 hit (hull blasted, flame)"""
+    """80 x 40. 0 idle, 1 tell (nose gun and rocket tips lit), 2 core open (belly hatch open, glowing red-yellow: the weak point), 3 hit (blasted hull, flames, a drooping tail)"""
     a = _gunship_body()
     if frame == 1:
-        rect(a, 62, 24, 63, 25, Y)
-        a[24, 63] = W
-        for px in (26, 34, 42):
-            put(a, [(px + 4, 28), (px + 4, 29), (px + 5, 28)], Y)
-            a[28, px + 4] = W
-        rect(a, 50, 22, 56, 22, Y)
+        rect(a, 76, 31, 79, 33, Y)
+        a[31, 79] = W
+        for px in (30, 40, 50):
+            put(a, [(px + 6, 34), (px + 6, 35), (px + 6, 36), (px + 7, 35)], Y)
+            a[35, px + 6] = W
+        rect(a, 62, 29, 72, 29, Y)
     elif frame == 2:
-        rect(a, 30, 21, 42, 22, K)
-        rect(a, 31, 22, 41, 24, R)
-        rect(a, 33, 22, 39, 23, Y)
-        rect(a, 35, 22, 37, 22, W)
-        put(a, [(30, 25), (42, 25), (29, 24), (43, 24)], K)
+        rect(a, 36, 28, 52, 29, K)
+        rect(a, 37, 29, 51, 31, R)
+        rect(a, 40, 29, 48, 30, Y)
+        rect(a, 42, 29, 46, 29, W)
+        put(a, [(36, 32), (52, 32), (35, 31), (53, 31)], K)
     elif frame == 3:
-        rect(a, 30, 21, 42, 22, K)
-        rect(a, 31, 22, 41, 24, R)
-        rect(a, 33, 22, 39, 23, Y)
-        for (cx, cy, rx, ry, sd) in ((26, 14, 3.4, 2.6, 3), (44, 17, 3.0, 2.4, 5)):
+        rect(a, 36, 28, 52, 29, K)
+        rect(a, 37, 29, 51, 31, R)
+        rect(a, 40, 29, 48, 30, Y)
+        for (cx, cy, rx, ry, sd) in ((32, 18, 4.0, 3.0, 3), (56, 22, 3.6, 2.8, 5)):
             blob(a, cx, cy, rx, ry, K, sd, 0.5)
-        for i, (fx, fy, fh, fw) in enumerate([(24, 14, 9, 6), (37, 9, 8, 6), (46, 15, 7, 5)]):
+        for i, (fx, fy, fh, fw) in enumerate([(30, 17, 11, 7), (46, 10, 10, 7), (58, 18, 8, 6)]):
             _flame(a, fx, fy, fh, fw, i + 2, None)
-        # the tail boom is hit: it droops and smokes
-        a[14:18, 2:9] = 0
-        put(a, [(9, 14), (9, 15), (10, 16)], K)
-        blob(a, 6, 12, 3.0, 2.6, S, 8, 0.2)
-        put(a, [(5, 11), (6, 10), (4, 12)], W)
+        a[17:22, 3:11] = 0
+        put(a, [(11, 17), (11, 18), (12, 19)], K)
+        blob(a, 7, 14, 3.4, 3.0, S, 8, 0.2)
+        put(a, [(6, 13), (7, 12), (5, 14)], W)
     return outline(a)
 
 
 def gunship_rotor(frame):
-    """80 x 8 main rotor seen edge-on with the blades' droop: frame 0 level blur, frame 1 tilted (one tip up, one tip down). Drawn over the mast."""
-    a = blank(80, 8)
-    for x in range(1, 79):
-        d = abs(x - 40) / 39.0
-        droop = int(round(d * d * 2.2))
-        tilt = int(round((x - 40) * (0.045 if frame else 0.0)))
+    """96 x 8 main rotor edge-on with the blades' droop: frame 0 level blur, frame 1 tilted. Drawn over the mast (hub at x 42-53)."""
+    a = blank(96, 8)
+    for x in range(1, 95):
+        d = abs(x - 48) / 47.0
+        droop = int(round(d * d * 2.4))
+        tilt = int(round((x - 48) * (0.04 if frame else 0.0)))
         y = 2 + droop + tilt
         for yy in (y, y + 1):
             if 0 <= yy < 8:
                 a[yy, x] = S if yy == y else O
         if 0 <= y - 1 < 8 and (x + frame) % 3 == 0:
             a[y - 1, x] = W
-    rect(a, 36, 0, 43, 5, O)
-    rect(a, 36, 0, 43, 0, S)
-    rect(a, 38, 1, 41, 1, W)
+    rect(a, 43, 0, 52, 5, O)
+    rect(a, 43, 0, 52, 0, S)
+    rect(a, 45, 1, 50, 1, W)
     return outline(a)
 
 

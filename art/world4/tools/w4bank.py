@@ -13,7 +13,7 @@ import w4lib as L
 H = L.STRIP_H            # 126 rows
 FIRST = 21               # rows 0-20 of a fill are never visible (highest roof furniture row 6 + 24-row top tile + ...) and are not stored
 GROUND_ROW = L.GROUND_Y - L.STRIP_Y     # 106: the street surface
-WATER_ROW = 112                          # the harbour surface
+WATER_ROW = 106                          # water and quay tiles are placed on the kerb row; the water surface is tile row 15 = strip row 109 (17 rows of harbour)
 TOP_H, SURF = 24, 12                     # top tile height; the parapet's top row inside the tile
 hash01 = L.hash01
 
@@ -105,6 +105,29 @@ def ground_floor(a, seed, shop=0, plinth=0):
         for x in range(3, 13, 2):
             R(a, 5, x, 112, x, 117)
         R(a, 4, 1, 110, 14, 110)
+    elif plinth == 3:                            # pipes along the wall, a drain, a stain
+        R(a, 4, 0, 111, 15, 111); R(a, 3, 0, 112, 15, 113); R(a, 1, 0, 114, 15, 114)
+        R(a, 3, 4, 114, 5, 124); R(a, 4, 4, 114, 4, 124); R(a, 1, 6, 114, 6, 124)
+        R(a, 5, 12, 118, 14, 118)
+    elif plinth == 4:                            # three steps down to a lit basement door
+        for k in range(3):
+            R(a, 4, 2 + k * 2, 110 + k * 3, 3 + k * 2, 110 + k * 3)
+            R(a, 3, 2 + k * 2, 111 + k * 3, 3 + k * 2, 112 + k * 3)
+        R(a, 1, 9, 112, 14, 125); R(a, 5, 10, 113, 13, 124); R(a, 6, 10, 113, 13, 114); R(a, 1, 11, 113, 11, 124)
+    elif plinth == 5:                            # a vent grille cluster and a lit slot sign
+        for x0 in (2, 9):
+            R(a, 1, x0, 112, x0 + 4, 117)
+            for yy in range(113, 117, 2):
+                R(a, 3, x0, yy, x0 + 4, yy)
+        R(a, 5, 4, 120, 11, 121); R(a, 6, 6, 120, 9, 120)
+    # stains: dark blotches over the courses, never the same twice
+    for k in range(2):
+        cx, cy = int(hash01(seed, k, 5) * 16), 110 + int(hash01(seed, k, 6) * 8)
+        rx, ry = 2 + int(hash01(seed, k, 7) * 3), 1 + int(hash01(seed, k, 8) * 2)
+        for yy in range(cy - ry, cy + ry + 1):
+            for xx in range(cx - rx, cx + rx + 1):
+                if 108 <= yy < 126 and ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1.0 - 0.3 * hash01(xx, yy, seed):
+                    a[yy, xx % 16] = 1
     # darken toward the bottom with a broken pen-1 edge (no straight row)
     for x in range(16):
         d = 120 + int(hash01(seed, x, 3) * 4)
@@ -116,7 +139,9 @@ def ground_floor(a, seed, shop=0, plinth=0):
 
 
 # ------------------------------------------------------------------------------------------------ body fills from the RD facades
-BODIES = [("fac_b_0", 40, 6), ("fac_b_1", 52, 6), ("fac_b_2", 56, 4), ("fac_b_3", 28, 12), ("fac_a_0", 16, 6), ("fac_b_1", 76, 6)]
+BODIES = [("fac_b_0", 40, 6), ("fac_b_1", 52, 6), ("fac_b_2", 56, 4), ("fac_b_3", 28, 12), ("fac_a_0", 16, 6), ("fac_b_1", 76, 6),
+          ("fac_c_1", 44, 6), ("fac_c_3", 52, 8), ("fac_d_1", 40, 4), ("fac_d_3", 36, 6)]
+NBODY = len(BODIES)
 
 
 def _despeckle(a):
@@ -145,7 +170,7 @@ def body_fill(idx, rawdir=None):
     a[FIRST:FIRST + n] = sl
     # rows above FIRST are never stored: mirror for completeness
     a[:FIRST] = a[FIRST:FIRST + FIRST][::-1]
-    ground_floor(a, 100 + idx, shop=idx % 4, plinth=(0, 1, 2, 0, 1, 2)[idx % 6])
+    ground_floor(a, 100 + idx, shop=idx % 4, plinth=(0, 1, 2, 3, 4, 5, 3, 1, 5, 4)[idx % 10])
     return a
 
 
@@ -403,34 +428,70 @@ def make_top(name):
         P(a, 5, [(3, 2), (3, 3), (4, 3), (5, 3), (6, 3), (2, 2)])
         a[11, 6] = 3; a[11, 8] = 3
     elif name in ("quayL", "quayR"):
-        # street surface on one side, the harbour on the other: a stone lip, a bollard, the water 6 rows lower
+        # street surface on one side, the harbour on the other: a stone lip, a bollard, the water 3 rows lower (tile row 15)
         for x in range(16):
             street = x < 9 if name == "quayL" else x >= 7
             if street:
                 R(a, 4, x, 12, x, 12); R(a, 3, x, 13, x, 13); R(a, 2, x, 14, x, 15); R(a, 1, x, 16, x, 23)
             else:
-                R(a, 1, x, 18, x, 23)
-                a[18, x] = 2
+                R(a, 1, x, 15, x, 23)
+                a[15, x] = 2
         ex = 9 if name == "quayL" else 6
-        R(a, 3, ex, 13, ex, 23)
+        R(a, 3, ex, 13, ex, 18); R(a, 2, ex, 19, ex, 23)
         if name == "quayL":
-            R(a, 3, 6, 9, 7, 12); R(a, 4, 6, 9, 6, 9)      # bollard
+            R(a, 3, 6, 9, 7, 12); R(a, 4, 6, 9, 6, 9)
         else:
             R(a, 3, 8, 9, 9, 12); R(a, 4, 8, 9, 8, 9)
     elif name in ("water_a", "water_b"):
         ph = 0 if name == "water_a" else 3
-        for y in range(18, 24):
+        for y in range(15, 24):
             for x in range(16):
                 r = hash01(x + ph, y, 11)
                 a[y, x] = 1
-                if r < 0.30 - (y - 18) * 0.04:
+                if r < 0.30 - (y - 15) * 0.025:
                     a[y, x] = 2
-                if (y == 18 and (x + ph) % 5 in (0, 1)):
+                if (y == 15 and (x + ph) % 5 in (0, 1)):
                     a[y, x] = 3
         for x0 in ((2, 10) if name == "water_a" else (5, 12)):
-            for y in range(18, 24, 2):
-                a[y, x0:x0 + 2 - (y % 4 == 0)] = 5 if y < 22 else 6
-        a[19, ph + 6:ph + 9] = 3
+            for y in range(16, 24, 2):
+                a[y, x0:x0 + 2 - (y % 4 == 0)] = 5 if y < 21 else 6
+        a[17, ph + 6:ph + 9] = 3
+    elif name == "pier_a":
+        # a deck on piles over the water: planks, three piles with a lit left edge, tide marks, a lamp on one post
+        R(a, 4, 0, 12, 15, 12); R(a, 3, 0, 13, 15, 13); R(a, 2, 0, 14, 15, 14); R(a, 1, 0, 15, 15, 15)
+        for x in range(0, 16, 4):
+            a[13, x] = 2
+        for x0 in (1, 7, 13):
+            R(a, 3, x0, 16, x0, 23); R(a, 2, x0 + 1, 16, x0 + 1, 23); R(a, 1, x0 + 2 if x0 < 13 else 15, 16, x0 + 2 if x0 < 13 else 15, 23)
+            a[19, x0:x0 + 2] = 4
+        R(a, 1, 7, 6, 8, 11); P(a, 7, [(7, 5), (8, 5)]); P(a, 5, [(6, 5), (9, 5), (7, 4), (8, 4)])
+        for y in range(20, 24):
+            for x in range(16):
+                if a[y, x] == 0:
+                    a[y, x] = 1 if hash01(x, y, 14) < 0.7 else 2
+        for x in range(16):
+            if a[16, x] == 0:
+                a[16, x] = 1
+    elif name in ("boat_a", "boat_b"):
+        # a moored barge / tug riding on the water: hull in two tones, a cabin with a lit window, a lamp, a waterline
+        for y in range(15, 24):
+            for x in range(16):
+                a[y, x] = 1 if hash01(x, y, 16) < 0.75 else 2
+        if name == "boat_a":
+            R(a, 3, 0, 9, 15, 15); R(a, 4, 0, 9, 15, 9); R(a, 1, 0, 14, 15, 15)
+            R(a, 2, 2, 10, 13, 13)
+            R(a, 2, 3, 2, 12, 8); R(a, 4, 3, 2, 12, 2); R(a, 1, 3, 3, 3, 8)
+            R(a, 5, 5, 4, 7, 6); R(a, 6, 5, 4, 7, 4); R(a, 5, 9, 4, 11, 6)
+            R(a, 1, 13, 0, 13, 2); P(a, 7, [(13, 0)])
+            R(a, 1, 7, 0, 8, 1)
+        else:
+            for x in range(16):
+                top = 9 + (x * 3) // 8
+                R(a, 3, x, top, x, 15); a[top, x] = 4
+                R(a, 1, x, 15, x, 15)
+            R(a, 1, 1, 6, 1, 9); P(a, 3, [(1, 6)])
+            R(a, 2, 3, 12, 9, 13)
+            P(a, 6, [(5, 11), (6, 11)])
     elif name in ("ruin_a", "ruin_b", "ruin_c"):
         # a burnt top: jagged broken parapet, charred rafters, fire glow behind the wall
         seed = {"ruin_a": 21, "ruin_b": 22, "ruin_c": 23}[name]
@@ -469,7 +530,7 @@ def make_top(name):
 
 
 TOP_NAMES = ["flat", "flat_ac", "flat_vent", "flat_stair", "flat_tank", "flat_ant", "flat_sign", "cornerL", "cornerR", "saw_a", "saw_b",
-             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "ruin_a", "ruin_b", "ruin_c",
+             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "pier_a", "boat_a", "boat_b", "ruin_a", "ruin_b", "ruin_c",
              "pad_bed", "roof_rail"]
 
 
@@ -477,12 +538,12 @@ def build_tops():
     return {n: make_top(n) for n in TOP_NAMES}
 
 
-FILL_NAMES = ["B0", "B1", "B2", "B3", "B4", "B5", "EL0", "EL1", "ER0", "ER1", "WARE", "CONT", "BURN0", "BURN1", "WATER", "MID"]
+FILL_NAMES = ["B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "EL0", "EL1", "ER0", "ER1", "WARE", "CONT", "BURN0", "BURN1", "WATER", "MID"]
 
 
 def build_fills():
     f = {}
-    for i in range(6):
+    for i in range(NBODY):
         f["B%d" % i] = body_fill(i)
     f["EL0"] = edge_fill(f["B1"], "L")
     f["EL1"] = edge_fill(f["B3"], "L")
@@ -491,7 +552,7 @@ def build_fills():
     f["WARE"] = ware_fill()
     f["CONT"] = cont_fill()
     f["BURN0"] = burnt_fill(0)
-    f["BURN1"] = burnt_fill(4)
+    f["BURN1"] = burnt_fill(7)
     f["WATER"] = water_fill()
     f["MID"] = mid_fill()
     return f

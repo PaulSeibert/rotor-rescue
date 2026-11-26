@@ -15,7 +15,9 @@ def ok(cond, msg, info=""):
 
 tops, fills = C.bank()
 ok(len(tops) <= 40, "top tiles <= 40", "(%d)" % len(tops))
-ok(len(fills) <= 16, "fills <= 16", "(%d)" % len(fills))
+ok(len(fills) <= 20, "fills <= 20 (round 2: 10 body variants)", "(%d)" % len(fills))
+ok(B.NBODY >= 10, "body variants >= 10", "(%d)" % B.NBODY)
+ok(all(not tops[n][:15].any() or n in ("quayL", "quayR") for n in ("water_a", "water_b")), "water tiles start at tile row 15: 9 tile rows + 8 fill rows = 17 rows of harbour")
 ok(all(a.max() <= 7 and a.shape == (24, 16) for a in tops.values()), "tops: pens 0-7, 16 x 24")
 ok(all(a.max() <= 7 and a.shape == (126, 16) for a in fills.values()), "fills: pens 0-7, 16 x 126")
 ok(all(a[B.FIRST:].min() >= 0 for a in fills.values()), "fills defined")
@@ -38,7 +40,7 @@ for key, mi in (("m10", 0), ("m11", 1), ("m12", 2)):
     prof = [int(np.nonzero(city.strip[:, x])[0][0]) for x in range(city.width)]
     exempt = set()
     for c in range(city.ncols):
-        if city.kind[c] in ("water", "quay", "street", "cont", "mid") or city.topname[c] in ("pad_bed", "roof_rail"):
+        if city.kind[c] in ("water", "quay", "street", "cont", "mid", "pier") or city.topname[c] in ("pad_bed", "roof_rail"):
             exempt.update(range(c * 16, c * 16 + 16))
     worst, run, start = 0, 1, 0
     for x in range(1, city.width):
@@ -50,6 +52,9 @@ for key, mi in (("m10", 0), ("m11", 1), ("m12", 2)):
     # pad beds are flat on purpose
     worst = max(worst, run)
     ok(worst <= 64, "%s longest equal roofline run outside pad beds, rails, docks and alleys <= 64 px" % key, "(%d px)" % worst)
+    log = city.body_log
+    rep = sum(1 for j in range(len(log)) if j >= 3 and any(tuple(log[k:k + 3]) == tuple(log[j - 2:j + 1]) for k in range(max(0, j - 22), j - 2)))
+    ok(rep <= 1, "%s no body-fill column triple repeats inside 22 body columns" % key, "(%d repeats of %d body columns, %d variants used)" % (rep, len(log), len(set(log))))
     # solid areas: any 8x8 window of one non-zero pen in the strip (windows, walls); count windows, report share
     s = city.strip
     cnt = 0
@@ -69,7 +74,7 @@ for key, mi in (("m10", 0), ("m11", 1), ("m12", 2)):
     offs = [int(i * (city.width - 320) / 11) for i in range(12)]
     bad = 0
     c00 = C.color00(M)
-    base_ok = set(L.PF1) | set(L.CHOPPER.values()) | set(S.lit_chopper_colours()) | set(L.HUD_INK) | {0x001, 0x69B, 0xFC3} | set(L.HUD_BG)
+    base_ok = set(M['wisp']) | set(L.PF1) | set(L.CHOPPER.values()) | set(S.lit_chopper_colours()) | set(L.HUD_INK) | {0x001, 0x69B, 0xFC3} | set(L.HUD_BG)
     for o in offs:
         img, pl = S.compose(M, o, city, far, [], (150, 120, False, False), [])
         arr12 = ((img[:, :, 0].astype(int) + 8) // 17 << 8) | ((img[:, :, 1].astype(int) + 8) // 17 << 4) | ((img[:, :, 2].astype(int) + 8) // 17)
@@ -102,7 +107,7 @@ for name, fn in (("A", lambda: SC.scene_a(0)), ("B", lambda: SC.scene_b(0)), ("C
             for (_, _, c) in sp:
                 beam_cols.add((y, c))
     for y in range(24, 256):
-        allowed = {c0[y]} | set(L.PF1) | set(L.CHOPPER.values()) | set(S.lit_chopper_colours())
+        allowed = {c0[y]} | set(M['wisp']) | set(L.PF1) | set(L.CHOPPER.values()) | set(S.lit_chopper_colours())
         allowed |= set(M["strip"] if y >= L.STRIP_Y else M["far"] if y >= L.FAR_Y else [])
         allowed |= {c for (yy, c) in beam_cols if yy == y}
         for x in range(320):

@@ -82,9 +82,9 @@ def compose_planes(M, cam, city, far, objects=(), chopper=None, beams=(), hud_te
     return dict(pf2=pf2, pf1=pf1, spr_rgb=spr_rgb, spr_mask=spr_mask, hud_img=hud_img, hud_mask=hud_mask, tag=tag, beams=list(beams))
 
 
-def compose(M, cam, city, far, objects=(), chopper=None, beams=(), hud_text=True, line1=None):
+def compose(M, cam, city, far, objects=(), chopper=None, beams=(), hud_text=True, line1=None, wisps=True):
     pl = compose_planes(M, cam, city, far, objects, chopper, beams, hud_text, line1)
-    img = C.render(M, pl["pf2"], pl["pf1"], pl["spr_rgb"], pl["spr_mask"], pl["hud_img"], pl["hud_mask"] if hud_text else None, beams)
+    img = C.render(M, pl["pf2"], pl["pf1"], pl["spr_rgb"], pl["spr_mask"], pl["hud_img"], pl["hud_mask"] if hud_text else None, beams, C.wisps_at(cam) if wisps else ())
     return img, pl
 
 

@@ -13,7 +13,7 @@ def seg(segs):
 
 # ------------------------------------------------------------------------------------------------ A: M10 the lit gauntlet
 def map_a():
-    return [("water", 2), ("quayL", 1), ("cont", 3, 2), ("street", 1), ("cont", 2, 3), ("street", 1), ("shed", 5, 78), ("street", 1),
+    return [("water", 4, "boat"), ("quayL", 1), ("cont", 2, 2), ("street", 1), ("cont", 2, 3), ("street", 1), ("shed", 5, 78), ("street", 1),
             ("tower", 4, 24, {1: "flat_ant", 2: "flat_vent"}), ("mid", 1, 66), ("tower", 6, 50, {1: "pad_bed", 2: "pad_bed", 3: "pad_bed", 4: "pad_bed"}),
             ("mid", 1, 62), ("tower", 5, 22, {2: "flat_ant", 3: "flat_tank"}), ("mid", 2, 56), ("shed", 5, 72), ("street", 1),
             ("mid", 1, 68), ("tower", 4, 40, {1: "flat_vent"}), ("mid", 3, 60), ("tower", 4, 24, {}), ("mid", 2, 62), ("tower", 5, 44, {}),
@@ -32,7 +32,7 @@ def scene_a(cam=0, chop_xy=(84, 104), lit=True, with_beams=True):
     far = S.far_plane(M, "far_a_0", 20)
     t = seg(segs)
     objs = []
-    crane_x = 18
+    crane_x = 40
     objs.append(ob(B3.crane(), crane_x, GY - 84))
     objs.append(ob(BO.aa_nest(0), crane_x + 27, GY - 84 + 14 - 23))
     # the shed: a barracks (open, the lamp red) at the left end, the searchlight tower at the right end
@@ -126,10 +126,10 @@ def scene_c(cam=60, gframe=1, gx=None):
     objs.append(on_roof(city, BO.aa_nest(0), l[2] + 40))
     r_ = t[6]
     objs.append(on_roof(city, BO.aa_nest(1), r_[2] + 16))
-    gx = hq[2] + 34 if gx is None else gx
-    gy = 66
+    gx = hq[2] + 28 if gx is None else gx
+    gy = 60
     objs.append(ob(B3.gunship(gframe), gx, gy))
-    objs.append(ob(B3.gunship_rotor(0), gx - 8, gy - 7))
+    objs.append(ob(B3.gunship_rotor(0), gx - 2, gy - 6))
     objs.append(ob(B3.pool(True), hq[2] + 20, roof - 5))
     chop = (hq[2] - cam - 58, 112)
     img, pl = S.compose(M, cam, city, far, objs, (chop[0], chop[1], False, False), [])
