@@ -12,7 +12,8 @@ tops, fills = C.bank()
 parts = {}
 parts["terrain ring 352 x 126 x 3 planes (W3 spike, with creep)"] = 17922
 parts["top tiles (%d x 24 rows x 6)" % len(tops)] = len(tops) * 24 * 6
-parts["fills (%d x rows 21-125 x 6)" % len(fills)] = len(fills) * 105 * 6
+STORED = {"WATER": 8, "SHIP": 86}      # rows stored per fill: the water fill is only ever seen at rows 118-125, the ship at rows 40-125
+parts["fills (%d: %d x 105 rows, WATER 8 rows, SHIP 86 rows; x 6)" % (len(fills), len(fills) - 2)] = sum(STORED.get(n, 105) * 6 for n in fills)
 parts["map (224 columns x 2 bytes)"] = 448
 parts["far skyline 320 x 42 x 3"] = 5040
 parts["copper list growth (W3 spike)"] = 2100
@@ -22,11 +23,11 @@ lamps = 120
 sets = {
     "M10": {"penthouse x3 frames": bob(B3.penthouse("open"), 3), "searchlight base": bob(B3.sl_base()), "heads x5": bob(B3.sl_head(1), 5), "crane": bob(B3.crane()),
             "pool x2": bob(B3.pool(), 2), "flare": bob(B3.flare()), "AA nest x3 (W3 copy)": bob(BO.aa_nest(0), 3), "pad 64 (W2 kit)": pad, "lamps": lamps,
-            "beam copper (measured: 137 + 87 lines x 32 B)": 7168, "haze wisps (sprite data + 4 repositions)": 200},
+            "beam copper (measured: 137 + 87 lines x 32 B)": 7168, "haze wisps (2 shapes x 4 sprites x 8 rows + 4 repositions)": 450},
     "M11": {"penthouse x3": bob(B3.penthouse("open"), 3), "fire x4 stages": bob(B3.fire(1), 4), "smoke": bob(B3.smoke_col()), "beacon x2": bob(B3.beacon(0), 2),
-            "enemy helicopter x4 (W3 copy)": bob(B2.enemy_heli(0), 4), "pad 64": pad, "lamps": lamps, "haze wisps": 200, "windsock (W2)": 480, "rope x3 + man x2 (W2)": 1440 + 288},
+            "enemy helicopter x4 (W3 copy)": bob(B2.enemy_heli(0), 4), "pad 64": pad, "lamps": lamps, "haze wisps": 450, "windsock (W2)": 480, "rope x3 + man x2 (W2)": 1440 + 288},
     "M12": {"penthouse x3": bob(B3.penthouse("open"), 3), "gunship 80x40 x4": bob(B3.gunship(0), 4), "rotor x2": bob(B3.gunship_rotor(0), 2), "pool x2": bob(B3.pool(), 2),
-            "AA nest x3": bob(BO.aa_nest(0), 3), "pad 64": pad, "lamps": lamps, "haze wisps": 200},
+            "AA nest x3": bob(BO.aa_nest(0), 3), "pad 64": pad, "lamps": lamps, "haze wisps": 450},
 }
 print("bands and terrain:")
 for k, v in parts.items():

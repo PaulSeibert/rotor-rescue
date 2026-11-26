@@ -158,6 +158,34 @@ def states_sheet():
     return np.concatenate([np.concatenate(panels[:3], axis=1), np.concatenate(panels[3:] + [np.zeros_like(panels[0])], axis=1)], axis=0)
 
 
+
+def angle_sheet():
+    """the beam design rule: seven beams from one row of towers at 8, 14, 20, 30, 45, 62 and 72 degrees from vertical: stair step length (lines) under each;
+    the rule allows 20-70 degrees (a step of at most 5.5 lines) and leaves a dead cone of 20 degrees straight above a tower"""
+    M = L.M10
+    angs = [8, 14, 20, 30, 45, 62, 72]
+    city = C.City([("shed", 20, 78)], seed=3)
+    far = S.far_plane(M, "far_a_0", 20)
+    sroof = L.STRIP_Y + 78
+    objs, beams = [], []
+    xs = [10 + i * 44 for i in range(7)]
+    for a, x in zip(angs, xs):
+        objs.append(S.ob(B3.sl_base(), x, sroof - 30 + 2))
+        hx, hy = SC.head_pos(sroof + 2, x)
+        objs.append(S.ob(B3.sl_head(1), hx, hy))
+        sgn = 1 if a < 40 else -1
+        beams.append(C.Beam(hx + 8, hy + 5, a, ln=90, w0=3.0, spread=4.0, state="sweep", strength=0.9))
+    img, pl = S.compose(M, 0, city, far, objs, None, beams, hud_text=False, wisps=False)
+    img = img[24:256].copy()
+    for a, x in zip(angs, xs):
+        ok = C.beam_angle_ok(a)
+        ink = [0xFFF] * 8 if ok else [0xF65] * 8
+        L.draw_text(img, x - 4, 8, "%d" % a, ink)
+        run = C.beam_stair_run(a)
+        L.draw_text(img, x - 4, 20, ("%.0f" % run) if run < 99 else "-", ink)
+    return img
+
+
 def fire_sheet():
     M = L.M11
     Hh = 70
@@ -241,6 +269,7 @@ def main():
         save(bobsheet(L.MISSIONS[mi]), "w4-bobs-%s" % n, zooms=(1, 3))
     save(states_sheet(), "w4-searchlight-states", zooms=(1, 2))
     save(fire_sheet(), "w4-fire-smoke", zooms=(1, 3))
+    save(angle_sheet(), "w4-beam-angle-rule", zooms=(1, 3))
     save(silhouettes(), "w4-silhouettes", zooms=(1, 3))
     save(palettes(), "w4-palettes", zooms=(1, 2))
     names = {"m10": "w4-scroll-m10-night-docks", "m11": "w4-scroll-m11-burning-block", "m12": "w4-scroll-m12-last-light"}

@@ -292,6 +292,69 @@ def mid_fill(idx=0, seed=61):
     return a
 
 
+
+WATER_SRC = [("water_a_0", 8), ("water_a_3", 36), ("water_a_1", 52), ("water_a_3", 84)]
+
+
+def water_slice(k):
+    """a 9-row, 16-px cut of an RD night-harbour close-up (lamp reflections, ripples), pens 1-7; the last two rows fade into pen 1 (the deep)"""
+    name, x0 = WATER_SRC[k % len(WATER_SRC)]
+    try:
+        src = load_pens(name)
+    except FileNotFoundError:
+        return None
+    y0 = 52
+    sl = src[y0:y0 + 9, x0:x0 + 16].copy()
+    sl[sl == 7] = 6
+    for r in (7, 8):
+        for x in range(16):
+            if sl[r, x] >= 4 and hash01(x, r, 90 + k) < 0.55 + 0.2 * (r - 7):
+                sl[r, x] = 1
+    sl[sl == 0] = 1
+    return sl
+
+
+def water_fill2(seed=6):
+    """WATER2: the deep: dark, short broken amber reflection dashes thinning with depth (only rows 118-125 are ever visible)"""
+    a = np.ones((H, 16), np.uint8)
+    for y in range(118, H):
+        for x in range(16):
+            r = hash01(x, y, seed)
+            if r < 0.10 and (y + x) % 2 == 0:
+                a[y, x] = 2
+    for x0 in (2, 6, 11):
+        for y in (118, 120, 123):
+            if hash01(x0, y, seed + 2) < 0.7:
+                a[y, x0:x0 + 1 + int(hash01(y, x0, seed) * 2)] = 5
+    return a
+
+
+def ship_fill(seed=71):
+    """freighter hull: dark steel plating with riveted seams and a row of lit portholes (rows 40-108), the deep water below the waterline (rows 109-125);
+    stored rows 40-125 only (the top 40 rows of the fill are always under the tile or the sky)"""
+    a = np.ones((H, 16), np.uint8)
+    for y in range(FIRST, 109):
+        for x in range(16):
+            a[y, x] = 2 if hash01(x, y, seed) < 0.82 else 3
+    for y in range(FIRST + 3, 109, 9):
+        a[y, :] = 1
+    for x in range(0, 16, 8):
+        a[FIRST:109, x] = 1
+    for x in (2, 6, 10, 14):
+        for y in (96, 100):
+            R(a, 5, x, y, x + 1, y + 1)
+        a[96, x] = 6
+    R(a, 4, 0, 106, 15, 106)
+    R(a, 1, 0, 108, 15, 108)
+    for y in range(109, H):
+        for x in range(16):
+            a[y, x] = 1 if hash01(x, y, seed + 1) < 0.85 else 2
+    for x0 in (3, 9):
+        for y in range(110, H, 3):
+            a[y, x0:x0 + 1 + int(hash01(x0, y, seed) * 2)] = 5
+    return a
+
+
 def water_fill(seed=5):
     """the harbour: dark deep water with broken amber reflections (a lamp's column of dashes), lit ripple dashes thinning with depth"""
     a = np.ones((H, 16), np.uint8)
@@ -442,20 +505,70 @@ def make_top(name):
             R(a, 3, 6, 9, 7, 12); R(a, 4, 6, 9, 6, 9)
         else:
             R(a, 3, 8, 9, 9, 12); R(a, 4, 8, 9, 8, 9)
-    elif name in ("water_a", "water_b"):
-        ph = 0 if name == "water_a" else 3
-        for y in range(15, 24):
+    elif name in ("water_a", "water_b", "water_d", "water_c"):
+        k = {"water_a": 0, "water_b": 1, "water_d": 2, "water_c": 3}[name]
+        sl = water_slice(k)
+        if sl is None:
+            sl = np.ones((9, 16), np.uint8)
+        a[15:24] = sl
+        if name == "water_c":                       # a wake: a V of pale foam dashes opening to the right, broken by hash
+            for r in range(9):
+                for x in range(16):
+                    d = abs(r - 3.0 - 0.0)
+                    if abs((x * 0.45) - d) < 0.7 and hash01(x, r, 95) < 0.8 and x > 1:
+                        a[15 + r if r < 9 else 23, x] = 4 if r < 4 else 3
+            for x in (1, 6, 12):
+                a[15, x] = 4
+        a[15, :] = np.where(a[15, :] < 2, 2, a[15, :])
+    elif name == "buoy":
+        # a channel buoy riding the water: red-white body shape in dark pens with a lit lamp on a mast, the reflection below
+        R(a, 3, 6, 8, 9, 14); R(a, 4, 6, 8, 6, 14); R(a, 1, 9, 9, 9, 14); R(a, 2, 5, 14, 10, 14)
+        R(a, 1, 7, 4, 8, 8); P(a, 7, [(7, 3), (8, 3)]); P(a, 5, [(6, 3), (9, 3), (7, 2), (8, 2), (7, 4), (8, 4)])
+        sl = water_slice(1)
+        if sl is not None:
+            a[15:24] = sl
+        for y in range(15, 22, 2):
+            a[y, 7:9] = 5 if y < 19 else 6
+    elif name == "pile":
+        # a channel marker pile: a tall post with a lamp, standing in the water
+        R(a, 3, 7, 3, 7, 15); R(a, 2, 8, 3, 8, 15); R(a, 1, 9, 3, 9, 15)
+        R(a, 1, 6, 1, 10, 2); P(a, 7, [(7, 1), (8, 1)]); P(a, 5, [(6, 0), (9, 0), (5, 1), (10, 1)])
+        R(a, 3, 6, 8, 6, 8)
+        sl = water_slice(0)
+        if sl is not None:
+            a[15:24] = sl
+        for y in range(16, 23, 2):
+            a[y, 7:9] = 5
+    elif name in ("ship_bow", "ship_deck", "ship_bridge", "ship_stern"):
+        # a moored freighter riding on the harbour: hull plating (rim lit pen 4), deck cargo, a bridge house with lit windows and a mast, a funnel with an amber band
+        for y in range(12, 24):
+            a[y, :] = 2
+        R(a, 4, 0, 12, 15, 12)
+        R(a, 1, 0, 13, 15, 13)
+        for x in range(0, 16, 4):
+            a[14, x] = 3
+        if name == "ship_bow":
+            a[:, :] = 0
             for x in range(16):
-                r = hash01(x + ph, y, 11)
-                a[y, x] = 1
-                if r < 0.30 - (y - 15) * 0.025:
-                    a[y, x] = 2
-                if (y == 15 and (x + ph) % 5 in (0, 1)):
-                    a[y, x] = 3
-        for x0 in ((2, 10) if name == "water_a" else (5, 12)):
-            for y in range(16, 24, 2):
-                a[y, x0:x0 + 2 - (y % 4 == 0)] = 5 if y < 21 else 6
-        a[17, ph + 6:ph + 9] = 3
+                top = 12 + max(0, (8 - x) // 2 + 2) if x < 10 else 12
+                top = 22 - (x * 10) // 15 if x < 15 else 12
+                R(a, 2, x, top, x, 23)
+                a[top, x] = 4
+            R(a, 1, 3, 3, 3, 14); P(a, 3, [(3, 3)]); R(a, 4, 4, 4, 8, 6) if False else None
+            R(a, 5, 4, 4, 6, 5)                      # a flag at the stem
+        elif name == "ship_deck":
+            R(a, 3, 1, 5, 6, 11); R(a, 4, 1, 5, 6, 5); R(a, 1, 1, 8, 6, 8)
+            R(a, 2, 8, 6, 14, 11); R(a, 4, 8, 6, 14, 6); R(a, 1, 11, 6, 11, 11)
+            R(a, 1, 0, 12, 0, 12)
+        elif name == "ship_bridge":
+            R(a, 3, 1, 1, 14, 11); R(a, 4, 1, 1, 14, 1); R(a, 1, 14, 2, 14, 11)
+            for x in (3, 6, 9, 12):
+                R(a, 6, x, 4, x + 1, 6); R(a, 5, x, 7, x + 1, 7)
+            R(a, 1, 8, 0, 8, 0)
+            R(a, 2, 1, 8, 14, 9)
+        else:
+            R(a, 3, 3, 1, 10, 11); R(a, 4, 3, 1, 10, 1); R(a, 5, 3, 5, 10, 6); R(a, 1, 10, 2, 10, 11)
+            R(a, 2, 12, 8, 14, 11); R(a, 4, 12, 8, 14, 8)
     elif name == "pier_a":
         # a deck on piles over the water: planks, three piles with a lit left edge, tide marks, a lamp on one post
         R(a, 4, 0, 12, 15, 12); R(a, 3, 0, 13, 15, 13); R(a, 2, 0, 14, 15, 14); R(a, 1, 0, 15, 15, 15)
@@ -474,9 +587,8 @@ def make_top(name):
                 a[16, x] = 1
     elif name in ("boat_a", "boat_b"):
         # a moored barge / tug riding on the water: hull in two tones, a cabin with a lit window, a lamp, a waterline
-        for y in range(15, 24):
-            for x in range(16):
-                a[y, x] = 1 if hash01(x, y, 16) < 0.75 else 2
+        sl = water_slice(2 if name == "boat_a" else 0)
+        a[15:24] = sl if sl is not None else 1
         if name == "boat_a":
             R(a, 3, 0, 9, 15, 15); R(a, 4, 0, 9, 15, 9); R(a, 1, 0, 14, 15, 15)
             R(a, 2, 2, 10, 13, 13)
@@ -530,7 +642,7 @@ def make_top(name):
 
 
 TOP_NAMES = ["flat", "flat_ac", "flat_vent", "flat_stair", "flat_tank", "flat_ant", "flat_sign", "cornerL", "cornerR", "saw_a", "saw_b",
-             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "pier_a", "boat_a", "boat_b", "ruin_a", "ruin_b", "ruin_c",
+             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "pier_a", "boat_a", "boat_b", "water_c", "water_d", "buoy", "pile", "ship_bow", "ship_deck", "ship_bridge", "ship_stern", "ruin_a", "ruin_b", "ruin_c",
              "pad_bed", "roof_rail"]
 
 
@@ -538,7 +650,7 @@ def build_tops():
     return {n: make_top(n) for n in TOP_NAMES}
 
 
-FILL_NAMES = ["B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "EL0", "EL1", "ER0", "ER1", "WARE", "CONT", "BURN0", "BURN1", "WATER", "MID"]
+FILL_NAMES = ["B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "EL0", "EL1", "ER0", "ER1", "WARE", "CONT", "BURN0", "BURN1", "WATER", "MID", "SHIP"]
 
 
 def build_fills():
@@ -553,6 +665,7 @@ def build_fills():
     f["CONT"] = cont_fill()
     f["BURN0"] = burnt_fill(0)
     f["BURN1"] = burnt_fill(7)
-    f["WATER"] = water_fill()
+    f["WATER"] = water_fill2()
+    f["SHIP"] = ship_fill()
     f["MID"] = mid_fill()
     return f

@@ -242,3 +242,59 @@ Round 2 spend **0.48 USD of 1.50; balance 4.19 -> 3.71.** (Total of the world: 1
 - Ten bodies still repeat across a 3584 px map; the picker hides the period, but a long run of towers of one facade family may show a rhythm.
 - The M11 and M12 cards still reuse the M10 base view.
 - Nothing seen on a real A500 copper: the beams' stagger, the wisps' sprite priority and the per-line palettes are the WinUAE / real hardware proofs (Paul or anyone with WinUAE once the pilot exists).
+
+## 13 Round 3 (2026-11-25): Paul's answers and the fixes (supersedes sections 7, 10 and 12 where they differ)
+
+### Decisions (Paul, 2026-11-25), recorded as decided
+1. **M10 stays at its arena** (accepted tight; no body variants dropped). 2. **Haze wisps bigger and paler.** 3. **A dedicated water crossing at the start of M10.** 4. **Gunship 80 x 40 with the 96 px rotor is right.**
+5. Rough spots: my recommendations, taken below.
+
+### What changed (before / after: `w4-before-after-r3-*.png`)
+- **(a) Wisps bigger and paler.** 8 rows and up to **64 px** (was 6 rows, 32 px): four 16 px sprites on **channels 4-7** side by side, the copper re-positioning them at lines 100, 118, 140 and 160;
+  colours moved toward the haze (M10 A87 / 976 / 865 against a haze of 965) so they read as thin mist. Cost: two shapes reused at four positions, about 320 B of sprite data plus 16 re-position entries (about 130 B): **450 B** (was 200 B). Needs amiga-hw to confirm channels 4-7 are free and
+  the BPLCON2 priority (`docs/spikes/w4-beam-spike-notes.md`); if only 6-7 are free the wisps drop to 32 px.
+- **(b) The M10 water crossing: columns 0-32 of the 224 (33 columns, 528 px, 14.7 % of the 3584 px map).** An open-water stretch with its own pace, drawn only in the strip's rows (the street is row 106, so the harbour is 17 rows; the seascape comes from what stands on it). Content, left to right:
+  surface variety (four RD-cut water tiles with lamp reflections of lit towers: plain, plain, **reflection**, **wake** of pale foam), a **moored freighter** (bow, two deck columns with cargo, bridge house with lit windows and a mast, stern with a funnel and an amber band: 5 columns,
+  up to 46 px above the water, hull with lit portholes), a **channel buoy** with a lamp, a **marker pile** with a lamp, a **pier on piles** (5 columns, a road across the water, a lamp), **two moored barges**, more buoys and a pile, then the quay. No beam crosses the water (the lights are off). String: `w4maps.CROSSING`.
+  Bank cost: **8 new top tiles** (water wake, water reflection, buoy, pile, four ship tiles: +1,152 B; tops 27 to 35 of 40), **a ship fill** (stored rows 40-125: 516 B) and the water fill now stores **rows 118-125 only** (it is never seen higher: 48 B instead of 630: **-582 B**, a converter note: per-fill stored row ranges, a table of two entries).
+  Retro Diffusion supplied the water: a night-harbour close-up set (lamp reflections, ripples) cut into 16 x 9 slices; the ship, buoy, pile, wake and pier are code.
+- **(c) Beam design rule** (also in `docs/spikes/w4-beam-spike-notes.md`): a beam edge moves tan(angle) px a line, so a stagger step (2 px) lasts 2 / tan(angle) lines: **14 lines at 8 degrees, 8 at 14, 5 at 20, 3 at 30, 2 at 45, 1 at 62** (`w4-beam-angle-rule.png`, red = rejected).
+  **Rule: a tower's beam stays between 20 and 70 degrees from vertical**; the consequences for design are a **dead cone of 20 degrees straight above a tower** (a counterplay: fly over it), sweeps on one side of vertical only (never through it), towers on opposite sides leaning toward each other,
+  and a lock that follows the chopper only inside the allowed fan (outside it the beam stops at the fan edge: the tell that it cannot follow). `check_world4.py` gates every mock-up beam against the rule; the stipple fallback is unaffected and stays drawn and costed (`w4-searchlight-states.png`).
+- **(d) Long-run rhythm, at about 0 B** (picker and tile rules, `w4city.City`, `w4maps._town`, gated by `rhythm.py` in `check_world4.py`; the gates were added **red first**: all nine failed on the round-2 code):
+  - the picker forbids the last three bodies, any column **triple** seen in the last 22 and any **bigram** seen in the last 12 (a repeated pair is a periodic run): **longest periodic streak 2 to 1** on all three maps;
+  - **neighbouring towers differ in roof height by at least 4 rows** (was 1): min 5 / 5 / 6 rows;
+  - **setbacks:** a wide tower (5+ columns, roof row 30 or lower) carries a taller inner block 6-12 rows higher in 75 % of cases, edged with L / R corner tiles and edge fills: **7 of 10 / 3 of 7 / 7 of 11** wide towers now have one (gate: at least a quarter; was 0);
+  - the rooftop clutter rule of round 2 (furniture forced every third column) stays. Lit-window patterns differ per column run because each run draws from a different body family at every column.
+- **(e) The M11 and M12 cards have their own base views:** `start_m11` (the base roof on the right, the gutted tower burning to its left with a smoke plume, a helicopter far off, blue hour) and `start_m12` (the HQ roof as the base, pad, hangar, a flank AA nest, last light); the card's strip map has its own barracks and ticks.
+- **(f)** `check_world4.py`: **0 fails** (adds the three rhythm gates per map, the beam angle gate, 35 tops of 40, 21 fills, the ship and water tiles in the pixel checks).
+
+### Chip table, round 3 (converter formula; `tools/make_tables.py`)
+| part (chip bytes) | World 3 M8 | World 4 M10 | M11 | M12 |
+|---|---|---|---|---|
+| terrain ring | 17,922 | 17,922 | 17,922 | 17,922 |
+| top tiles | 6,180 (35) | **5,040 (35)** | 5,040 | 5,040 |
+| fills | 10,080 (16) | **12,534 (21: WATER 8 rows, SHIP 86 rows)** | 12,534 | 12,534 |
+| maps, far, copper growth | 7,652 | 7,588 | 7,588 | 7,588 |
+| beam copper (M10) | | 7,168 | | |
+| haze wisps | | 450 | 450 | 450 |
+| BOB set (without wisps) | 16,224 | 12,552 | 14,304 | 17,520 |
+| **arena** | 66,878 | **63,254 (61.8 KB)** | **57,838 (56.5 KB)** | **61,054 (59.6 KB)** |
+| vs the 62 KB target (63,488) | over | **under by 234** | under by 5,650 | under by 2,434 |
+| vs the 71 KB WinUAE cap (72,704) | under | under by 9,450 | under by 14,866 | under by 11,650 |
+
+**M10 is 234 B under the target (the coordinator's limit is met, with almost nothing to spare).** The levers now: halo off (-3,584), beams capped at 100 lines (about -1,200 each), two ship tops and the pile dropped (-432), the wake tile dropped (-144), a body variant dropped (-630). The pilot re-measures with the real converter and WinUAE's smaller chip.
+
+### RD log, round 3 (job cap 1.00 USD; balance 3.71 at the start)
+| name | style | size | n | seed | cost | prompt idea | used for |
+|---|---|---|---|---|---|---|---|
+| water_a | `rd_plus__environment`, strip pens, keep background | 128 x 64 | 4 | 8601 | 0.24 | close-up of dark night harbour water, ripples, broken reflections of lit windows and lamps, foam streaks | `water_a_0`, `_1`, `_3` lower rows: the four water slices |
+**Round 3 spend 0.24 USD of 1.00; balance 3.71 -> 3.47.** World total 1.32 USD. **The ledger** is `art/world4/spend.log` (CSV: date,game,world,round,model,purpose,usd,balance_after), rounds 1 and 2 backfilled; the long form with prompts and seeds is `spend-detail.tsv`.
+
+### Remaining rough spots after round 3
+- The seascape is made of what stands on a 17-row harbour (ship, pier, buoys): the water surface itself is still a strip at the screen's foot; a higher sea would need a different floor row (not possible with the street at row 106).
+- M10 has 234 B of arena margin: any new art in M10 pays for itself.
+- The ship is one hull; a second type (a tug, a tanker) would need more tops.
+- Wisps need amiga-hw to confirm channels 4-7 and the priority; if refused they are 32 px (channels 6-7).
+- Beams still need the WinUAE proof (grid, list size, frame cost); the angle rule is a design constraint, not proof.
+- The M11 and M12 cards' strip maps are placeholders (random block silhouettes).

@@ -1,6 +1,7 @@
 """The hero mock-ups of round 1 (all 320 x 256, true size): A M10 lit gauntlet, B M11 rooftop pad and winch, C M12 finale arena, D the M10 card."""
 import numpy as np
 from PIL import Image
+import w4maps as MP
 import w4lib as L, w4bank as B, w4city as C, w4bobs as BO, w4bobs2 as B2, w4bobs3 as B3, w4scene as S
 from w4scene import ob, on_roof, people, rope
 
@@ -55,6 +56,7 @@ def scene_a(cam=0, chop_xy=(84, 104), lit=True, with_beams=True):
     if with_beams:
         hx, hy = h1x - cam + 8, h1y + 5
         ang = np.degrees(np.arctan2((cx + 16) - hx, hy - (cy + 10)))
+        assert C.beam_angle_ok(ang), ang        # the design rule: a tower never aims within 20 degrees of vertical or past 70
         beams.append(C.Beam(hx, hy, ang, ln=int(hy - 26), w0=3.0, spread=5.0, state="lock" if lit else "sweep", strength=0.92))
         hx2, hy2 = h2x - cam + 8, h2y + 5
         beams.append(C.Beam(hx2, hy2, -23, ln=int(hy2 - 26), w0=3.0, spread=5.0, state="sweep", strength=0.88))
@@ -151,15 +153,14 @@ CARD_INK = [0xFFF, 0xFFE, 0xFFD, 0xFEB, 0xFD9, 0xFC7, 0xEB6, 0xDA5]
 
 
 def start_scene(M=None, segs=None):
-    """the picture behind a card: the base pad with the chopper landed, the world's mood (M10: a beam sweeps idle over the docks)"""
+    """the M10 base view behind its card: the base roof pad with the chopper landed, the hangar, the dock crane and an idle beam"""
     M = M or L.M10
     segs = segs or map_card()
     city = C.City(segs, seed=10)
     far = S.far_plane(M, "far_a_0", 20)
     t = seg(segs)
     objs = []
-    crane_x = 0
-    objs.append(ob(B3.crane(), crane_x, GY - 84))
+    objs.append(ob(B3.crane(), 0, GY - 84))
     base = t[7]
     roof = L.STRIP_Y + 62
     objs.append(ob(BO.pad(64), base[2] + 8, roof - 46))
@@ -171,14 +172,77 @@ def start_scene(M=None, segs=None):
     objs.append(ob(B3.sl_base(), sbx, sroof - 30 + 2))
     h1x, h1y = head_pos(sroof + 2, sbx)
     objs.append(ob(B3.sl_head(1), h1x, h1y))
-    beams = [C.Beam(h1x + 8, h1y + 5, 18, ln=int(h1y - 26), w0=3.0, spread=5.0, state="sweep", strength=0.85)]
+    beams = [C.Beam(h1x + 8, h1y + 5, 24, ln=int(h1y - 26), w0=3.0, spread=5.0, state="sweep", strength=0.85)]
     chop = (base[2] + 8 + 16, roof - 34)
     img, pl = S.compose(M, 0, city, far, objs, (chop[0], chop[1], False, False), beams)
     return img
 
 
+def start_m11():
+    """the M11 base view: the base roof on the right, the gutted tower burning to its left with a smoke plume, a helicopter far off (blue hour)"""
+    M = L.M11
+    segs = [("mid", 1, 66), ("ruin", 4, 44, {}), ("mid", 1, 70), ("tower", 3, 84, {0: "cornerL", 1: "roof_rail", 2: "cornerR"}),
+            ("tower", 9, 58, {i: "pad_bed" for i in range(1, 7)}), ("mid", 4, 62)]
+    city = C.City(segs, seed=18)
+    far = S.far_plane(M, "far_a_1", 90)
+    t = seg(segs)
+    objs = []
+    ru = t[1]
+    rroof = L.STRIP_Y + 44
+    objs.append(ob(B3.fire(3), ru[2] + 6, rroof - 24))
+    objs.append(ob(B3.fire(2), ru[2] + 36, rroof - 20))
+    for (dx, dy) in ((6, -64), (14, -108), (24, -152)):
+        objs.append(ob(B3.smoke_col(1), ru[2] + dx, rroof + dy + 8))
+    base = t[4]
+    roof = L.STRIP_Y + 58
+    objs.append(ob(BO.pad(64), base[2] + 8, roof - 46))
+    hang = BO.shared("hangar")[0]
+    objs.append(ob(hang, base[2] + 84, roof - hang.shape[0]))
+    objs.append(ob(B2.enemy_heli(0, False, "left"), 214, 36))
+    chop = (base[2] + 8 + 16, roof - 34)
+    img, pl = S.compose(M, 0, city, far, objs, (chop[0], chop[1], False, False), [])
+    return img
+
+
+def start_m12():
+    """the M12 base view: the HQ roof is the base: pad, hangar, people waiting, the penthouse, AA nests on the flank roofs (last light)"""
+    M = L.M12
+    segs = [("tower", 4, 26, {2: "flat_ant"}), ("mid", 1, 60), ("tower", 5, 44, {1: "flat_vent", 3: "flat_ac"}), ("mid", 1, 66),
+            ("tower", 10, 64, {i: "pad_bed" for i in range(1, 9)}), ("mid", 3, 60)]
+    city = C.City(segs, seed=22)
+    far = S.far_plane(M, "far_a_0", 200)
+    t = seg(segs)
+    objs = []
+    base = t[4]
+    roof = L.STRIP_Y + 64
+    objs.append(ob(BO.pad(64), base[2] + 6, roof - 46))
+    hang = BO.shared("hangar")[0]
+    objs.append(ob(hang, base[2] + 84, roof - hang.shape[0]))
+    l = t[2]
+    objs.append(on_roof(city, BO.aa_nest(0), l[2] + 40))
+    chop = (base[2] + 6 + 16, roof - 34)
+    img, pl = S.compose(M, 0, city, far, objs, (chop[0], chop[1], False, False), [])
+    return img
+
+
+def scene_d(cam=20):
+    """M10's water crossing: the open-water stretch at the start of the map (columns 0-28, x 0-463): the harbour in 17 rows with a pier, barges, buoys, marker piles, a wake and reflections of lit towers; no beams over the water"""
+    M = L.M10
+    segs = [("sea", MP.CROSSING), ("quayL", 1), ("cont", 2, 2), ("street", 1), ("shed", 4, 78), ("street", 1), ("mid", 20, 62)]
+    city = C.City(segs, seed=44)
+    far = S.far_plane(M, "far_a_0", 20)
+    objs = [ob(B3.crane(), 516, GY - 84), ob(BO.aa_nest(0), 516 + 27, GY - 84 + 14 - 23)]
+    chop = (150, 128, False, False)
+    img, pl = S.compose(M, cam, city, far, objs, chop, [])
+    return img, pl, dict(city=city, objs=objs, beams=[], segs=segs)
+
+
+CARD_BARRACKS = {10: (60, 112, 170, 222), 11: (90, 180), 12: (200, 224)}
+CARD_TICKS = {10: (84, 150, 196), 11: (40, 70, 120, 150), 12: ()}
+
+
 def card(M=None, number=10, name="NIGHT DOCKS", line1="64 HELD ON 4 ROOFS AND DOCKS", line2="SEARCHLIGHTS CALL IN FIRE", cam=0):
-    img = start_scene(M).copy()
+    img = {10: start_scene, 11: lambda *_: start_m11(), 12: lambda *_: start_m12()}[number](M).copy()
     draw_text_center(img, 70, "MISSION %d" % number, CARD_INK)
     draw_text_center(img, 82, name, CARD_INK)
     mx0, my0, mw = 32, 94, 256
@@ -186,18 +250,18 @@ def card(M=None, number=10, name="NIGHT DOCKS", line1="64 HELD ON 4 ROOFS AND DO
         img[y, mx0:mx0 + mw] = L.rgb12(0x112)
     img[my0, mx0:mx0 + mw] = L.rgb12(0x556)
     img[my0 + 11, mx0:mx0 + mw] = L.rgb12(0x556)
-    rng = np.random.RandomState(4)
+    rng = np.random.RandomState(4 + number)
     x = 0
     while x < mw:
         w_ = int(rng.randint(3, 9)); h_ = int(rng.randint(2, 8))
-        if x < 22:
+        if number == 10 and x < 22:
             h_ = 1
         img[my0 + 11 - h_:my0 + 11, mx0 + x:mx0 + x + w_] = L.rgb12(0x335 if (x // 7) % 2 else 0x446)
         x += w_ + int(rng.randint(0, 3))
-    for bx in (60, 112, 170, 222):
+    for bx in CARD_BARRACKS[number]:
         img[my0 + 3:my0 + 9, mx0 + bx:mx0 + bx + 4] = L.rgb12(0xD42)
-    for sx_ in (84, 150, 196):
-        img[my0 + 1:my0 + 4, mx0 + sx_] = L.rgb12(0xBDF)
+    for sx_ in CARD_TICKS[number]:
+        img[my0 + 1:my0 + 4, mx0 + sx_] = L.rgb12(0xBDF if number == 10 else 0xFC3)
     img[my0 + 5:my0 + 11, mx0 + 248:mx0 + 254] = L.rgb12(0x36B)
     for k in range(3):
         img[my0 - 3 + k, mx0 + 245 - k + 2:mx0 + 250 + k - 1] = L.rgb12(0xFC3)

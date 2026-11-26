@@ -37,7 +37,7 @@ class City:
         self.tops, self.fills = bank()
         self.segs = segs
         self.seed = seed
-        self.ncols = sum(s[1] for s in segs)
+        self.ncols = sum((len(s[1]) if s[0] == "sea" else s[1]) for s in segs)
         self.strip = np.zeros((STRIP_H, self.ncols * 16), np.uint8)
         self.surface = [None] * self.ncols
         self.kind = [""] * self.ncols
@@ -45,6 +45,7 @@ class City:
         self.topname = [""] * self.ncols
         self.body_hist = []
         self.body_log = []
+        self.buildings = []
         self._plain = {}
         self._build()
 
@@ -60,7 +61,9 @@ class City:
             for n in cands:
                 tri = tuple(self.body_log[-2:]) + (n,)
                 seen = any(tuple(log[j:j + 3]) == tri for j in range(len(log) - 2))
-                if len(self.body_log) < 2 or not seen:
+                big = tuple(self.body_log[-1:]) + (n,)
+                seen2 = len(self.body_log) >= 1 and any(tuple(self.body_log[-13:][j:j + 2]) == big for j in range(len(self.body_log[-13:]) - 1))
+                if len(self.body_log) < 2 or not (seen or seen2):
                     ok.append(n)
             cands = ok or cands or names
         n = cands[int(L.hash01(col, self.seed, 5) * len(cands)) % len(cands)]
@@ -91,12 +94,25 @@ class City:
     def _build(self):
         col = 0
         for s in self.segs:
-            kind, n = s[0], s[1]
+            kind = s[0]
+            n = len(s[1]) if kind == "sea" else s[1]
             if kind in ("tower", "ruin"):
                 row = s[2]
                 furn = s[3] if len(s) > 3 else {}
+                # a setback: wide towers (5+ columns, roof row >= 30, no pad bed) often carry a taller inner block 6-12 rows higher
+                stepped = (kind == "tower" and n >= 5 and row >= 30 and L.hash01(col, self.seed, 21) < 0.75)
+                d = 6 + int(L.hash01(col, self.seed, 22) * 7)
+                self.buildings.append((col, col + n - 1, row, stepped))
                 for i in range(n):
                     burnt = kind == "ruin"
+                    rrow = max(18, row - d) if (stepped and 1 <= i <= n - 2) else row
+                    if stepped and i in (1, n - 2):
+                        top, fill = ("cornerL", "EL%d" % (int(L.hash01(col, self.seed, 2) * 2))) if i == 1 else ("cornerR", "ER%d" % (int(L.hash01(col, self.seed, 3) * 2)))
+                        self._put(col, top, fill, rrow)
+                        self._plain[col] = True
+                        self.kind[col] = kind
+                        col += 1
+                        continue
                     if i == 0:
                         top, fill = ("cornerL", "EL%d" % (int(L.hash01(col, self.seed, 2) * 2))) if not burnt else ("ruin_a", "BURN0")
                     elif i == n - 1:
@@ -117,7 +133,7 @@ class City:
                         fill = self._body(col, burnt)
                     if i in furn and i in (0, n - 1):
                         top = furn[i]
-                    self._put(col, top, fill, row)
+                    self._put(col, top, fill, rrow)
                     self._plain[col] = top in ("flat", "cornerL", "cornerR")
                     self.kind[col] = kind
                     col += 1
@@ -159,6 +175,26 @@ class City:
                     top = "water_a" if i % 2 == 0 else "water_b"
                     self._put(col, top, "WATER", B.WATER_ROW)
                     self.kind[col] = "water"
+                    col += 1; i += 1
+            elif kind == "sea":
+                seq = s[1] if isinstance(s[1], str) else ""
+                i = 0
+                while i < len(seq):
+                    ch = seq[i]
+                    if ch == "B" and i + 1 < len(seq) and seq[i + 1] == "B":
+                        self._put(col, "boat_a", "WATER", B.WATER_ROW); self._put(col + 1, "boat_b", "WATER", B.WATER_ROW)
+                        self.kind[col] = self.kind[col + 1] = "water"
+                        col += 2; i += 2
+                        continue
+                    if ch in "SsHT":
+                        top, row = {"S": ("ship_bow", 92), "s": ("ship_deck", 86), "H": ("ship_bridge", 66), "T": ("ship_stern", 74)}[ch]
+                        self._put(col, top, "SHIP", row)
+                        self.kind[col] = "water"
+                        col += 1; i += 1
+                        continue
+                    top = {"a": "water_a", "b": "water_b", "c": "water_c", "d": "water_d", "u": "buoy", "p": "pile", "P": "pier_a"}[ch]
+                    self._put(col, top, "WATER", B.WATER_ROW)
+                    self.kind[col] = "pier" if ch == "P" else "water"
                     col += 1; i += 1
             elif kind == "pier":
                 for i in range(n):
@@ -349,14 +385,14 @@ def wisp_colours(M):
 
 
 def wisp_shape(wl, seed):
-    """6 rows of a ragged lens, <= 32 px (two 16 px sprites side by side): -> list of (row, x0, x1, pen) pen 1 light, 2 body, 3 dark"""
+    """8 rows of a ragged lens, <= 64 px (four 16 px sprites 4-7 side by side): -> list of (row, x0, x1, pen) pen 1 light, 2 body, 3 dark"""
     out = []
-    prof = (0.40, 0.75, 1.0, 1.0, 0.75, 0.40)
-    pens = (1, 1, 2, 2, 3, 3)
-    for r in range(6):
+    prof = (0.35, 0.65, 0.90, 1.0, 1.0, 0.90, 0.65, 0.35)
+    pens = (1, 1, 1, 2, 2, 2, 3, 3)
+    for r in range(8):
         w = int(wl * prof[r] * (0.85 + 0.3 * L.hash01(seed, r, 1)))
-        x0 = (wl - w) // 2 + int((L.hash01(seed, r, 2) - 0.5) * 6)
-        out.append((r, max(0, x0), min(32, x0 + w), pens[r]))
+        x0 = (wl - w) // 2 + int((L.hash01(seed, r, 2) - 0.5) * 8)
+        out.append((r, max(0, x0), min(64, x0 + w), pens[r]))
     return out
 
 
@@ -367,19 +403,33 @@ def draw_wisp(img, M, wx, wy, wl, seed):
         for x in range(x0, x1):
             xx = wx + x
             # ragged ends: blue noise eats the last two pixels
-            if (x < x0 + 2 or x > x1 - 3) and L.bn(xx, y) < 0.5:
+            if (x < x0 + 4 or x > x1 - 5) and L.bn(xx, y) < 0.55:
                 continue
             if 0 <= xx < 320 and 24 <= y < 256:
                 img[y, xx] = cols[pen - 1]
 
 
-HAZE_WISPS = [(70, 104, 30, 1), (210, 121, 26, 2), (20, 142, 32, 3), (150, 163, 28, 4)]
+HAZE_WISPS = [(60, 100, 56, 1), (215, 118, 48, 2), (10, 140, 64, 3), (150, 160, 52, 4)]
 
 
 def wisps_at(cam, spec=None):
     """four wisps drifting at 1/8 of the camera (sprite channels 6 and 7 re-positioned by the copper between them: lines 104, 121, 142, 163)"""
     out = []
     for (bx, y, ln, sd) in (spec or HAZE_WISPS):
-        x = (bx - cam // 8 + 16) % 352 - 16
+        x = (bx - cam // 8 + 64) % 384 - 64
         out.append((x, y, ln, sd))
     return out
+
+
+# ---- beam design rule (round 3): the copper grid is 4 px, staggered to 2 px; a beam edge moves tan(angle) px a line, so a stair step lasts 2 / tan(angle) lines
+BEAM_MIN_DEG, BEAM_MAX_DEG = 20.0, 70.0
+
+
+def beam_stair_run(angle_deg):
+    """lines one 2 px stair step of a staggered beam edge lasts at this angle from vertical"""
+    t = math.tan(math.radians(abs(angle_deg)))
+    return 99.0 if t < 1e-6 else 2.0 / t
+
+
+def beam_angle_ok(angle_deg):
+    return BEAM_MIN_DEG <= abs(angle_deg) <= BEAM_MAX_DEG

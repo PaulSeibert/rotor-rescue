@@ -153,7 +153,7 @@ def seg_table(segs):
     """-> [(index, kind, x0, x1, roof_row)] in world pixels"""
     out, x = [], 0
     for i, sg in enumerate(segs):
-        n = sg[1]
+        n = len(sg[1]) if sg[0] == "sea" else sg[1]
         row = sg[2] if len(sg) > 2 and sg[0] in ("tower", "ruin", "shed", "mid") else None
         out.append((i, sg[0], x, x + n * 16, row))
         x += n * 16
