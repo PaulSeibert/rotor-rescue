@@ -1,0 +1,33 @@
+# World 4 searchlight beam spike (docs/W4-BEAM-SPIKE.md): the copper spans' timing. Ctrl+L, W, 0 starts the night level in world 3 with the
+# spans in the list; Ctrl+L, V twice is the probe: on every line 24-160 four WAIT + MOVE edges at 0x44 + k * step (the step grows with the line,
+# 2 colour clocks at line 24 to 32 at line 119, 8 lines a step), colours red, green, blue, then the line's gradient. The screenshots go to
+# tools/check_w4beam.py, which finds where each edge's pixels really changed: the WAIT-to-MOVE latency and the smallest step the copper keeps
+# (3 bitplanes above line 88, 6 below). The probe is the measurement, so it asserts the list and the serial, and the check script the pixels.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x0A
+wait-serial "AGK world 3 loaded" 400
+wait 90
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait 40
+screenshot probe
+wait 5
+regs copper copper
+expect-serial "AGK beam mode=copper"
+expect-serial "AGK beam mode=stipple"
+expect-serial "AGK beam mode=probe"
+expect-serial "world3 copper_used=\d+ copper_max=\d+"
+expect-no-serial "ERR|missing|not built"
+expect-no-dropped-frames

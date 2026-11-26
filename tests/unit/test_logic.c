@@ -7085,53 +7085,55 @@ static void testBeamSlopeSweepsInRange(void) {
 	CHECK(logicBeamSlope(0, 0) == logicBeamSlope(BEAM_SWEEP0, 0));   // periodic
 }
 
-// What the copper can take: every edge on the 4 px grid (even WAIT bytes), inside the window, in order, at least ubGap apart
-static void testBeamHpGridGapAndClamp(void) {
-	tBeam b = {40, 150, 137, 96};              // runs off the right edge
-	for(uint8_t gap = 2; gap <= 8; gap += 2) {
-		for(uint8_t dy = 0; dy < 137; ++dy) {
-			uint8_t hp[BEAM_EDGES];
-			logicBeamHp(&b, dy, gap, hp);
-			for(uint8_t i = 0; i < BEAM_EDGES; ++i) {
-				CHECK((hp[i] & 1) == 0);
-				CHECK(hp[i] >= BEAM_HP_MIN && hp[i] <= BEAM_HP_MAX);
-			}
-			for(uint8_t i = 1; i < BEAM_EDGES; ++i) CHECK(hp[i] >= hp[i - 1]);
-		}
+// The widths the copper's pace allows: even bytes, the core 2 * wc across and the halo wh - wc beyond it, at least the gap of the line's band
+static void testBeamTabKeepsTheCopperPace(void) {
+	tBeam b = {160, 160, 137, 0};
+	static tBeamTab t;
+	logicBeamTab(&b, 12, 24, 64, &t);
+	for(uint8_t i = 0; i < 137; ++i) {
+		uint8_t gap = i < 64 ? 12 : 24;
+		CHECK((t.wc[i] & 1) == 0 && (t.wh[i] & 1) == 0);
+		CHECK(2 * t.wc[i] >= gap);
+		CHECK(t.wh[i] - t.wc[i] >= gap);
 	}
-	// a wide beam in the middle: the gap rule holds between its edges
-	tBeam m = {160, 150, 137, 0};
-	for(uint8_t dy = 0; dy < 137; dy += 7) {
-		uint8_t hp[BEAM_EDGES];
-		logicBeamHp(&m, dy, 4, hp);
-		for(uint8_t i = 1; i < BEAM_EDGES; ++i) CHECK(hp[i] - hp[i - 1] >= 4);
-	}
-	// px 160 is hpos BEAM_HP0 + 80 less the WAIT-to-MOVE latency, on the grid
-	uint8_t hp[BEAM_EDGES];
-	tBeam c = {160, 150, 137, 0};
-	logicBeamHp(&c, 0, 2, hp);
-	int core = (hp[1] + hp[2]) / 2 + BEAM_LAT;
-	CHECK(core >= BEAM_HP0 + 80 - 2 && core <= BEAM_HP0 + 80 + 2);
+	// with the gap off the beam keeps its own widths, which grow along it
+	logicBeamTab(&b, 0, 0, 64, &t);
+	CHECK(t.wc[0] >= t.wc[136] && t.wh[0] >= t.wh[136]);   // line 0 is the tip (dy 136): the wide end
+	CHECK(t.wc[136] == 2 && t.wh[136] == 4);               // px 2 and 8 at the base: the 4 px grid takes them as bytes 2 and 4
 }
 
-// The per-frame bulk path (one call a beam) gives exactly the reference's bytes, with a gap per band and a ceiling per line
-static void testBeamBulkMatchesTheReference(void) {
+// The bulk path against the beam's own geometry: the centre on the 4 px grid, the widths either side, in the window, at most the line's max
+static void testBeamHpLinesFollowTheGeometry(void) {
 	static const int16_t pSlope[] = {-90, -40, 0, 33, 96, 127};
-	uint8_t pMax[BEAM_A_LINES];
+	static uint8_t pMax[BEAM_A_LINES], out[BEAM_A_LINES * BEAM_EDGES];
+	static tBeamTab t;
 	for(uint8_t i = 0; i < BEAM_A_LINES; ++i) pMax[i] = (i == 61 || i == 63 || i == 105) ? 0xCC : BEAM_HP_MAX;
-	static uint8_t out[BEAM_A_LINES * BEAM_EDGES];
 	for(uint8_t s = 0; s < 6; ++s) {
 		tBeam b = {(int16_t)(60 + 40 * s), 160, 137, pSlope[s]};
-		logicBeamHpLines(&b, 4, 8, 64, pMax, out);
+		logicBeamTab(&b, 12, 24, 64, &t);
+		logicBeamHpLines(&b, &t, pMax, out);
 		for(uint8_t i = 0; i < 137; ++i) {
-			uint8_t ref[BEAM_EDGES];
-			logicBeamHp(&b, (uint8_t)(136 - i), i < 64 ? 4 : 8, ref);
-			for(uint8_t k = 0; k < BEAM_EDGES; ++k) {
-				uint8_t want = ref[k] > pMax[i] ? pMax[i] : ref[k];
-				CHECK(out[i * BEAM_EDGES + k] == want);
+			int16_t e[BEAM_EDGES];
+			logicBeamEdges(&b, (uint8_t)(136 - i), e);
+			int cx = (e[1] + e[2]) / 2;                                  // the centre in px
+			int u = (cx + 2 - BEAM_PX_OFF) >> 2;                         // its 4 px cell
+			int c = BEAM_HP0 + 2 * u;
+			int want[4] = {c - t.wh[i], c - t.wc[i], c + t.wc[i], c + t.wh[i]};
+			for(uint8_t k = 0; k < 4; ++k) {
+				int w = want[k] < BEAM_HP_MIN ? BEAM_HP_MIN : want[k] > pMax[i] ? pMax[i] : want[k];
+				CHECK(out[i * 4 + k] == w);
+				CHECK((out[i * 4 + k] & 1) == 0);
+				CHECK(out[i * 4 + k] >= BEAM_HP_MIN && out[i * 4 + k] <= pMax[i]);
 			}
+			for(uint8_t k = 1; k < 4; ++k) CHECK(out[i * 4 + k] >= out[i * 4 + k - 1]);
 		}
 	}
+	// a beam standing at px 160 lands within 2 px of it: hpos BEAM_HP0 + 80 less the offset's half
+	tBeam c = {160, 160, 137, 0};
+	logicBeamTab(&c, 0, 0, 64, &t);
+	logicBeamHpLines(&c, &t, pMax, out);
+	int land = 2 * ((out[136 * 4 + 1] + out[136 * 4 + 2]) / 2 - BEAM_HP0) + BEAM_PX_OFF;
+	CHECK(land >= 158 && land <= 162);
 }
 
 static void testBeamBlend(void) {
@@ -7148,9 +7150,9 @@ int main(void) {
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
 	testBeamSlopeSweepsInRange();
-	testBeamHpGridGapAndClamp();
+	testBeamTabKeepsTheCopperPace();
 	testBeamBlend();
-	testBeamBulkMatchesTheReference();
+	testBeamHpLinesFollowTheGeometry();
 	testBandLayoutTable();
 	testStripStreamsEveryColumn();
 	testW3SurfaceInterpolates();

@@ -11,6 +11,13 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DAMIGA -Wall -Wextra -fomit-frame-pointer")
 # ~4.4 frames a KB against the harness's boot window, tests/memory.agk). `agk profile` maps the code by
 # object file, so for it: agk build -D AGK_GC_SECTIONS=OFF
 option(AGK_GC_SECTIONS "link only the code that is used" ON)
+# The W4 beam spike (branch w4-beam-spike): copper lists with room for the searchlight beams' spans. OFF: the lists as main has them.
+option(W4_BEAM "copper lists with room for the W4 beam spans" ON)
+if(W4_BEAM)
+	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DW4_BEAM=1")
+else()
+	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DW4_BEAM=0")
+endif()
 if(AGK_GC_SECTIONS)
 	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -ffunction-sections -fdata-sections")
 endif()

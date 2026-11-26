@@ -383,11 +383,20 @@ static void chipSqueeze(ULONG ulKb) {
 	else agkPrint("AGK chip squeeze failed\n");
 }
 
+static void beamKey(void);        // (the W4 beam spike, below: Ctrl+L, V cycles copper / stipple / probe / copper; Ctrl+L, A the auto fallback;
+static void beamAutoKey(void);    // Ctrl+L, W, 0 starts world 3's night level with the beams on)
+static void beamStart(void);
+
 __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	static UBYTE s_ubWorldKeyWait;   // Ctrl+L, W: frames left to press 1-6 (a mission, testing)
 	if(keyCheck(KEY_CONTROL) && keyUse(KEY_L)) s_ubSkillKeyWait = 100;
 	if(s_ubWorldKeyWait) {
 		--s_ubWorldKeyWait;
+		if(keyUse(KEY_0)) {
+			s_ubWorldKeyWait = 0;
+			beamStart();
+			return;
+		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
 		for(UBYTE m = 0; m < 9; ++m) {
 			if(keyUse(pMissionKeys[m])) {
@@ -406,6 +415,16 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	if(keyUse(KEY_W)) {
 		s_ubWorldKeyWait = 100;
 		s_ubSkillKeyWait = 0;
+		return;
+	}
+	if(keyUse(KEY_V)) {
+		s_ubSkillKeyWait = 0;
+		beamKey();
+		return;
+	}
+	if(keyUse(KEY_A)) {
+		s_ubSkillKeyWait = 0;
+		beamAutoKey();
 		return;
 	}
 	if(keyUse(KEY_T)) {
@@ -759,11 +778,370 @@ __attribute__((noinline, optimize("Os"))) static void cwSea(tAgkCopWriter *pW, U
 #endif
 }
 
+// ------------------------------------------------- W4 searchlight beams (spike) ---
+// docs/W4-BEAM-SPIKE.md. World 3's night list with spans: two beams as COLOR00 spans, per line a WAIT + MOVE at each of four edges (the
+// left halo, the left core, the right core, the right halo whose MOVE restores the line's gradient colour). Slots are written with the
+// list; each picture the WAIT bytes (the edges, on the copper's 4 px grid) go into the back list, in place. Group 0 is the leftmost beam
+// on a line, group 1 the other (lines 24-110 have both): the groups swap when the beams cross. Also here: the PF1 stipple fallback
+// (blitter lines, pen 4), the probe (known spans for tests/beamprobe.agk), the hit test and the lock.
+#ifndef W4_BEAM
+#define W4_BEAM 1            // CMakeLists.txt: -D W4_BEAM=OFF builds the lists without room for spans (the baseline for the numbers)
+#endif
+#define BEAM_N 2
+static UWORD s_uwBeamLines;   // the last picture's length in raster lines
+#define BEAM_TOP PLAY_TOP
+#define BEAM_COP ((BEAM_A_LINES + BEAM_B_LINES) * 2 * BEAM_EDGES)   // entries: 1,792 (7,168 B a list, two lists)
+#ifndef BEAM_GAP3
+#define BEAM_GAP3 12         // WAIT bytes (colour clocks) a span needs before the next edge, 3 bitplanes (lines 24-87)
+#endif
+#ifndef BEAM_GAP6
+#define BEAM_GAP6 24         // ...6 bitplanes (the far range and the strip)
+#endif
+#define BEAM_SIX_AT 64       // first line index with 6 planes (line 88)
+#define BEAM_HP_SWITCH 0xCC  // last WAIT byte on a line with a plane switch after it (0xD8)
+enum { BM_OFF, BM_COPPER, BM_STIPPLE, BM_PROBE };
+static UBYTE s_ubBeamMode = BM_OFF;   // what the picture shows
+static UBYTE s_ubBeamList;            // the world 3 lists are written with spans (Ctrl+L, V, or W 0)
+static UBYTE s_pBeamListOn[2];        // per list: it has them
+static UBYTE s_ubBeamAuto;            // the frame budget may switch copper to stipple
+static UBYTE s_ubBeamGen;             // a change of colours (mode, lock): every list writes them again
+static UBYTE s_pBeamGenList[2] = {0xFF, 0xFF};
+static UBYTE s_ubBeamLockState;
+static UWORD s_uwBeamLock;            // frames left locked
+static UBYTE s_ubBeamOver;            // consecutive pictures over the budget
+static UWORD s_pBeamSlot[2][2][BEAM_A_LINES];   // [list][group][line from the top]: the group's first span entry, a byte offset into the list
+static UWORD s_pBeamVp[BEAM_A_LINES];           // a WAIT's first word for line i before its horizontal byte: vertical byte, the low bit set
+static tBeamTab s_sBeamTab[BEAM_N];             // each beam's half widths per line
+static UBYTE s_pBeamMax[BEAM_A_LINES];          // line i's last WAIT byte
+static UBYTE s_pBeamOrd[2][BEAM_B_LINES];       // [list][line]: the beam in group 0 (0xFF: not written)
+static UWORD s_pBeamGrad[W3_GRAD_WORDS];        // the night: world 3's gradient layout (sky, sky low, haze, haze low)
+static UWORD s_pBeamHalo[BEAM_N][2][BEAM_A_LINES], s_pBeamCore[BEAM_N][2][BEAM_A_LINES];   // [beam][lock][line]
+static tBeam s_sBeam[BEAM_N] = {{232, BEAM_TOP + BEAM_A_LINES - 1, BEAM_A_LINES, 0}, {64, BEAM_TOP + BEAM_B_LINES - 1, BEAM_B_LINES, 0}};
+// M10 Night Docks (STYLE-world4 section 3): far pens, strip pens (pen 0 unused)
+static const UWORD s_pBeamFarPal[8] = {0, 0x324, 0x435, 0x546, 0x657, 0xA85, 0xFC6, 0xFFD};
+static const UWORD s_pBeamStripPal[8] = {0, 0x011, 0x123, 0x234, 0x456, 0xC93, 0xFC6, 0xFFD};
+#define BEAM_CORE 0xBDF
+#define BEAM_HALO 0x7AD
+#define BEAM_CORE_LOCK 0xFFD
+#define BEAM_HALO_LOCK 0xFC8
+
+static UWORD beamBg(UWORD i) { return i < W3_SKY_LINES ? s_pBeamGrad[i] : s_pBeamGrad[2 * W3_SKY_LINES + i - W3_SKY_LINES]; }
+
+// The night's tables: three stops (sky top, mid, H) over the sky, H to V over the haze (AGA: the 24-bit ramp, split high / low as world 3's)
+__attribute__((noinline, optimize("Os"))) static void beamInit(void) {
+	static UBYTE isDone;
+	if(isDone) return;
+	isDone = 1;
+	UWORD *pSky = s_pBeamGrad, *pSkyLo = pSky + W3_SKY_LINES, *pHaze = pSky + 2 * W3_SKY_LINES, *pHazeLo = pHaze + W3_HAZE_LINES;
+	if(!s_isAga) {
+		logicGradFill(0x002, 0x225, W3_SKY_LINES / 2, pSky);
+		logicGradFill(0x225, 0x965, W3_SKY_LINES / 2, pSky + W3_SKY_LINES / 2);
+		logicGradFill(0x965, 0x321, W3_HAZE_LINES, pHaze);
+	}
+	else {
+		for(UBYTE i = 0; i < W3_SKY_LINES + W3_HAZE_LINES; ++i) {
+			ULONG c;
+			if(i < W3_SKY_LINES / 2) c = logicGrad24(0x001122, 0x222255, i, W3_SKY_LINES / 2);
+			else if(i < W3_SKY_LINES) c = logicGrad24(0x222255, 0xBB7755, (UBYTE)(i - W3_SKY_LINES / 2), W3_SKY_LINES / 2);
+			else c = logicGrad24(0xBB7755, 0x332211, (UBYTE)(i - W3_SKY_LINES), W3_HAZE_LINES);
+			UWORD uwHi = (UWORD)(((c >> 12) & 0xF00) | ((c >> 8) & 0x0F0) | ((c >> 4) & 0x00F));
+			UWORD uwLo = (UWORD)(((c >> 8) & 0xF00) | ((c >> 4) & 0x0F0) | (c & 0x00F));
+			if(i < W3_SKY_LINES) { pSky[i] = uwHi; pSkyLo[i] = uwLo; }
+			else { pHaze[i - W3_SKY_LINES] = uwHi; pHazeLo[i - W3_SKY_LINES] = uwLo; }
+		}
+	}
+	const UWORD uwLines = (UWORD)(W3_SKY_LINES + W3_HAZE_LINES);
+	for(UBYTE b = 0; b < BEAM_N; ++b) {
+		UBYTE ubLines = s_sBeam[b].lines;
+		for(UWORD i = 0; i < ubLines; ++i) {
+			UBYTE t = logicBeamFalloff((UBYTE)(ubLines - 1 - i), ubLines);
+			UWORD bg = beamBg(i);
+			s_pBeamHalo[b][0][i] = logicBeamBlend12(bg, BEAM_HALO, t);
+			s_pBeamCore[b][0][i] = logicBeamBlend12(bg, BEAM_CORE, t);
+			s_pBeamHalo[b][1][i] = logicBeamBlend12(bg, BEAM_HALO_LOCK, t);
+			s_pBeamCore[b][1][i] = logicBeamBlend12(bg, BEAM_CORE_LOCK, t);
+		}
+	}
+	(void)uwLines;
+	for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
+		s_pBeamVp[i] = (UWORD)((((BEAM_TOP + i + s_pView->ubPosY) & 0xFF) << 8) | 1);
+		s_pBeamMax[i] = BEAM_HP_MAX;
+	}
+	for(UBYTE b = 0; b < BEAM_N; ++b) logicBeamTab(&s_sBeam[b], BEAM_GAP3, BEAM_GAP6, BEAM_SIX_AT, &s_sBeamTab[b]);
+	// the plane switches' lines (85, 87 and 129's end): their MOVEs wait after the spans, which end before the switch's WAIT
+	const tBandLayout *pLay = logicBands(W3_WORLD);
+	s_pBeamMax[pLay->b[BK_FAR].y - 3 - BEAM_TOP] = BEAM_HP_SWITCH;
+	s_pBeamMax[pLay->b[BK_FAR].y - 1 - BEAM_TOP] = BEAM_HP_SWITCH;
+	s_pBeamMax[pLay->b[BK_GROUND].y - 1 - BEAM_TOP] = BEAM_HP_SWITCH;
+}
+
+// The slots of line y in a list being written (after the line's gradient MOVE): a group's four WAIT + MOVE pairs, at a byte offset into the list
+static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
+	UWORD i = (UWORD)(y - BEAM_TOP);
+	if(i >= BEAM_A_LINES) return;
+	UWORD uwBg = beamBg(i);
+	for(UBYTE g = 0; g < (i < BEAM_B_LINES ? 2 : 1); ++g) {
+		s_pBeamSlot[ubBfr][g][i] = (UWORD)(pW->uwPos * sizeof(tCopCmd));
+		for(UBYTE k = 0; k < BEAM_EDGES; ++k) {
+			agkCopWait(pW, y, BEAM_HP_MAX);
+			agkCopMove(pW, &g_pCustom->color[0], uwBg);
+		}
+	}
+	if(i < BEAM_B_LINES) s_pBeamOrd[ubBfr][i] = 0xFF;
+}
+
+#define BEAM_SLOT(pList, ubBfr, g, i) ((UWORD *)((UBYTE *)(pList) + s_pBeamSlot[ubBfr][g][i]))
+
+// Line i's colours into the slots of its groups: the beams' (lock or not), the gradient where nothing shows (stipple, off), the probe's
+static void beamLineColors(tCopCmd *pList, UBYTE ubBfr, UWORD i, UBYTE ubFirst) {
+	UWORD uwBg = beamBg(i);
+	for(UBYTE g = 0; g < (i < BEAM_B_LINES ? 2 : 1); ++g) {
+		UBYTE b = g ? (UBYTE)(1 - ubFirst) : ubFirst;
+		UWORD *p = BEAM_SLOT(pList, ubBfr, g, i);
+		UWORD c0 = uwBg, c1 = uwBg, c2 = uwBg;
+		if(s_ubBeamMode == BM_COPPER) {
+			c0 = c2 = s_pBeamHalo[b][s_ubBeamLockState][i];
+			c1 = s_pBeamCore[b][s_ubBeamLockState][i];
+		}
+		else if(s_ubBeamMode == BM_PROBE && !g) { c0 = 0xF00; c1 = 0x0F0; c2 = 0x00F; }
+		p[3] = c0;
+		p[7] = c1;
+		p[11] = c2;
+		p[15] = uwBg;   // (the last edge restores the line's colour)
+	}
+}
+
+// The probe: line i's four edges 0x44 + k * step, the step growing with the line (a band of 8 lines a step)
+static const UBYTE s_pBeamProbeStep[18] = {2, 4, 6, 8, 10, 12, 14, 16,           // lines 24-87 (3 planes): 8 bands
+	8, 12, 16, 20, 24, 28, 32, 36, 40, 44};                                     // lines 88-160 (6 planes): 9-10 bands
+static UBYTE beamProbeStep(UWORD i) { return s_pBeamProbeStep[(UBYTE)(i < BEAM_SIX_AT ? (i >> 3) : (8 + ((i - BEAM_SIX_AT) >> 3)))]; }
+
+// The probe wants every pixel of PF2 transparent so the spans show: the far range and the strip read the blank row (the same fetch)
+static void beamProbeBlank(tCopCmd *pList, UBYTE ubBfr) {
+	const tCopSlots *pSl[2] = {&s_sMtnSlots[0][ubBfr], &s_sStripSlots[ubBfr]};
+	for(UBYTE s = 0; s < 2; ++s) {
+		for(UBYTE p = 0; p < 3; ++p) {
+			copSetMoveVal(&pList[pSl[s]->pPtr[p]].sMove, (ULONG)s_pBlankRow >> 16);
+			copSetMoveVal(&pList[pSl[s]->pPtr[p] + 1].sMove, (ULONG)s_pBlankRow & 0xFFFF);
+		}
+		copSetMoveVal(&pList[pSl[s]->uwCon1 + 1].sMove, (UWORD)-FETCH_BYTES);
+	}
+}
+
+#define BEAM_CLIP(e, mx) ((e) < BEAM_HP_MIN ? BEAM_HP_MIN : (e) > (mx) ? (mx) : (e))
+
+// The two beams' edges into the back list: this is the per-picture cost (a WAIT's first word per edge, a few adds a line). A line's left
+// beam is group 0; the other's edges are no earlier than where it ends.
+__attribute__((noinline, optimize("O2"))) static void beamWrite(tCopCmd *pList, UBYTE ubBfr) {
+	int32_t accA = logicBeamAcc0(&s_sBeam[0]), stepA = logicBeamAccStep(&s_sBeam[0]);
+	int32_t accB = logicBeamAcc0(&s_sBeam[1]), stepB = logicBeamAccStep(&s_sBeam[1]);
+	const UBYTE *pWcA = s_sBeamTab[0].wc, *pWhA = s_sBeamTab[0].wh, *pWcB = s_sBeamTab[1].wc, *pWhB = s_sBeamTab[1].wh;
+	for(UWORD i = 0; i < BEAM_A_LINES; ++i, accA += stepA) {
+		const UWORD uwVp = s_pBeamVp[i];
+		const WORD wMax = s_pBeamMax[i];
+		WORD cA = (WORD)(BEAM_HP0 + ((WORD)(accA >> 16) << 1));
+		UWORD *p0 = BEAM_SLOT(pList, ubBfr, 0, i);
+		if(i >= BEAM_B_LINES) {
+			WORD wc = pWcA[i], wh = pWhA[i];
+			WORD e0 = (WORD)(cA - wh), e1 = (WORD)(cA - wc), e2 = (WORD)(cA + wc), e3 = (WORD)(cA + wh);
+			if(e0 < BEAM_HP_MIN || e3 > wMax) { e0 = BEAM_CLIP(e0, wMax); e1 = BEAM_CLIP(e1, wMax); e2 = BEAM_CLIP(e2, wMax); e3 = BEAM_CLIP(e3, wMax); }
+			p0[0] = (UWORD)(uwVp + e0);
+			p0[4] = (UWORD)(uwVp + e1);
+			p0[8] = (UWORD)(uwVp + e2);
+			p0[12] = (UWORD)(uwVp + e3);
+			continue;
+		}
+		WORD cB = (WORD)(BEAM_HP0 + ((WORD)(accB >> 16) << 1));
+		accB += stepB;
+		UBYTE ubFirst = cA <= cB ? 0 : 1;
+		WORD cF = ubFirst ? cB : cA, cS = ubFirst ? cA : cB;
+		WORD wcF = ubFirst ? pWcB[i] : pWcA[i], whF = ubFirst ? pWhB[i] : pWhA[i];
+		WORD wcS = ubFirst ? pWcA[i] : pWcB[i], whS = ubFirst ? pWhA[i] : pWhB[i];
+		WORD e0 = (WORD)(cF - whF), e1 = (WORD)(cF - wcF), e2 = (WORD)(cF + wcF), e3 = (WORD)(cF + whF);
+		if(e0 < BEAM_HP_MIN || e3 > wMax) { e0 = BEAM_CLIP(e0, wMax); e1 = BEAM_CLIP(e1, wMax); e2 = BEAM_CLIP(e2, wMax); e3 = BEAM_CLIP(e3, wMax); }
+		p0[0] = (UWORD)(uwVp + e0);
+		p0[4] = (UWORD)(uwVp + e1);
+		p0[8] = (UWORD)(uwVp + e2);
+		p0[12] = (UWORD)(uwVp + e3);
+		UWORD *p1 = BEAM_SLOT(pList, ubBfr, 1, i);
+		WORD f0 = (WORD)(cS - whS), f1 = (WORD)(cS - wcS), f2 = (WORD)(cS + wcS), f3 = (WORD)(cS + whS);
+		f0 = BEAM_CLIP(f0, wMax); f1 = BEAM_CLIP(f1, wMax); f2 = BEAM_CLIP(f2, wMax); f3 = BEAM_CLIP(f3, wMax);
+		if(f0 < e3) f0 = e3;
+		if(f1 < e3) f1 = e3;
+		if(f2 < e3) f2 = e3;
+		if(f3 < e3) f3 = e3;
+		p1[0] = (UWORD)(uwVp + f0);
+		p1[4] = (UWORD)(uwVp + f1);
+		p1[8] = (UWORD)(uwVp + f2);
+		p1[12] = (UWORD)(uwVp + f3);
+		if(s_pBeamOrd[ubBfr][i] != ubFirst) {
+			s_pBeamOrd[ubBfr][i] = ubFirst;
+			beamLineColors(pList, ubBfr, i, ubFirst);
+		}
+	}
+}
+
+// Each picture: the back list's edges (and the colours when they changed)
+__attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
+	if(!s_pBeamListOn[ubBfr]) return;
+	if(s_pBeamGenList[ubBfr] != s_ubBeamGen) {
+		s_pBeamGenList[ubBfr] = s_ubBeamGen;
+		for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
+			UBYTE ubFirst = i < BEAM_B_LINES && s_pBeamOrd[ubBfr][i] != 0xFF ? s_pBeamOrd[ubBfr][i] : 0;
+			beamLineColors(pList, ubBfr, i, ubFirst);
+		}
+	}
+	if(s_ubBeamMode == BM_PROBE) {
+		for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
+			UWORD *p0 = BEAM_SLOT(pList, ubBfr, 0, i);
+			UBYTE step = beamProbeStep(i);
+			UWORD hp = 0x44;
+			for(UBYTE k = 0; k < BEAM_EDGES; ++k, hp = (UWORD)(hp + step)) p0[4 * k] = (UWORD)(s_pBeamVp[i] + (hp > s_pBeamMax[i] ? s_pBeamMax[i] : hp));
+			if(i < BEAM_B_LINES) {
+				UWORD *p1 = BEAM_SLOT(pList, ubBfr, 1, i);
+				for(UBYTE k = 0; k < BEAM_EDGES; ++k) p1[4 * k] = (UWORD)(s_pBeamVp[i] + BEAM_HP_MAX);
+			}
+		}
+		return;
+	}
+	if(s_ubBeamMode == BM_COPPER) beamWrite(pList, ubBfr);
+}
+
+// PF1 stipple fallback: dotted blitter lines in pen 4 (plane 2 alone: the sky's PF1 is empty), five a beam; what each buffer showed is
+// erased with the same lines. No copper, but it covers towers and reads as a dusty beam.
+#define STIP_LINES 5
+static WORD s_pStipLine[2][BEAM_N][STIP_LINES][4];
+static UBYTE s_pStipOn[2];
+static const UWORD s_pStipPat[STIP_LINES] = {0x8888, 0xAAAA, 0xEEEE, 0xAAAA, 0x8888};
+
+// clip a line to x in [wMin, wMax] along itself: 0 if none of it is inside
+static UBYTE stipClip(WORD *pL, WORD wMin, WORD wMax) {
+	for(UBYTE e = 0; e < 2; ++e) {
+		WORD *a = pL + 2 * e, *o = pL + 2 * (1 - e);
+		if(a[0] < wMin || a[0] > wMax) {
+			WORD wLim = a[0] < wMin ? wMin : wMax;
+			if(o[0] == a[0] || (o[0] < wMin && a[0] < wMin) || (o[0] > wMax && a[0] > wMax)) return 0;
+			a[1] = (WORD)(o[1] + (LONG)(a[1] - o[1]) * (wLim - o[0]) / (a[0] - o[0]));
+			a[0] = wLim;
+		}
+	}
+	return 1;
+}
+
+__attribute__((noinline)) static void beamStipple(UBYTE ubBfr) {
+	tBitMap *pBm = s_pFb[ubBfr];
+	if(s_pStipOn[ubBfr]) {
+		for(UBYTE b = 0; b < BEAM_N; ++b)
+			for(UBYTE l = 0; l < STIP_LINES; ++l) {
+				WORD *p = s_pStipLine[ubBfr][b][l];
+				if(p[0] != p[2] || p[1] != p[3]) blitLinePlane(pBm, p[0], p[1], p[2], p[3], 2, s_pStipPat[l], BLIT_LINE_MODE_ERASE, 0);
+				p[0] = p[2] = p[1] = p[3] = 0;
+			}
+		s_pStipOn[ubBfr] = 0;
+	}
+	if(s_ubBeamMode != BM_STIPPLE) return;
+	for(UBYTE b = 0; b < BEAM_N; ++b) {
+		const tBeam *pB = &s_sBeam[b];
+		int16_t e0[BEAM_EDGES], e1[BEAM_EDGES];
+		logicBeamEdges(pB, 0, e0);
+		logicBeamEdges(pB, (UBYTE)(pB->lines - 1), e1);
+		WORD wTipY = (WORD)(pB->yBase - pB->lines + 1);
+		const WORD pBase[STIP_LINES] = {e0[0], e0[1], (WORD)((e0[1] + e0[2]) / 2), e0[2], e0[3]};
+		const WORD pTip[STIP_LINES] = {e1[0], e1[1], (WORD)((e1[1] + e1[2]) / 2), e1[2], e1[3]};
+		for(UBYTE l = 0; l < STIP_LINES; ++l) {
+			WORD pL[4] = {pBase[l], pB->yBase, pTip[l], wTipY};
+			if(!stipClip(pL, -40, SCREEN_W + 56)) continue;
+			pL[0] += FB_X0; pL[2] += FB_X0;
+			blitLinePlane(pBm, pL[0], pL[1], pL[2], pL[3], 2, s_pStipPat[l], BLIT_LINE_MODE_OR, 0);
+			for(UBYTE c = 0; c < 4; ++c) s_pStipLine[ubBfr][b][l][c] = pL[c];
+		}
+	}
+	s_pStipOn[ubBfr] = 1;
+}
+
+static const char *const s_pBeamModeName[4] = {"off", "copper", "stipple", "probe"};
+static UBYTE s_pStripLive[2];       // (below)
+static void beamSetMode(UBYTE ubMode) {
+	if(ubMode != s_ubBeamMode) ++s_ubBeamGen;
+	if(s_ubBeamMode == BM_PROBE && ubMode != BM_PROBE) s_pStripLive[0] = s_pStripLive[1] = 0xFF;   // (the probe blanked the strip: its pointers again)
+	s_ubBeamMode = ubMode;
+	agkPrint("AGK beam mode=");
+	agkPrint(s_pBeamModeName[ubMode]);
+	agkPrint("\n");
+}
+
+// Ctrl+L, V: spans in the world 3 lists (a rewrite of both, once), then copper -> stipple -> probe -> off
+static void beamKey(void) {
+#if !W4_BEAM
+	agkPrint("AGK beam not built\n");
+	return;
+#endif
+	beamInit();
+	if(!s_ubBeamList) {
+		s_ubBeamList = 1;
+		beamSetMode(BM_COPPER);
+		agkPerfSkip();
+		return;
+	}
+	beamSetMode((UBYTE)((s_ubBeamMode + 1) & 3));
+}
+
+static void beamAutoKey(void) {
+	s_ubBeamAuto = !s_ubBeamAuto;
+	s_ubBeamOver = 0;
+	agkState("beam auto", s_ubBeamAuto);
+	agkEnd();
+}
+
+// Ctrl+L, W, 0: the night level (world 3's mission 7 behind its card) with the beams on
+static void beamStart(void) {
+#if !W4_BEAM
+	agkPrint("AGK beam not built\n");
+	return;
+#endif
+	beamInit();
+	s_ubBeamList = 1;
+	s_ubBeamAuto = 0;   // (Ctrl+L, A arms the frame budget's fallback)
+	beamSetMode(BM_COPPER);
+	logicStartAt(&s_sGame, W3_WORLD, 0);
+	agkState("start world", W3_WORLD + 1);
+	agkState("mission", 7);
+	agkEnd();
+}
+
+// Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
+static void beamLogic(UWORD uwLines) {
+	if(!s_ubBeamList || s_ubWorld != W3_WORLD || s_sGame.world != s_ubWorld) return;
+	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_sGame.frame, b);
+	if(s_uwBeamLock && !--s_uwBeamLock) {
+		s_ubBeamLockState = 0;
+		++s_ubBeamGen;
+	}
+	if(s_ubBeamMode != BM_COPPER && s_ubBeamMode != BM_STIPPLE) return;
+	if(s_ubBeamAuto && s_ubBeamMode == BM_COPPER) {
+		// over 95 % of the frame (297 lines of 313) four pictures running: the stipple takes over
+		if(uwLines > 297) { if(++s_ubBeamOver >= 4) { beamSetMode(BM_STIPPLE); agkPrint("AGK beam fallback stipple\n"); } }
+		else s_ubBeamOver = 0;
+	}
+	if(s_sGame.state != GS_PLAY || s_uwBeamLock) return;
+	WORD wX = (WORD)(s_sGame.chop.x - s_sGame.cam), wY = (WORD)(s_sGame.chop.y - 10);
+	for(UBYTE b = 0; b < BEAM_N; ++b) {
+		if(logicBeamHit(&s_sBeam[b], wX, wY)) {
+			s_uwBeamLock = 90;
+			s_ubBeamLockState = 1;
+			++s_ubBeamGen;
+			agkPrint("AGK beam caught\n");
+			return;
+		}
+	}
+}
+
 // World 3's copper (docs/STYLE-world3.md section 2): the sky down to line 129 (a COLOR00 MOVE a line), PF2 from blank to the far range
 // at line 87 (its palette, slot 0, loads in the vertical blank: M7 has no ceiling strip yet), the strip's palette at the start of line 129
 // (the far range's bare last row), PF2 to the strip at its end, then the strip from line 130 with the haze behind it: COLOR00 a line.
 __attribute__((noinline, optimize("Os"))) static void cwWorld3(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission, const tBitMap *pFb, const tBandLayout *pLay) {
-	const UWORD *pG = s_pW3Grad + s_pW3GradOffs[ubMission];
+	const UBYTE isBeam = s_pBeamListOn[ubBfr];
+	const UWORD *pG = isBeam ? s_pBeamGrad : s_pW3Grad + s_pW3GradOffs[ubMission];
 	const UWORD *pH = pG + 2 * W3_SKY_LINES;
 	const UWORD uwFarY = pLay->b[BK_FAR].y, uwStripY = pLay->b[BK_GROUND].y;
 	ULONG ulFbFarRow = (UWORD)((UWORD)(uwFarY * FB_ROW_BYTES) + FB_FETCH_OFFS);   // (16-bit maths: the row is under 64 KB)
@@ -773,6 +1151,7 @@ __attribute__((noinline, optimize("Os"))) static void cwWorld3(tAgkCopWriter *pW
 		s_pSkySlot[ubBfr][y - PLAY_TOP] = pW->uwPos;
 		if(s_isAga) cwSky24(pW, pG[y - PLAY_TOP], pG[W3_SKY_LINES + y - PLAY_TOP]);
 		else agkCopMove(pW, &g_pCustom->color[0], pG[y - PLAY_TOP]);
+		if(isBeam && y != uwStripY - 1) cwBeamSpans(pW, ubBfr, y);   // (line 129's come after its palette block)
 		if(y == uwFarY - 3) {
 			// BPL4-6 aren't fetched yet: the far range's planes 2-3 early, PF1's third plane
 			agkCopWait(pW, y, SWITCH_WAIT_X);
@@ -795,18 +1174,21 @@ __attribute__((noinline, optimize("Os"))) static void cwWorld3(tAgkCopWriter *pW
 	}
 	agkCopWait(pW, uwStripY - 1, 0);
 	s_pPalSlot[ubBfr][1] = pW->uwPos;
-	for(UBYTE i = 1; i < 8; ++i) cwReg(pW, (UWORD)(REG_COLOR00 + 2 * (8 + i)), g_pW3StripPal[ubMission][i]);
+	for(UBYTE i = 1; i < 8; ++i) cwReg(pW, (UWORD)(REG_COLOR00 + 2 * (8 + i)), isBeam ? s_pBeamStripPal[i] : g_pW3StripPal[ubMission][i]);
+	if(isBeam) cwBeamSpans(pW, ubBfr, uwStripY - 1);   // (the palette block ran at the line's start; the switch below is at its end)
 	s_sStripSlots[ubBfr] = cwBand(pW, uwStripY, &s_sStrip);
 	for(UWORD j = 0; j < W3_HAZE_LINES; ++j) {
 		agkCopWait(pW, uwStripY + j, 0);
 		if(!j) s_uwHazeSlot[ubBfr] = pW->uwPos;
 		if(s_isAga) cwSky24(pW, pH[j], pH[W3_HAZE_LINES + j]);
 		else cwReg(pW, REG_COLOR00, pH[j]);
+		if(isBeam) cwBeamSpans(pW, ubBfr, (UWORD)(uwStripY + j));
 	}
 }
 
 // A new mission in world 3: the same layout, the sky, the haze and the two PF2 palettes patched
 __attribute__((noinline, optimize("Os"))) static void w3Mission(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission) {
+	if(s_pBeamListOn[ubBfr]) return;   // (the spike's night list has its own colours)
 	const UWORD *pG = s_pW3Grad + s_pW3GradOffs[ubMission];
 	for(UBYTE y = 0; y < W3_SKY_LINES; ++y) {
 		UWORD i = s_pSkySlot[ubBfr][y];
@@ -1228,6 +1610,10 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	// the world's tables (world 2: STYLE-world2's sky, palettes and bands; the title is world 1's)
 	UBYTE isW3 = !isTitle && s_ubWorld == W3_WORLD;
 	UBYTE isW2 = !isTitle && s_ubWorld == 1;
+	if(!isTitle) {
+		s_pBeamListOn[ubBfr] = isW3 && s_ubBeamList;   // (the spike: spans, and the night's colours, in this list)
+		s_pBeamGenList[ubBfr] = 0xFF;
+	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
 	const UWORD *pSkyDots = isW3 ? g_pW3SkyDotPal[ubMission] : isW2 ? g_pW2SkyDotPal[ubMission] : g_pMissionSkyDotPal[ubMission];
@@ -1258,7 +1644,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	agkCopMove(&sW, &g_pCustom->color[0], s_pHudBg[0]);
 	agkCopMove(&sW, &g_pCustom->color[HUD_INK], s_pHudInk[0]);
 	if(!isTitle) s_pPalSlot[ubBfr][0] = sW.uwPos;
-	if(!isTitle) cwPf2Palette(&sW, isW3 ? g_pW3FarPal[ubMission] : isW2 ? g_pW2CloudPal[ubMission] : g_pMissionCloudPal[ubMission]);   // PF2 shows nothing until the clouds
+	if(!isTitle) cwPf2Palette(&sW, isW3 ? (s_pBeamListOn[ubBfr] ? s_pBeamFarPal : g_pW3FarPal[ubMission]) : isW2 ? g_pW2CloudPal[ubMission] : g_pMissionCloudPal[ubMission]);   // PF2 shows nothing until the clouds
 	cwHudPanel(&sW);
 
 	// After the HUD: the frame buffer, still 3 planes; the ink back to PF1's colour 4
@@ -1607,7 +1993,7 @@ __attribute__((noinline, optimize("Os"))) static void w2Update(tCopCmd *pList, U
 }
 
 // World 3's bands for the back list: the strip every picture, the far range (1/4 speed) when the camera moved
-__attribute__((noinline, optimize("Os"))) static void w3Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
+__attribute__((noinline, optimize("Os"))) static void w3Bands(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
 	stripUpdate(pList, ubBfr, wCam);
 	if(wCam == *pCamShown) return;
 	*pCamShown = wCam;
@@ -1619,6 +2005,14 @@ __attribute__((noinline, optimize("Os"))) static void w3Update(tCopCmd *pList, U
 	bandSet(pList, &s_sMtnSlots[0][ubBfr], &s_sW3Far, s_uwMtnX);
 	s_uwMtnCon1 = (UWORD)(logicScrollDelay(s_uwMtnX) << 4);
 	s_uwMtnX4 = (UWORD)(s_uwMtnX << 2);
+}
+
+// (the W4 beam spike's work on the back list: the spans, the stipple, the probe's blank bands, after the bands')
+static void w3Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
+	w3Bands(pList, ubBfr, wCam, pCamShown);
+	beamFrame(pList, ubBfr);
+	if(s_ubBeamList) beamStipple(ubBfr);
+	if(s_ubBeamMode == BM_PROBE && s_pBeamListOn[ubBfr]) beamProbeBlank(pList, ubBfr);
 }
 
 // The back list: the jump to the title list or not; this mission's colours
@@ -1634,6 +2028,10 @@ __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 	if(isTitle != s_pListTitle[ubBfr]) {
 		s_pListTitle[ubBfr] = isTitle;
 		copperJump(pList, ubBfr, isTitle);
+	}
+	if(!isTitle && s_sGame.world == s_ubWorld && s_ubWorld == W3_WORLD && s_ubBeamList && !s_pBeamListOn[ubBfr]) {
+		s_pListMission[ubBfr] = 0xFF;   // (the spike: this list is written again, with the beams' slots)
+		if(!s_ubRasterOff) agkPerfSkip();
 	}
 	if(isTitle && !s_ubRasterOff) {
 		// (the game list waits for the game: a new mission's colours are a patch then)
@@ -4052,6 +4450,9 @@ __attribute__((optimize("Os"))) void genericCreate(void) {   // (startup: small 
 		UWORD uwW3 = s_isAga ? W3_COP_AGA : W3_COP_OCS;
 		if(uwW3 > s_uwCopCount) s_uwCopCount = uwW3;
 	}
+#if W4_BEAM
+	s_uwCopCount = (UWORD)(s_uwCopCount + BEAM_COP);   // (the W4 beam spike: room for the beams' spans in both lists; a build without it: -D W4_BEAM=OFF)
+#endif
 	s_pView = viewCreate(0,
 		TAG_VIEW_GLOBAL_PALETTE, 1,
 		TAG_VIEW_COPLIST_MODE, VIEW_COPLIST_MODE_RAW,
@@ -4329,6 +4730,7 @@ void genericProcess(void) {
 
 	tInput sIn;
 	readInput(&sIn);
+	if(s_uwBeamLock) sIn.dx = sIn.dy = sIn.fire = sIn.fire2 = 0;   // (a beam has the chopper)
 	{
 		UBYTE ubKey = isEntry ? hiKeyPoll() : HI_KEY_NONE;
 		sIn.key = ubKey == HI_KEY_NONE ? 0 : ubKey;
@@ -4392,6 +4794,7 @@ void genericProcess(void) {
 	agkBlitqPoll();
 	objectsQueue(ubBfr);
 	agkBlitqPoll();
+	beamLogic(s_uwBeamLines);
 	copperUpdate(ubBfr);
 	agkBlitqPoll();
 	chopperUpdate(ubBfr);
@@ -4420,6 +4823,10 @@ void genericProcess(void) {
 	}
 	copProcessBlocks();
 	s_ulSwapVbl = timerGet();
+	{
+		ULONG ulVbls = s_ulSwapVbl - s_ulFrameVbl;   // (this picture's length in raster lines, for the beam spike's budget)
+		s_uwBeamLines = (UWORD)((ulVbls >= 2 ? 626 : ulVbls ? 313 : 0) + getRayPos().bfPosY);
+	}
 	agkPerfEnd();
 	// What isn't in the picture, after its swap (the deadline is the swap before
 	// the vertical blank): the sounds this picture's events start and the serial

@@ -4115,18 +4115,31 @@ int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam) {
 	return (int16_t)(pLo[ubBeam] + (int16_t)((tri * (uint16_t)(pHi[ubBeam] - pLo[ubBeam])) >> 8));
 }
 
-void logicBeamHp(const tBeam *pBeam, uint8_t ubDy, uint8_t ubGap, uint8_t *pHp) {
-	int16_t e[BEAM_EDGES], h[BEAM_EDGES];
-	logicBeamEdges(pBeam, ubDy, e);
-	for(uint8_t i = 0; i < BEAM_EDGES; ++i) {
-		int16_t px = e[i] < 0 ? 0 : e[i] > SCREEN_W ? SCREEN_W : e[i];
-		h[i] = (int16_t)(BEAM_HP0 + (((px + 2) >> 2) << 1) - BEAM_LAT);
+// The widths in WAIT bytes (colour clocks, 2 px each, on the 4 px grid = even): the core's and the halo's half widths from the px ones,
+// then the copper's pace: the core at least ubGap across, the halo ubGap beyond it (ubGap3 above line index ubSixAt, ubGap6 from it)
+void logicBeamTab(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, tBeamTab *pTab) {
+	for(uint8_t i = 0; i < pBeam->lines; ++i) {
+		uint8_t dy = (uint8_t)(pBeam->lines - 1 - i), gap = i < ubSixAt ? ubGap3 : ubGap6;
+		int16_t wc = (int16_t)((beamHc(dy) + 2) >> 2 << 1), wh = (int16_t)((beamHh(dy) + 2) >> 2 << 1);
+		int16_t wcMin = (int16_t)((gap + 3) >> 1 & ~1);   // (the core is 2 * wc across)
+		if(wc < wcMin) wc = wcMin;
+		if(wh < wc + gap) wh = (int16_t)(wc + gap);
+		pTab->wc[i] = (uint8_t)wc;
+		pTab->wh[i] = (uint8_t)wh;
 	}
-	// the copper's pace: a span can't end sooner than ubGap after it began; the core stays, the halos give way
-	if(h[2] < h[1] + ubGap) h[2] = (int16_t)(h[1] + ubGap);
-	if(h[0] > h[1] - ubGap) h[0] = (int16_t)(h[1] - ubGap);
-	if(h[3] < h[2] + ubGap) h[3] = (int16_t)(h[2] + ubGap);
-	for(uint8_t i = 0; i < BEAM_EDGES; ++i) pHp[i] = (uint8_t)(h[i] < BEAM_HP_MIN ? BEAM_HP_MIN : h[i] > BEAM_HP_MAX ? BEAM_HP_MAX : h[i]);
+}
+
+// All of a beam's lines at once, 4 bytes each (the reference of the per-picture loop in main.c, which uses the same inlines):
+// the centre on the 4 px grid, the widths either side, every edge inside the window and the line's own last byte
+void logicBeamHpLines(const tBeam *pBeam, const tBeamTab *pTab, const uint8_t *pMax, uint8_t *pOut) {
+	int32_t acc = logicBeamAcc0(pBeam);
+	const int32_t step = logicBeamAccStep(pBeam);
+	for(uint8_t i = 0; i < pBeam->lines; ++i, acc += step, pOut += BEAM_EDGES) {
+		int16_t c = logicBeamCentre(acc);
+		int16_t e[BEAM_EDGES];
+		logicBeamClamp(c, pTab->wc[i], pTab->wh[i], pMax[i], e);
+		pOut[0] = (uint8_t)e[0]; pOut[1] = (uint8_t)e[1]; pOut[2] = (uint8_t)e[2]; pOut[3] = (uint8_t)e[3];
+	}
 }
 
 COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
@@ -4142,25 +4155,4 @@ COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
 COLD uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines) {
 	if(!ubLines) return 255;
 	return (uint8_t)(255 - (uint16_t)((uint16_t)ubDy * 159u / ubLines));
-}
-
-void logicBeamHpLines(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, const uint8_t *pMax, uint8_t *pOut) {
-	int16_t acc = (int16_t)((int16_t)(pBeam->lines - 1) * pBeam->slope);   // dy * slope, one slope less a line
-	const int16_t x0 = pBeam->x0, slope = pBeam->slope;
-	uint8_t dy = (uint8_t)(pBeam->lines - 1);
-	for(uint8_t i = 0; i < pBeam->lines; ++i, --dy, acc = (int16_t)(acc - slope), pOut += BEAM_EDGES) {
-		int16_t cx = (int16_t)(x0 + (acc >> 6)), hc = beamHc(dy), hh = beamHh(dy);
-		int16_t e[BEAM_EDGES] = {(int16_t)(cx - hh), (int16_t)(cx - hc), (int16_t)(cx + hc), (int16_t)(cx + hh)};
-		int16_t h[BEAM_EDGES];
-		for(uint8_t k = 0; k < BEAM_EDGES; ++k) {
-			int16_t px = e[k] < 0 ? 0 : e[k] > SCREEN_W ? SCREEN_W : e[k];
-			h[k] = (int16_t)(BEAM_HP0 - BEAM_LAT + (((px + 2) & ~3) >> 1));
-		}
-		uint8_t gap = i < ubSixAt ? ubGap3 : ubGap6;
-		if(h[2] < h[1] + gap) h[2] = (int16_t)(h[1] + gap);
-		if(h[0] > h[1] - gap) h[0] = (int16_t)(h[1] - gap);
-		if(h[3] < h[2] + gap) h[3] = (int16_t)(h[2] + gap);
-		int16_t hi = pMax[i];
-		for(uint8_t k = 0; k < BEAM_EDGES; ++k) pOut[k] = (uint8_t)(h[k] < BEAM_HP_MIN ? BEAM_HP_MIN : h[k] > hi ? hi : h[k]);
-	}
 }
