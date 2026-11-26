@@ -1,7 +1,7 @@
 """python check_world4.py : the gates for the World 4 style pass (no network). Exit 1 on any FAIL."""
 import sys
 import numpy as np
-import w4lib as L, w4bank as B, w4city as C, w4scene as S, w4scenes as SC, w4maps as MP
+import w4lib as L, w4bank as B, w4city as C, w4scene as S, w4scenes as SC, w4maps as MP, rhythm as RH
 
 fails = 0
 
@@ -15,9 +15,9 @@ def ok(cond, msg, info=""):
 
 tops, fills = C.bank()
 ok(len(tops) <= 40, "top tiles <= 40", "(%d)" % len(tops))
-ok(len(fills) <= 20, "fills <= 20 (round 2: 10 body variants)", "(%d)" % len(fills))
+ok(len(fills) <= 24, "fills <= 24 (10 body variants, SHIP, WATER with stored row ranges)", "(%d)" % len(fills))
 ok(B.NBODY >= 10, "body variants >= 10", "(%d)" % B.NBODY)
-ok(all(not tops[n][:15].any() or n in ("quayL", "quayR") for n in ("water_a", "water_b")), "water tiles start at tile row 15: 9 tile rows + 8 fill rows = 17 rows of harbour")
+ok(all(not tops[n][:15].any() or n in ("quayL", "quayR") for n in ("water_a", "water_b", "water_c", "water_d")), "water tiles start at tile row 15: 9 tile rows + 8 fill rows = 17 rows of harbour")
 ok(all(a.max() <= 7 and a.shape == (24, 16) for a in tops.values()), "tops: pens 0-7, 16 x 24")
 ok(all(a.max() <= 7 and a.shape == (126, 16) for a in fills.values()), "fills: pens 0-7, 16 x 126")
 ok(all(a[B.FIRST:].min() >= 0 for a in fills.values()), "fills defined")
@@ -55,6 +55,12 @@ for key, mi in (("m10", 0), ("m11", 1), ("m12", 2)):
     log = city.body_log
     rep = sum(1 for j in range(len(log)) if j >= 3 and any(tuple(log[k:k + 3]) == tuple(log[j - 2:j + 1]) for k in range(max(0, j - 22), j - 2)))
     ok(rep <= 1, "%s no body-fill column triple repeats inside 22 body columns" % key, "(%d repeats of %d body columns, %d variants used)" % (rep, len(log), len(set(log))))
+    st = RH.body_periodic_streak(city)
+    ok(st <= 1, "%s rhythm: no periodic body run (no repeated body bigram at any lag 2-12)" % key, "(longest streak %d)" % st)
+    dl = RH.neighbour_roof_delta(city)
+    ok(dl >= 4, "%s rhythm: neighbouring towers differ in roof height by >= 4 rows" % key, "(min %d)" % dl)
+    sb, n5 = RH.setbacks(city)
+    ok(sb * 4 >= n5, "%s rhythm: at least a quarter of the wide towers have a setback" % key, "(%d of %d)" % (sb, n5))
     # solid areas: any 8x8 window of one non-zero pen in the strip (windows, walls); count windows, report share
     s = city.strip
     cnt = 0
@@ -119,6 +125,7 @@ for name, fn in (("A", lambda: SC.scene_a(0)), ("B", lambda: SC.scene_b(0)), ("C
     for b in beams:
         sp = b.spans(M)
         ok(all(x0 % 4 == 0 and x1 % 4 == 0 for v in sp.values() for (x0, x1, _) in v), "scene %s beam edges on the 4 px copper grid" % name)
+        ok(C.beam_angle_ok(b.ang), "scene %s beam angle %.0f inside the design rule 20-70 degrees from vertical" % (name, b.ang))
         n = len(sp)
         ok(n * 8 * 4 <= 4600, "scene %s beam copper cost" % name, "(%d lines, %d bytes core+halo)" % (n, n * 8 * 4))
 print("FAILS", fails)

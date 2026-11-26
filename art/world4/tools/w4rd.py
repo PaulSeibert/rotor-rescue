@@ -14,10 +14,12 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 W3 = os.path.normpath(os.path.join(HERE, ".."))
 RAW = os.path.join(W3, "raw")
-LOG = os.path.join(W3, "spend.log")
+LOG = os.path.join(W3, "spend.log")          # the ledger: CSV date,game,world,round,model,purpose,usd,balance_after
+DETAIL = os.path.join(W3, "spend-detail.tsv")   # name, style, size, n, seed, cost, balance, prompt
+ROUND = os.environ.get("W4_ROUND", "3")
 API = "https://api.retrodiffusion.ai/v2"
 CRED = r"\\wsl.localhost\Ubuntu-24.04\home\amiga\.config\agk\credentials"
-CAP = 2.10   # 1.32 spent in rounds 1-2 + 1.50 hard cap for the round-3 job (balance 5.03 at its start)
+CAP = 2.08  # 1.08 spent in rounds 1-2 + 1.00 hard cap for round 3 (balance 3.71 at its start)   # 1.32 spent in rounds 1-2 + 1.50 hard cap for the round-3 job (balance 5.03 at its start)
 
 
 def key():
@@ -58,8 +60,9 @@ def spent():
     t = 0.0
     if os.path.exists(LOG):
         for l in open(LOG):
-            if l.strip() and not l.startswith("#"):
-                t += float(l.split("\t")[5])
+            p = l.strip().split(",")
+            if len(p) >= 8 and p[0] != "date":
+                t += float(p[6])
     return t
 
 
@@ -101,7 +104,10 @@ def gen(name, prompt, style, w, h, n, seed, **kw):
             p = os.path.join(RAW, "%s_%d.png" % (name, i))
             open(p, "wb").write(base64.b64decode(bb)); outs.append(p)
         real, rem = res.get("balance_cost"), res.get("remaining_balance")
+        import datetime
         with open(LOG, "a") as f:
+            f.write("%s,rotor-rescue,4,%s,%s,%s,%s,%s\n" % (datetime.date.today().isoformat(), ROUND, style, name + " " + prompt[:60].replace(",", ";"), real, rem))
+        with open(DETAIL, "a") as f:
             f.write("\t".join(str(x) for x in (name, style, "%dx%d" % (w, h), n, seed, real, rem, prompt)) + "\n")
         return outs, real, rem
     raise SystemExit("still running")

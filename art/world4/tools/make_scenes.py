@@ -17,6 +17,7 @@ def main():
     save(SC.scene_a(0)[0], "w4-m10-lit-gauntlet")
     save(SC.scene_b(0)[0], "w4-m11-rooftop-pad-winch")
     save(SC.scene_c(60)[0], "w4-m12-finale-arena")
+    save(SC.scene_d(20)[0], "w4-m10-water-crossing")
     save(SC.card(L.M10, 10, "NIGHT DOCKS", "64 HELD ON 4 ROOFS AND DOCKS", "SEARCHLIGHTS CALL IN FIRE"), "w4-card-m10")
     save(SC.card(L.M11, 11, "BURNING BLOCK", "32 IN 2 ROOFS, 32 ON 4 LEDGES", "FIRES BURN, HELICOPTERS HUNT"), "w4-card-m11")
     save(SC.card(L.M12, 12, "LAST LIGHT", "64 AT THE HQ ROOF, 2 TRIPS", "THE GUNSHIP HOLDS THE ROOF"), "w4-card-m12")
