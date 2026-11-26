@@ -974,6 +974,7 @@ __attribute__((noinline)) static void beamWriteChainC(tCopCmd *pList, UBYTE ubBf
 static void beamCheck(tCopCmd *pList, UBYTE ubBfr) {
 	static UBYTE pSaved[BEAM_A_LINES][2];
 	UWORD uwBad = 0;
+	beamWriteChain(pList, ubBfr);   // (the 68000 loops, then what they wrote is kept, the C ones write over it, and the two are compared)
 	for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
 		pSaved[i][0] = p[1];
@@ -1212,12 +1213,10 @@ static void beamListFit(UBYTE ubBfr) {
 	s_pListCap[ubBfr] = uwNew;
 	s_pBeamBig[ubBfr] = isBig;
 	s_pListMission[ubBfr] = 0xFF;   // written again
-	if(isBig) {
-		agkState("beam list bytes", (LONG)pB->uwAllocSize);
-		agkState("beam chipfree", (LONG)AvailMem(MEMF_CHIP));
-		agkEnd();
-	}
-	else if(!s_ubBeamList) s_pBeamListOn[ubBfr] = 0;
+	agkState(isBig ? "beam list bytes" : "beam plain bytes", (LONG)pB->uwAllocSize);
+	agkState(isBig ? "beam chipfree" : "beam plain chipfree", (LONG)AvailMem(MEMF_CHIP));
+	agkEnd();
+	if(!isBig) s_pBeamListOn[ubBfr] = 0;
 }
 
 // Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
@@ -4937,6 +4936,10 @@ void genericProcess(void) {
 	{
 		ULONG ulVbls = s_ulSwapVbl - s_ulFrameVbl;   // (this picture's length in raster lines, for the beam spike's budget)
 		s_uwBeamLines = (UWORD)((ulVbls >= 2 ? 626 : ulVbls ? 313 : 0) + getRayPos().bfPosY);
+	}
+	if(s_ubBeamList) {   // (the beam level: a picture that ran over, and where: tests read "AGK slow picture")
+		ULONG ulSlow = timerGet() - s_ulFrameVbl;
+		if(ulSlow >= 3) { agkState("slow picture vbls", (LONG)ulSlow); agkState("frame", (LONG)s_sGame.frame); agkEnd(); }
 	}
 	agkPerfEnd();
 	// What isn't in the picture, after its swap (the deadline is the swap before
