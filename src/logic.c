@@ -4105,40 +4105,23 @@ uint8_t logicBeamHit(const tBeam *pBeam, int16_t wX, int16_t wY) {
 	return d <= beamHc((uint8_t)dy) + 2;
 }
 
-// Each beam sweeps like a triangle wave: a phase that runs 0..511 and folds, between its two slopes
+// Each beam sweeps like a triangle wave: a phase that runs 0..511 and folds, between the two ends of its fan (20-70 degrees from vertical,
+// STYLE-world4 section 13; beam 0 leans right, beam 1 left, so the two cross). Beam 0 starts the sweep at the steep end (tests/beamlock.agk).
 int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam) {
-	static const int16_t pLo[2] = {-90, -30}, pHi[2] = {10, 80};
-	static const uint8_t pStep[2] = {1, 2}, pOff[2] = {0, 128};
+	static const int16_t pLo[2] = {BEAM_SLOPE_MIN, -BEAM_SLOPE_MAX}, pHi[2] = {BEAM_SLOPE_MAX, -BEAM_SLOPE_MIN};
+	static const uint8_t pStep[2] = {1, 2};
+	static const uint16_t pOff[2] = {256, 128};
 	if(ubBeam > 1) return 32767;
 	uint16_t ph = (uint16_t)((uint16_t)(uwFrame * pStep[ubBeam]) + pOff[ubBeam]) & 511;
 	uint16_t tri = ph < 256 ? ph : (uint16_t)(511 - ph);
-	return (int16_t)(pLo[ubBeam] + (int16_t)((tri * (uint16_t)(pHi[ubBeam] - pLo[ubBeam])) >> 8));
+	return (int16_t)(pLo[ubBeam] + (int16_t)(((uint16_t)tri * (uint16_t)(pHi[ubBeam] - pLo[ubBeam])) >> 8));   // (16-bit operands: MULU)
 }
 
-// The widths in WAIT bytes (colour clocks, 2 px each, on the 4 px grid = even): the core's and the halo's half widths from the px ones,
-// then the copper's pace: the core at least ubGap across, the halo ubGap beyond it (ubGap3 above line index ubSixAt, ubGap6 from it)
-void logicBeamTab(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, tBeamTab *pTab) {
-	for(uint8_t i = 0; i < pBeam->lines; ++i) {
-		uint8_t dy = (uint8_t)(pBeam->lines - 1 - i), gap = i < ubSixAt ? ubGap3 : ubGap6;
-		int16_t wc = (int16_t)((beamHc(dy) + 2) >> 2 << 1), wh = (int16_t)((beamHh(dy) + 2) >> 2 << 1);
-		int16_t wcMin = (int16_t)((gap + 3) >> 1 & ~1);   // (the core is 2 * wc across)
-		if(wc < wcMin) wc = wcMin;
-		if(wh < wc + gap) wh = (int16_t)(wc + gap);
-		pTab->wc[i] = (uint8_t)wc;
-		pTab->wh[i] = (uint8_t)wh;
-	}
-}
-
-// All of a beam's lines at once, 4 bytes each (the reference of the per-picture loop in main.c, which uses the same inlines):
-// the centre on the 4 px grid, the widths either side, every edge inside the window and the line's own last byte
-void logicBeamHpLines(const tBeam *pBeam, const tBeamTab *pTab, const uint8_t *pMax, uint8_t *pOut) {
-	int32_t acc = logicBeamAcc0(pBeam);
-	const int32_t step = logicBeamAccStep(pBeam);
-	for(uint8_t i = 0; i < pBeam->lines; ++i, acc += step, pOut += BEAM_EDGES) {
-		int16_t c = logicBeamCentre(acc);
-		int16_t e[BEAM_EDGES];
-		logicBeamClamp(c, pTab->wc[i], pTab->wh[i], pMax[i], e);
-		pOut[0] = (uint8_t)e[0]; pOut[1] = (uint8_t)e[1]; pOut[2] = (uint8_t)e[2]; pOut[3] = (uint8_t)e[3];
+// The writer's table (see logic.h)
+COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
+	for(int16_t i = 0; i < BEAM_TAB_CELLS; ++i) {
+		int16_t c = (int16_t)(BEAM_HP0 + 2 * (i + BEAM_CELL_MIN));
+		pTab[i] = (uint8_t)(logicBeamChainStart(c, ubHalf, ubMax) | 1);
 	}
 }
 

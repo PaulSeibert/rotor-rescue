@@ -1,8 +1,7 @@
-# World 4 searchlight beam spike: the frame cost of each way to draw the beams, in the same flight (world 3's mission 7 with the night's
+# World 4 searchlight beams (Phase 2): the frame cost of each way to draw them, in the same flight (world 3's mission 7 with the night's
 # colours: the card, a take-off, then a flight east). Windows of 100 frames per mode, the perf meter's lines in the serial log:
-#   copper (chain: a WAIT a line a beam)  ->  stipple (PF1 blitter lines)  ->  pairs (a WAIT + MOVE per edge)  ->  off (spans in the list, neutral)
-#   ->  copper again
-# The scenario asserts the modes and that none runs past the A500's budget; the numbers are read from the log (docs/W4-BEAM-SPIKE.md).
+#   copper (a chain a beam line, the 68000 writer)  ->  stipple (PF1 blitter lines through the line queue)  ->  off (chains in the list, neutral)  ->  copper again
+# The numbers are read from the log (docs/W4-BEAM-SPIKE.md, Phase 2); the limits are the scenario's.
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
@@ -34,23 +33,6 @@ key 0x63
 key 0x28
 wait 5
 key 0x34
-wait 20
-key 0x63
-key 0x28
-wait 5
-key 0x34
-wait 20
-key 0x63
-key 0x28
-wait 5
-key 0x34
-wait 100
-screenshot pairs1
-wait 100
-key 0x63
-key 0x28
-wait 5
-key 0x34
 wait 100
 screenshot off1
 wait 100
@@ -58,12 +40,11 @@ key 0x63
 key 0x28
 wait 5
 key 0x34
-wait 100
-wait 100
+wait 200
 screenshot copper3
 release
 expect-serial "AGK beam mode=copper"
 expect-serial "AGK beam mode=stipple"
-expect-serial "AGK beam mode=pairs"
 expect-serial "AGK beam mode=off"
 expect-no-serial "ERR|missing|not built"
+expect-no-dropped-frames

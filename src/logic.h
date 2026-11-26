@@ -1083,40 +1083,37 @@ uint8_t logicRouteMap(const tGame *g, tRouteMark *pOut);   // back to front
 uint8_t logicRouteMapFor(const tGame *g, uint8_t ubMission, tRouteMark *pOut);
 uint8_t logicRouteX2(int16_t x);   // world 2's map x for a world x (x / 18): the card's jet zones and radar sites
 
-// ---- World 4 searchlight beam spike (docs/W4-BEAM-SPIKE.md; branch w4-beam-spike, not for merge) ----
+// ---- World 4 searchlight beams (docs/W4-BEAM-SPIKE.md; branch w4-beam-spike, not for merge) ----
 // A beam is a wedge standing on (x0, yBase) and leaning slope/64 px a line, lines lines long (up the screen). Per line, dy lines above
-// its base, four edges: halo left, core left, core right, halo right. The copper writes them as COLOR00 spans: a WAIT byte (colour clocks,
-// even: the 4 px grid) and a colour each. Measured (tests/beamprobe.agk, tools/check_w4beam.py): a MOVE lands BEAM_PX_OFF px after its
-// WAIT's x, and a span needs BEAM_GAP3 / BEAM_GAP6 colour clocks (3 / 6 bitplanes) before the next WAIT can be kept.
+// its base, the copper draws it as a CHAIN: one WAIT, then COLOR00 MOVEs one after the other at the copper's own pace (halo, core, halo,
+// then the line's own colour again). Measured (tests/beamprobe.agk of the spike, tools/check_w4beam.py): a MOVE lands BEAM_PX_OFF px after
+// its WAIT's x, and a chained MOVE lasts BEAM_Q3 px (3 bitplanes) or BEAM_Q6 px (6 bitplanes).
 #define BEAM_EDGES 4
 typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 #define BEAM_HP0 0x40          // the copper's WAIT byte (colour clocks) of screen px 0 (DIWSTRT $81)
 #define BEAM_PX_OFF 3          // px a span's colour lands after its WAIT's x, (hp - BEAM_HP0) * 2
 #define BEAM_HP_MIN 0x30       // inside the line's blank before the window opens
 #define BEAM_HP_MAX 0xDA       // the plane switches take 0xD8 on the lines that have them
+#define BEAM_HP_SWITCH 0xCC    // last WAIT byte on a line with a plane switch after it (0xD8)
 #define BEAM_SWEEP0 512        // frames in beam 0's sweep (one way and back)
-#define BEAM_A_LINES 137       // STYLE-world4's mock-up A: 137 + 87 lines
-#define BEAM_B_LINES 87
-typedef struct { uint8_t wc[BEAM_A_LINES], wh[BEAM_A_LINES]; } tBeamTab;   // per line from the top: the core's and the halo's half width in WAIT bytes
+#define BEAM_A_LINES 100       // the converter's cap: a beam is at most 100 lines (STYLE-world4 section 13)
+#define BEAM_B_LINES 87        // the second tower's beam (lines 24-110 have both, 111-123 only beam A)
+#define BEAM_Q3 8              // px a chained MOVE lasts, 3 bitplanes (the copper's pace: 4 colour clocks)
+#define BEAM_Q6 16             // ...6 bitplanes (8 colour clocks)
+#define BEAM_CH_HALF3 (3 * BEAM_Q3 / 4)   // half the chain's three slots in WAIT bytes (2 px each)
+#define BEAM_CH_HALF6 (3 * BEAM_Q6 / 4)
+#define BEAM_SLOPE_MIN 23      // 1/64 px a line: tan 20 degrees (the dead cone above a tower)
+#define BEAM_SLOPE_MAX 176     // tan 70 degrees
+#define BEAM_CELL_MIN (-96)    // the writer's table: the centre cells (4 px) a beam can reach, -384..+764 px
+#define BEAM_TAB_CELLS 288
 void logicBeamEdges(const tBeam *pBeam, uint8_t ubDy, int16_t *pEdge);   // screen px
 uint8_t logicBeamHit(const tBeam *pBeam, int16_t wX, int16_t wY);        // (wX, wY) in the core or its rim
-int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam);               // 1/64 px a line; 32767 for a beam that doesn't exist
-// the widths (even, the copper's pace kept: the core 2 * wc across at least ubGap, the halo ubGap beyond it; ubGap3 above line index
-// ubSixAt, ubGap6 from it)
-void logicBeamTab(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, tBeamTab *pTab);
-// all of a beam's lines at once, 4 WAIT bytes each (the reference of main.c's loop, which uses the same inlines); pMax[i]: line i's last byte
-void logicBeamHpLines(const tBeam *pBeam, const tBeamTab *pTab, const uint8_t *pMax, uint8_t *pOut);
+int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam);               // 1/64 px a line: beam 0 leans right, beam 1 left; 32767 for a beam that doesn't exist
 uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT);     // A toward B, ubT 0..255 (12-bit colours)
 uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines);                // 255 at the base, 96 at the tip
 // The centre walks down the beam as a 16.16 number of 4 px cells (x0 and the lean folded in, so a line is one add and a swap)
 static inline int32_t logicBeamAcc0(const tBeam *b) { return ((int32_t)(b->x0 + 2 - BEAM_PX_OFF) << 14) + ((int32_t)((int16_t)(b->lines - 1) * b->slope) << 8); }
 static inline int32_t logicBeamAccStep(const tBeam *b) { return -((int32_t)b->slope << 8); }
-static inline int16_t logicBeamCentre(int32_t acc) { return (int16_t)(BEAM_HP0 + ((int16_t)(acc >> 16) << 1)); }   // its WAIT byte on the 4 px grid
-static inline void logicBeamClamp(int16_t c, uint8_t wc, uint8_t wh, uint8_t max, int16_t *e) {
-	e[0] = (int16_t)(c - wh); e[1] = (int16_t)(c - wc); e[2] = (int16_t)(c + wc); e[3] = (int16_t)(c + wh);
-	if(e[0] < BEAM_HP_MIN || e[3] > max)
-		for(uint8_t k = 0; k < BEAM_EDGES; ++k) e[k] = e[k] < BEAM_HP_MIN ? BEAM_HP_MIN : e[k] > max ? max : e[k];
-}
 
 // The chain's first WAIT byte for a beam centred at c: the chain is 2 * half bytes long (its three slots), inside the window and
 // finished before the line's last byte
@@ -1126,5 +1123,8 @@ static inline int16_t logicBeamChainStart(int16_t c, int16_t half, int16_t max) 
 	if(w > max - 2 * half) w = (int16_t)(max - 2 * half);
 	return w;
 }
+// The writer's table (68000 loop in beamwrite.s): index = a beam's centre cell - BEAM_CELL_MIN, entry = the WAIT's HP byte with bit 0 set.
+// The clamps are in the table, so the loop has none.
+void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 
 #endif // _LOGIC_H_
