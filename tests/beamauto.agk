@@ -1,4 +1,4 @@
-# World 4 searchlight beam spike: the frame budget's fallback. Ctrl+L, W, 0, then Ctrl+L, A arms it: four pictures in a row over 95 % of
+# World 4 searchlight beams: the frame budget's fallback. Ctrl+L, W, 0, then Ctrl+L, A arms it: four pictures in a row over 95 % of
 # the frame (297 raster lines of 313) and the beams go from copper to the PF1 stipple (no copper work, a few blitter lines).
 # Ctrl+L, O makes the next 8 pictures run into the following frame (the harness's own overrun): the fallback must come, once, and the
 # stipple must show (screenshot) and not drop frames after it.
@@ -22,6 +22,7 @@ wait 5
 key 0x20
 wait 5
 screenshot armed
+wait 30
 key 0x63
 key 0x28
 wait 5

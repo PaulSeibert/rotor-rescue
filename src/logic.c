@@ -4129,7 +4129,7 @@ COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
 	uint16_t uwOut = 0;
 	for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
 		int16_t a = (int16_t)((uwA >> s) & 15), b = (int16_t)((uwB >> s) & 15);
-		int16_t c = (int16_t)(a + ((b - a) * (int16_t)ubT + (b >= a ? 127 : -127)) / 255);
+		int16_t c = (int16_t)(a + (((b - a) * (int16_t)ubT + 128) >> 8));   // (no divide: the nibbles are 0-15, ubT 0-255; 255 gives b - a)
 		uwOut |= (uint16_t)(c << s);
 	}
 	return uwOut;

@@ -906,11 +906,16 @@ __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
 static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 	UWORD i = (UWORD)(y - BEAM_TOP);
 	if(i >= BEAM_A_LINES) return;
-	UWORD uwBg = beamBg(i);
+	const UWORD uwBg = beamBg(i);
+	const UBYTE isOn = s_ubBeamMode == BM_COPPER;   // (the colours of the moment: no second pass over the list after it is written)
+	const UWORD uwH = isOn ? s_pBeamHalo[s_ubBeamLockState][i] : uwBg, uwC = isOn ? s_pBeamCore[s_ubBeamLockState][i] : uwBg;
 	s_pBeamOff[ubBfr][i] = (UWORD)(pW->uwPos * sizeof(tCopCmd));
 	for(UBYTE g = 0; g < (i < BEAM_B_LINES ? 2 : 1); ++g) {
 		agkCopWait(pW, y, BEAM_HP_MAX);
-		for(UBYTE k = 0; k < 4; ++k) agkCopMove(pW, &g_pCustom->color[0], uwBg);
+		agkCopMove(pW, &g_pCustom->color[0], uwH);
+		agkCopMove(pW, &g_pCustom->color[0], uwC);
+		agkCopMove(pW, &g_pCustom->color[0], uwH);
+		agkCopMove(pW, &g_pCustom->color[0], uwBg);
 	}
 }
 
@@ -1077,13 +1082,13 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	else beamWriteChain(pList, ubBfr);
 }
 
-// PF1 stipple fallback: dotted blitter lines in pen 4 (plane 2 alone: the sky's PF1 is empty), five a beam; what each buffer showed is
+// PF1 stipple fallback: dotted blitter lines in pen 4 (plane 2 alone: the sky's PF1 is empty), three a beam; what each buffer showed is
 // erased with the same lines. No copper, but it covers towers and reads as a dusty beam.
-#define STIP_LINES 5
+#define STIP_LINES 3
 static tLineOp s_pStipOp[2][BEAM_N][STIP_LINES];
 static UBYTE s_pStipHas[2][BEAM_N][STIP_LINES];
 static UBYTE s_pStipOn[2];
-static const UWORD s_pStipPat[STIP_LINES] = {0x8888, 0xAAAA, 0xEEEE, 0xAAAA, 0x8888};
+static const UWORD s_pStipPat[STIP_LINES] = {0x8888, 0xEEEE, 0x8888};   // (the halo's two edges sparse, the axis dense)
 
 // clip a line to x in [wMin, wMax] along itself: 0 if none of it is inside
 static UBYTE stipClip(WORD *pL, WORD wMin, WORD wMax) {
@@ -1117,8 +1122,8 @@ __attribute__((noinline)) static void beamStipple(UBYTE ubBfr) {
 		logicBeamEdges(pB, 0, e0);
 		logicBeamEdges(pB, (UBYTE)(pB->lines - 1), e1);
 		WORD wTipY = (WORD)(pB->yBase - pB->lines + 1);
-		const WORD pBase[STIP_LINES] = {e0[0], e0[1], (WORD)((e0[1] + e0[2]) / 2), e0[2], e0[3]};
-		const WORD pTip[STIP_LINES] = {e1[0], e1[1], (WORD)((e1[1] + e1[2]) / 2), e1[2], e1[3]};
+		const WORD pBase[STIP_LINES] = {e0[0], (WORD)((e0[1] + e0[2]) / 2), e0[3]};
+		const WORD pTip[STIP_LINES] = {e1[0], (WORD)((e1[1] + e1[2]) / 2), e1[3]};
 		for(UBYTE l = 0; l < STIP_LINES; ++l) {
 			WORD pL[4] = {pBase[l], pB->yBase, pTip[l], wTipY};
 			if(!stipClip(pL, -40, SCREEN_W + 56)) continue;
@@ -1185,38 +1190,47 @@ static void beamStart(void) {
 	s_ubBeamList = 1;
 	s_ubBeamAuto = 0;   // (Ctrl+L, A arms the frame budget's fallback)
 	beamSetMode(BM_COPPER);
+	agkPerfSkip();   // (the tables above are a few frames of setup, unseen: the key's picture is not a frame of play)
 	logicStartAt(&s_sGame, W3_WORLD, 0);
 	agkState("start world", W3_WORLD + 1);
 	agkState("mission", 7);
 	agkEnd();
 }
 
-// The beam level's lists have room for the chains; the other worlds' are main's size. Called each picture for the back list: made when the
-// world is loaded (the pictures with the bitplanes off), made plain again when another world loads. Not at boot: the chips' 7.5 KB would be
-// every world's. The new list is made before the old one goes (chip fragments), the displayed list is never the one changed.
-static void beamListFit(UBYTE ubBfr) {
-	const UBYTE isBig = s_ubBeamList && s_sGame.world == W3_WORLD && s_ubWorld == W3_WORLD && s_sGame.state != GS_TITLE;
-	if(s_pBeamBig[ubBfr] == isBig) return;
-	tCopBfr *pB = s_pView->pCopList->pBackBfr;
+// The beam level's lists have room for the chains; the other worlds' are main's size. Called by worldLoad, for both lists at once: the
+// OS is on for the trip (ACE's memFree switches it on and off, and doing that in the middle of a picture put garbage on the screen),
+// and the game's copper does not run then, so no list that is shown is changed. Not at boot: the chips' 7.5 KB would be every world's.
+// The new list is made before the old one goes (chip fragments). Both are written again by the load's list pictures (s_pListMission).
+static void beamListsFit(UBYTE isBig) {
+	if(s_pBeamBig[0] == isBig && s_pBeamBig[1] == isBig) return;
+	systemUse();
+	tCopList *pCl = s_pView->pCopList;
+	tCopBfr *pBfr[2] = {pCl->pBackBfr, pCl->pFrontBfr};
 	const UWORD uwNew = (UWORD)(s_uwCopCount + (isBig ? BEAM_COP : 0));
-	tCopCmd *pNew = memAllocChipClear((ULONG)(uwNew + 1) * sizeof(tCopCmd));
-	if(!pNew) {
-		agkPrint("AGK ERR beam list: no chip RAM\n");
-		s_ubBeamList = 0;
-		return;
+	for(UBYTE k = 0; k < 2; ++k) {
+		const UBYTE ubBfr = pBfr[k] == s_pCopBfrA ? 0 : 1;
+		tCopBfr *pB = pBfr[k];
+		tCopCmd *pNew = memAllocChipClear((ULONG)(uwNew + 1) * sizeof(tCopCmd));
+		if(!pNew) {
+			agkPrint("AGK ERR beam list: no chip RAM\n");
+			s_ubBeamList = 0;
+			continue;
+		}
+		for(UBYTE j = 0; j < COP_TOP_POS; ++j) pNew[j].ulCode = pB->pList[j].ulCode;   // (the sprite pointers' MOVEs: written once at boot, only their values change)
+		memFree(pB->pList, pB->uwAllocSize);
+		pB->pList = pNew;
+		pB->uwCmdCount = (UWORD)(uwNew + 1);
+		pB->uwAllocSize = (UWORD)((uwNew + 1) * sizeof(tCopCmd));
+		copSetWait(&pNew[uwNew].sWait, 0xFF, 0xFF);
+		s_pListCap[ubBfr] = uwNew;
+		s_pBeamBig[ubBfr] = isBig;
+		s_pBeamListOn[ubBfr] = 0;
+		s_pListMission[ubBfr] = 0xFF;   // written again
 	}
-	memFree(pB->pList, pB->uwAllocSize);
-	pB->pList = pNew;
-	pB->uwCmdCount = (UWORD)(uwNew + 1);
-	pB->uwAllocSize = (UWORD)((uwNew + 1) * sizeof(tCopCmd));
-	copSetWait(&pNew[uwNew].sWait, 0xFF, 0xFF);
-	s_pListCap[ubBfr] = uwNew;
-	s_pBeamBig[ubBfr] = isBig;
-	s_pListMission[ubBfr] = 0xFF;   // written again
-	agkState(isBig ? "beam list bytes" : "beam plain bytes", (LONG)pB->uwAllocSize);
+	systemUnuse();
+	agkState(isBig ? "beam list bytes" : "beam plain bytes", (LONG)((uwNew + 1) * sizeof(tCopCmd)));
 	agkState(isBig ? "beam chipfree" : "beam plain chipfree", (LONG)AvailMem(MEMF_CHIP));
 	agkEnd();
-	if(!isBig) s_pBeamListOn[ubBfr] = 0;
 }
 
 // Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
@@ -1726,7 +1740,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	UBYTE isW2 = !isTitle && s_ubWorld == 1;
 	if(!isTitle) {
 		s_pBeamListOn[ubBfr] = isW3 && s_pBeamBig[ubBfr];   // (the beam level: chains, and the night's colours, in this list)
-		s_pBeamGenList[ubBfr] = 0xFF;
+		s_pBeamGenList[ubBfr] = s_ubBeamGen;   // (cwBeamSpans wrote the colours of this generation)
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
@@ -2125,7 +2139,6 @@ __attribute__((noinline, optimize("Os"))) static void w3Bands(tCopCmd *pList, UB
 static void w3Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
 	w3Bands(pList, ubBfr, wCam, pCamShown);
 	beamFrame(pList, ubBfr);
-	if(s_ubBeamList) beamStipple(ubBfr);
 }
 
 // The back list: the jump to the title list or not; this mission's colours
@@ -2135,7 +2148,6 @@ static void w3Update(tCopCmd *pList, UBYTE ubBfr, WORD wCam, WORD *pCamShown) {
 // then each band's scroll for the camera, in whichever list shows.
 __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 	static WORD pListCam[2][2] = {{-1, -1}, {-1, -1}};   // [title][buffer]: the camera each list's scroll is for
-	beamListFit(ubBfr);   // (the back list the size this world wants: the beam level's has room for the chains)
 	tCopCmd *pList = s_pView->pCopList->pBackBfr->pList;
 	WORD wCam = s_sGame.cam;
 	UBYTE isTitle = s_sGame.state == GS_TITLE;
@@ -3997,6 +4009,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(ubWorld == 1) missionSetRead(s_sGame.mission);   // (the mission's own part, in this same skipped picture: a card for mission 5 or 6 starts the game from the debug keys)
 	routeCreate();   // (this world's card map)
 	if(ubWorld != W3_WORLD) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
+	beamListsFit(ubWorld == W3_WORLD && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)
 	s_pListMission[0] = s_pListMission[1] = 0xFF;   // both game lists written again
@@ -4889,6 +4902,7 @@ void genericProcess(void) {
 	// stages the HUD and runs the logic (the top of the picture is in the
 	// border, the bus mostly free)
 	erasesQueue(ubBfr);
+	if(s_ubBeamList) beamStipple(ubBfr);   // (the stipple's lines in the picture's start: the top of it is in the border, the bus mostly free)
 	UWORD uwRadarBlit = g_uwAgkBlitqCount;   // (radarUpdate: after this blit)
 	radarClear(ubBfr);
 	hudUpdate(ubBfr);   // (what to type: hudDraw types it)
