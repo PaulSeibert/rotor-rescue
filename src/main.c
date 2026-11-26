@@ -1744,7 +1744,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	UBYTE isW2 = !isTitle && s_ubWorld == 1;
 	if(!isTitle) {
 		s_pBeamListOn[ubBfr] = isW3 && s_pBeamBig[ubBfr];   // (the beam level: chains, and the night's colours, in this list)
-		if(s_pBeamListOn[ubBfr]) s_ubBeamWarm = 6;
+		if(s_pBeamListOn[ubBfr]) s_ubBeamWarm = 12;
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;   // (cwBeamSpans wrote the colours of this generation)
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
