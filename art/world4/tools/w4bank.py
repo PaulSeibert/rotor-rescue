@@ -346,6 +346,11 @@ def ship_fill(seed=71):
         a[96, x] = 6
     R(a, 4, 0, 106, 15, 106)
     R(a, 1, 0, 108, 15, 108)
+    for x in range(16):                             # round 3b: foam along the waterline (a hull's wash), broken
+        if hash01(x, 109, seed + 5) < 0.6:
+            a[109, x] = 4
+        if hash01(x, 110, seed + 6) < 0.35:
+            a[110, x] = 3
     for y in range(109, H):
         for x in range(16):
             a[y, x] = 1 if hash01(x, y, seed + 1) < 0.85 else 2
@@ -520,6 +525,12 @@ def make_top(name):
             for x in (1, 6, 12):
                 a[15, x] = 4
         a[15, :] = np.where(a[15, :] < 2, 2, a[15, :])
+        if name == "water_b":                       # round 3b: the wake's foam folded into the plain tile (no extra tile): broken pale dashes on two rows
+            for x in range(16):
+                if (x * 5 + 2) % 7 in (0, 1, 2) and hash01(x, 15, 97) < 0.85:
+                    a[15, x] = 4
+                if (x * 3 + 5) % 9 in (0, 1) and hash01(x, 17, 98) < 0.8:
+                    a[17, x] = 3
     elif name == "buoy":
         # a channel buoy riding the water: red-white body shape in dark pens with a lit lamp on a mast, the reflection below
         R(a, 3, 6, 8, 9, 14); R(a, 4, 6, 8, 6, 14); R(a, 1, 9, 9, 9, 14); R(a, 2, 5, 14, 10, 14)
@@ -642,7 +653,7 @@ def make_top(name):
 
 
 TOP_NAMES = ["flat", "flat_ac", "flat_vent", "flat_stair", "flat_tank", "flat_ant", "flat_sign", "cornerL", "cornerR", "saw_a", "saw_b",
-             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "pier_a", "boat_a", "boat_b", "water_c", "water_d", "buoy", "pile", "ship_bow", "ship_deck", "ship_bridge", "ship_stern", "ruin_a", "ruin_b", "ruin_c",
+             "cont_a", "cont_b", "street", "street_lamp", "quayL", "quayR", "water_a", "water_b", "pier_a", "boat_a", "boat_b", "water_d", "buoy", "pile", "ship_bow", "ship_deck", "ship_bridge", "ship_stern", "ruin_a", "ruin_b", "ruin_c",
              "pad_bed", "roof_rail"]
 
 
