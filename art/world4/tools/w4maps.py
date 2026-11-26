@@ -61,8 +61,8 @@ def _fit(segs, total):
 
 
 # the M10 water crossing (map columns 0-27 = 448 px, x 0-447 of 3584: 12.5 percent of the map): open water with its own pace. One character a column:
-# a b = plain surface, c = wake, d = lit-tower reflection, u = buoy with a lamp, p = marker pile, BB = a moored barge (2 columns), P = pier deck on piles.
-CROSSING = "abdcSssHTbaucdbPPPPPbdcaBBbpudbab"
+# a b = plain surface, d = lit-tower reflection, u = buoy with a lamp, p = marker pile, BB = a moored barge (2 columns), P = pier deck on piles.
+CROSSING = "abdbSssHTbaubdbPPPPPbdbaBBbpudbab"
 
 
 def map_m10():

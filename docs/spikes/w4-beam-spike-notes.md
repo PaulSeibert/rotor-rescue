@@ -15,6 +15,7 @@ This is a spike BRIEF, not a measurement: nothing here has run on a copper.
 - **A tower's beam stays between 20 and 70 degrees from vertical** (`C.BEAM_MIN_DEG`, `BEAM_MAX_DEG`; `check_world4.py` gates every mock-up beam). Beyond 70 it is nearly flat and long; inside 20 it shows long stair runs.
 - Consequence for play: a **dead cone of 20 degrees straight above a tower** that the beam cannot enter (the chopper is safe there: a counterplay), and a tower sweeps on ONE side (e.g. 25 to 65 degrees to the left or right of vertical), never through vertical. Towers on either side of a street lean toward each other so the beams cross.
 - The lock tracks the chopper only while its bearing is inside the allowed fan; outside it the beam stops at the fan edge (the tell: a beam that will not follow).
+- **Dead cone knob (Paul, round 3b: the cone stays a feature):** 20 degrees on skills 1-3; skills 4-5 may narrow it (15 / 12 degrees) at the price of longer stair runs (7 / 9 lines); re-judge any narrowing in WinUAE.
 - Beam length at most 140 lines (it fades to nothing along its length by blending the gradient colour, which costs nothing).
 
 ## Wisps

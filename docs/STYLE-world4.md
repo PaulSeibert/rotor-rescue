@@ -298,3 +298,28 @@ Round 2 spend **0.48 USD of 1.50; balance 4.19 -> 3.71.** (Total of the world: 1
 - Wisps need amiga-hw to confirm channels 4-7 and the priority; if refused they are 32 px (channels 6-7).
 - Beams still need the WinUAE proof (grid, list size, frame cost); the angle rule is a design constraint, not proof.
 - The M11 and M12 cards' strip maps are placeholders (random block silhouettes).
+
+## 13b Round 3b (2026-11-25): Paul's four decisions (DECIDED) and the wake tile dropped
+
+### Decisions (Paul, 2026-11-25), DECIDED
+1. **The wake tile is dropped** from the M10 water crossing for margin; the ship top and the pile stay. The wake is folded in at about 0 B: **broken pale foam dashes on two rows of the plain water tile `water_b`** and **foam along the freighter's waterline** (two rows of the SHIP fill). `CROSSING` now reads `abdbSssHTbaubdbPPPPPbdbaBBbpudbab` (the old `c` columns became `b`, which carries the foam).
+2. **The 20 degree dead cone above each searchlight tower stays as a game feature** (beam angle 20-70 degrees from vertical, sweeps on one side). **Tuning knob for the game agents: skills 4-5 may narrow the dead cone** (for example 20 degrees on skills 1-3, 15 on skill 4, 12 on skill 5): a narrower cone brings back longer stair runs (5.5 lines at 20 degrees, 7 at 15, 9 at 12, `beam_stair_run`), so the narrowing is bounded by what the grid renders; any narrowing below 20 must be re-judged on the beam angle sheet and in WinUAE.
+3. **No second vessel type for now.**
+4. **32 px wisps are an accepted fallback** if sprite channels 4-7 are not all free (channels 6-7 only: 4 rows of 32 px; the art is the same two shapes cut to 32 px, cost 250 B instead of 450 B).
+
+### Numbers after 3b (converter formula; `tools/make_tables.py`)
+- Top tiles **34 of 40** (4,896 B; the wake tile's 144 B are gone). Fills unchanged (21; WATER stored rows 118-125 = 48 B, SHIP stored rows 40-125 = 516 B).
+- **M10 arena 63,110 B (61.6 KB): under the 63,488 target by 378 B** (was 234); M11 57,694 B (under by 5,794); M12 60,910 B (under by 2,578); WinUAE cap 72,704 B holds by 9,594 B or more.
+- With the 32 px wisp fallback: -200 B in each mission (M10 62,910 B).
+- **Converter notes:** (1) per-fill stored row ranges: WATER rows 118-125, SHIP rows 40-125, every other fill rows 21-125 (a two-entry table); (2) the top-tile bank is 34 tiles of 16 x 24; (3) the wisp data is two shapes of four 16 px sprites, reused at four positions.
+- `check_world4.py`: 0 fails.
+
+### Prove It items for World 4 (final list: WinUAE or a real A500, Paul or anyone with WinUAE once the pilot exists; vAmiga passing is not proof)
+1. The beams: spans on the copper's 4 px grid, the odd-line stagger reading as 2 px steps, the look on a CRT-like and a plain display, WAIT positions in the right half of the line.
+2. The copper list: the size with the strip's palette loads, the haze gradient, two beams (7,168 B measured in the mock-up, worst 8,960 B) and the wisp repositions; the per-frame rewrite and the frame meter with two beams on screen (22 lines per beam per frame).
+3. The haze wisps: sprite channels 4-7 free in World 4, BPLCON2 priority behind both playfields with the chopper still in front, the 64 px shape (or the 32 px fallback).
+4. The per-line palettes and 12-bit gradients as modelled (far and strip loads in the blank rows 87 and 129), and the AGA 24-bit variant of the gradients on an A1200.
+5. The strip streaming without popping at the screen edges and the mission-start fill, with the 126-row ring and the 35-tile bank; the ship and pier columns (tall single columns) in particular.
+6. The chopper's flash (sprite colours) and the flare read against the sky; the rooftop pads' lit H and the winch hover at 1x.
+7. The chip: the real converter's arena for M10 (63,110 B target), M11 and M12 with the per-fill row ranges, on the a500 and under WinUAE's smaller chip (`tests/chipwinuae.agk`).
+8. The gunship at 80 x 40 with the 96 px rotor and its parts on the copper/blitter budget in M12's frame.
