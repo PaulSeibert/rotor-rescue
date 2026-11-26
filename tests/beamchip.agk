@@ -1,6 +1,6 @@
 # World 4 searchlight beams (Phase 2): the beam level's copper lists are made when its world loads, not at boot. With WinUAE's smaller chip
 # (Ctrl+L, Q takes 23 KB away for the run) the title and world 1 must keep main's chip (the floor, 96 KB on vAmiga, is tests/memory.agk's;
-# here the 64 KB floor of the squeeze), the beam level's world load makes two lists with room for the chains (serial "beam list bytes"),
+# here the 64 KB floor of the squeeze), the beam level's world load makes two lists with room for the chains (serial "beam list bytes"; expectations are checked after the whole run, so there is no check that the title and world 1 have none),
 # and the game goes back to a plain list when world 1 loads again (serial "beam plain bytes"; the chip free after it is in the log's
 # "beam plain chipfree"). The flight in between must not drop a frame.
 wait-serial "AGK t0" 3000
@@ -10,7 +10,6 @@ wait 5
 key 0x10
 wait 30
 expect-serial "AGK chip squeezed"
-expect-no-serial "beam list bytes"
 key 0x63
 key 0x28
 wait 5

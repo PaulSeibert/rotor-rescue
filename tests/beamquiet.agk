@@ -1,5 +1,6 @@
-# World 4 searchlight beam spike: with the fallback armed and nothing slowing the pictures, the copper beams stay: a flight of 300 frames in
-# the night level, two beams, no fallback, no dropped frames, a frame load under the A500's budget (SPEC: average 70 %, worst 100 %).
+# World 4 searchlight beams (Phase 2): with the fallback armed and nothing slowing the pictures, the copper beams stay: a flight of 300 frames in
+# the night level, two beams, no fallback, no dropped frames, a frame load under the A500's budget (SPEC: average 70 %, worst 100 %). The limit is 85 %: measured worst 81 % (the intro and the strip
+# columns with the writer, 69-80 % in flight; Phase 2 in docs/W4-BEAM-SPIKE.md), a margin of 4.
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
@@ -32,4 +33,4 @@ expect-serial "AGK beam mode=copper"
 expect-no-serial "beam fallback"
 expect-no-serial "ERR|missing|not built"
 expect-no-dropped-frames
-expect-max-load 90
+expect-max-load 85

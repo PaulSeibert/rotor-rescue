@@ -816,6 +816,7 @@ static UBYTE s_pBeamBig[2];           // per list: its memory is the beam size
 static UWORD s_pListCap[2];           // per list: the entries it holds (agkCopFill's end)
 static UBYTE s_ubBeamAuto;            // the frame budget may switch copper to stipple
 static UBYTE s_ubBeamGen;             // a change of colours (mode, lock): every list writes them again
+static UBYTE s_ubBeamWarm;            // pictures left after a beam list is written that are not frames of play (the card's first pictures: see beamFrame)
 static UBYTE s_pBeamGenList[2] = {0xFF, 0xFF};
 static UBYTE s_ubBeamLockState;
 static UBYTE s_ubBeamDiag;            // Ctrl+L, C: where the CPU time goes (beamDiagKey)
@@ -1071,6 +1072,9 @@ static inline void lineQueue(const tLineOp *pOp, UWORD uwMode) {
 // Each picture: the back list's chains (and the colours when they changed)
 __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	if(!s_pBeamListOn[ubBfr]) return;
+	// The first pictures after the world's load run the card's start (the strip's columns, the route, the typing) with the bitplanes on, and the
+	// chains' first writes land in them: measured, 91-100 % of a frame once, the pictures after it 60-80 %. They are the load's, not play's.
+	if(s_ubBeamWarm) { --s_ubBeamWarm; agkPerfSkip(); }
 	if(s_pBeamGenList[ubBfr] != s_ubBeamGen) {
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;
 		beamColors(pList, ubBfr);
@@ -1740,6 +1744,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 	UBYTE isW2 = !isTitle && s_ubWorld == 1;
 	if(!isTitle) {
 		s_pBeamListOn[ubBfr] = isW3 && s_pBeamBig[ubBfr];   // (the beam level: chains, and the night's colours, in this list)
+		if(s_pBeamListOn[ubBfr]) s_ubBeamWarm = 6;
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;   // (cwBeamSpans wrote the colours of this generation)
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
@@ -4953,7 +4958,7 @@ void genericProcess(void) {
 	}
 	if(s_ubBeamList) {   // (the beam level: a picture that ran over, and where: tests read "AGK slow picture")
 		ULONG ulSlow = timerGet() - s_ulFrameVbl;
-		if(ulSlow >= 3) { agkState("slow picture vbls", (LONG)ulSlow); agkState("frame", (LONG)s_sGame.frame); agkEnd(); }
+		if(ulSlow >= 3) { agkState("slow picture vbls", (LONG)ulSlow); agkState("frame", (LONG)s_sGame.frame); agkState("rasteroff", s_ubRasterOff); agkEnd(); }
 	}
 	agkPerfEnd();
 	// What isn't in the picture, after its swap (the deadline is the swap before
