@@ -58,7 +58,7 @@ def _fit(segs, total):
 
 
 def map_m10():
-    s = [("water", 14), ("quayL", 1)]
+    s = [("water", 4, "boat"), ("pier", 5), ("water", 5, "boat"), ("quayL", 1)]
     # docks
     s += [("cont", 3, 2), ("street", 1), ("cont", 2, 3), ("street", 2), ("shed", 6, 78), ("street", 1), ("cont", 4, 2), ("street", 1),
           ("shed", 5, 72), ("street", 2), ("cont", 3, 3), ("street", 1), ("shed", 4, 76), ("street", 1)]

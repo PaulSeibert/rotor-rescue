@@ -44,16 +44,29 @@ class City:
         self.tops_used, self.fills_used = set(), set()
         self.topname = [""] * self.ncols
         self.body_hist = []
+        self.body_log = []
         self._plain = {}
         self._build()
 
     def _body(self, col, burnt=False):
-        names = ["BURN0", "BURN1"] if burnt else ["B0", "B1", "B2", "B3", "B4", "B5"]
-        cands = [n for n in names if n not in self.body_hist[-2:]]
-        if not cands:
-            cands = names
+        """a body fill that is not one of the last three, and that does not make a column triple already seen in the last 20 bodies"""
+        names = ["BURN0", "BURN1"] if burnt else ["B%d" % i for i in range(B.NBODY)]
+        if burnt:
+            cands = [n for n in names if n not in self.body_hist[-1:]] or names
+        else:
+            cands = [n for n in names if n not in self.body_hist[-3:]]
+            log = self.body_log[-22:]
+            ok = []
+            for n in cands:
+                tri = tuple(self.body_log[-2:]) + (n,)
+                seen = any(tuple(log[j:j + 3]) == tri for j in range(len(log) - 2))
+                if len(self.body_log) < 2 or not seen:
+                    ok.append(n)
+            cands = ok or cands or names
         n = cands[int(L.hash01(col, self.seed, 5) * len(cands)) % len(cands)]
         self.body_hist.append(n)
+        if not burnt:
+            self.body_log.append(n)
         return n
 
     def _put(self, col, top, fill, row):
@@ -134,10 +147,23 @@ class City:
                     self.kind[col] = "street"
                     col += 1
             elif kind == "water":
-                for i in range(n):
+                boat = s[2] if len(s) > 2 else None
+                i = 0
+                while i < n:
+                    if boat == "boat" and i == 1 and n >= 4:
+                        self._put(col, "boat_a", "WATER", B.WATER_ROW)
+                        self._put(col + 1, "boat_b", "WATER", B.WATER_ROW)
+                        self.kind[col] = self.kind[col + 1] = "water"
+                        col += 2; i += 2
+                        continue
                     top = "water_a" if i % 2 == 0 else "water_b"
                     self._put(col, top, "WATER", B.WATER_ROW)
                     self.kind[col] = "water"
+                    col += 1; i += 1
+            elif kind == "pier":
+                for i in range(n):
+                    self._put(col, "pier_a", "WATER", B.WATER_ROW)
+                    self.kind[col] = "pier"
                     col += 1
             elif kind == "mid":        # a distant block down an alley: ("mid", n, roof_row)
                 row = s[2]
@@ -269,19 +295,20 @@ class Beam:
             if a < 0.12:
                 break
             base = c0[y]
-            hc = blend12(base, halo, min(1, a * 0.8))
+            hc = blend12(base, halo, min(1, a * 0.55))
             cc = blend12(base, core, min(1, a))
             def q(v):
                 return int(round(v / 4.0)) * 4
-            hl, hr = q(cx - hw - 4), q(cx + hw + 4)
-            cl, cr = q(cx - hw), q(cx + hw)
+            st = 2.0 if (y % 2) else 0.0        # staggered edges: odd lines sit half a copper step over, so the 4 px stairs read as 2 px
+            hl, hr = q(cx - hw - 6 + st), q(cx + hw + 6 + st)
+            cl, cr = q(cx - hw + st), q(cx + hw + st)
             if cr <= cl:
                 cr = cl + 4
             out[y] = [(hl, hr, hc), (cl, cr, cc)]
         return out
 
 
-def render(M, pf2, pf1, spr_rgb, spr_mask, hud_img=None, hud_mask=None, beams=()):
+def render(M, pf2, pf1, spr_rgb, spr_mask, hud_img=None, hud_mask=None, beams=(), wisps=()):
     c0 = color00(M)
     img = np.zeros((256, 320, 3), np.uint8)
     for y in range(256):
@@ -292,6 +319,8 @@ def render(M, pf2, pf1, spr_rgb, spr_mask, hud_img=None, hud_mask=None, beams=()
                 x0, x1 = max(0, x0), min(320, x1)
                 if x1 > x0:
                     img[y, x0:x1] = L.rgb12(c)
+    for (wx, wy, wl, seed) in wisps:
+        draw_wisp(img, M, wx, wy, wl, seed)
     for y in range(256):
         band = None
         for i, (nm, y0, y1, key) in enumerate(BANDS):
@@ -312,3 +341,45 @@ def render(M, pf2, pf1, spr_rgb, spr_mask, hud_img=None, hud_mask=None, beams=()
     if hud_mask is not None:
         img[hud_mask] = hud_img[hud_mask]
     return img
+
+
+def wisp_colours(M):
+    """the three sprite colours of the haze wisps (sprites 6 and 7 share colours 29-31): light top, body, dark underside, per mission"""
+    return M["wisp"]
+
+
+def wisp_shape(wl, seed):
+    """6 rows of a ragged lens, <= 32 px (two 16 px sprites side by side): -> list of (row, x0, x1, pen) pen 1 light, 2 body, 3 dark"""
+    out = []
+    prof = (0.40, 0.75, 1.0, 1.0, 0.75, 0.40)
+    pens = (1, 1, 2, 2, 3, 3)
+    for r in range(6):
+        w = int(wl * prof[r] * (0.85 + 0.3 * L.hash01(seed, r, 1)))
+        x0 = (wl - w) // 2 + int((L.hash01(seed, r, 2) - 0.5) * 6)
+        out.append((r, max(0, x0), min(32, x0 + w), pens[r]))
+    return out
+
+
+def draw_wisp(img, M, wx, wy, wl, seed):
+    cols = [L.rgb12(c) for c in wisp_colours(M)]
+    for (r, x0, x1, pen) in wisp_shape(wl, seed):
+        y = wy + r
+        for x in range(x0, x1):
+            xx = wx + x
+            # ragged ends: blue noise eats the last two pixels
+            if (x < x0 + 2 or x > x1 - 3) and L.bn(xx, y) < 0.5:
+                continue
+            if 0 <= xx < 320 and 24 <= y < 256:
+                img[y, xx] = cols[pen - 1]
+
+
+HAZE_WISPS = [(70, 104, 30, 1), (210, 121, 26, 2), (20, 142, 32, 3), (150, 163, 28, 4)]
+
+
+def wisps_at(cam, spec=None):
+    """four wisps drifting at 1/8 of the camera (sprite channels 6 and 7 re-positioned by the copper between them: lines 104, 121, 142, 163)"""
+    out = []
+    for (bx, y, ln, sd) in (spec or HAZE_WISPS):
+        x = (bx - cam // 8 + 16) % 352 - 16
+        out.append((x, y, ln, sd))
+    return out

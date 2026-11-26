@@ -22,11 +22,11 @@ lamps = 120
 sets = {
     "M10": {"penthouse x3 frames": bob(B3.penthouse("open"), 3), "searchlight base": bob(B3.sl_base()), "heads x5": bob(B3.sl_head(1), 5), "crane": bob(B3.crane()),
             "pool x2": bob(B3.pool(), 2), "flare": bob(B3.flare()), "AA nest x3 (W3 copy)": bob(BO.aa_nest(0), 3), "pad 64 (W2 kit)": pad, "lamps": lamps,
-            "beam copper (measured: 137 + 87 lines x 32 B)": 7168},
+            "beam copper (measured: 137 + 87 lines x 32 B)": 7168, "haze wisps (sprite data + 4 repositions)": 200},
     "M11": {"penthouse x3": bob(B3.penthouse("open"), 3), "fire x4 stages": bob(B3.fire(1), 4), "smoke": bob(B3.smoke_col()), "beacon x2": bob(B3.beacon(0), 2),
-            "enemy helicopter x4 (W3 copy)": bob(B2.enemy_heli(0), 4), "pad 64": pad, "lamps": lamps, "windsock (W2)": 480, "rope x3 + man x2 (W2)": 1440 + 288},
-    "M12": {"penthouse x3": bob(B3.penthouse("open"), 3), "gunship x4": bob(B3.gunship(0), 4), "rotor x2": bob(B3.gunship_rotor(0), 2), "pool x2": bob(B3.pool(), 2),
-            "AA nest x3": bob(BO.aa_nest(0), 3), "pad 64": pad, "lamps": lamps},
+            "enemy helicopter x4 (W3 copy)": bob(B2.enemy_heli(0), 4), "pad 64": pad, "lamps": lamps, "haze wisps": 200, "windsock (W2)": 480, "rope x3 + man x2 (W2)": 1440 + 288},
+    "M12": {"penthouse x3": bob(B3.penthouse("open"), 3), "gunship 80x40 x4": bob(B3.gunship(0), 4), "rotor x2": bob(B3.gunship_rotor(0), 2), "pool x2": bob(B3.pool(), 2),
+            "AA nest x3": bob(BO.aa_nest(0), 3), "pad 64": pad, "lamps": lamps, "haze wisps": 200},
 }
 print("bands and terrain:")
 for k, v in parts.items():

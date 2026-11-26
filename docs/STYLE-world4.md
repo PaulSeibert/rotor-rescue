@@ -1,7 +1,7 @@
 # ROTOR RESCUE: style addendum, World 4 "Harbour City" (missions 10-12)
 
 Addendum to the game's art rules (`docs/STYLE-world2.md`, `docs/STYLE-world3.md`: light from the top left, 1-px 0x111 outline on everything that moves or must be read,
-bands without outline, locked PF1 colours, no band edge visible). Status: **DRAFT for Paul's approval, round 1 (2026-11-25)**. Mock-ups, sheets, generators and the RD spend log
+bands without outline, locked PF1 colours, no band edge visible). Status: **round 1 APPROVED by Paul (2026-11-25); round 2 (section 12) supersedes the counts, the gunship, the water and the beam rules of sections 3-11**. Mock-ups, sheets, generators and the RD spend log
 are in `art/world4/` (built by `art/world4/tools/`, checked by `check_world4.py`, no network needed to rebuild). Nothing here is game code.
 Scope source: `docs/CONTENT-PLAN.md` section 2 "World 4", sections 3 (M10-M12), 4.4 (searchlight tower, enemy helicopter, gunship, fire), 5 (finale), 6 (T18 beams, T19 city), 7, 8;
 the World 3 process (`docs/STYLE-world3.md`, the hardware pilot's strip renderer, 126 rows at lines 130-255).
@@ -186,3 +186,59 @@ ground floors, plinths, roofs, edge fills, burnt fills and every BOB are code, s
 - The MID blocks do not parallax (strip columns), so an alley's far end moves with the near towers.
 - The gunship's canopy hatching is busy at 3x; the card's backdrop for M11 / M12 reuses the dock scene with their palettes (the real cards use their own start view).
 - Nothing was seen on a real A500 copper.
+
+## 12 Round 2 (2026-11-25): Paul's answers and the fixes of the rough spots
+
+### Decisions (Paul, 2026-11-25), recorded as decided
+1. M10 night warmth is right: **dim sodium amber stays** (965 under 002/225).
+2. **Copper beams with the PF1 stipple fallback kept (drawn and costed), two beams on screen is OK.**
+3. Tower density and height are OK as shown.
+4. The glow between the far skyline and low roofs **stays, and haze wisps are added** (f below).
+5. Confirmed: **no perspective floor; the mid skyline is a strip fill (MID).**
+6. **Gunship larger, 80 x 40.** 7. Enemy helicopters reuse World 3's art. 8. For the rough spots Paul asked for my recommendations: taken below.
+
+### What changed (before / after: `w4-before-after-r2.png`, `w4-before-after-transitions-r2.png`)
+- **(a) Fill repetition broken.** Body fills 6 to **10** (four new 16-px slices from two new RD facade sets, `fac_c` apartment blocks and `fac_d` old brick offices, so the rhythm of window grids differs, not just the offsets).
+  The picker now refuses the last **three** bodies and any column **triple** already seen in the last 22 body columns (`City._body`). Measured on the three 224-column maps: 0 repeated triples in 88 body columns, all 10 variants used (`check_world4.py`).
+  Cost: fills 16 to **20** (+2,520 B).
+- **(b) Plinth varied.** Six plinth styles (courses, arches with a lamp, grating with lit slots, **pipes and a drain, steps down to a lit basement door, vent grilles with a lit slot sign**) over the ten bodies, plus two random **stains** per fill and varied shop styles and sign lamps, so the 20 rows no longer repeat as a band. No chip cost (same fills).
+- **(c) Water deepened: 17 rows (was 8).** The surface moved from strip row 118 to **109** (three rows under the kerb): 9 tile rows plus the 8 fill rows. Cost 0 for depth. Shore detail added as three top tiles (**pier deck on piles with a lamp, moored barge L and R**, +432 B): the M10 map has a harbour of two boats and a pier connector (a road across the water). The harbour still reads as a strip, not a seascape: 17 rows is the most the strip's last rows allow (line 255 is the screen's end).
+- **(d) Beams softened as far as the 4 px grid allows.** Edges are **staggered**: odd lines sit 2 px over, so the 4 px stairs read as 2 px; the halo is wider (+-6 px) and fainter (55 % of the core's blend). Same 8 copper entries a line, so the cost is unchanged (measured in mock-up A: 137 + 87 lines = 7,168 B, core only 3,584 B; worst 2 x 140 lines = 8,960 B). A steep beam is still stepped: a limit of the copper's horizontal resolution, not fixable in art. The PF1 stipple fallback is unchanged (drawn in `w4-searchlight-states.png`): no copper, one BOB-sized blit per beam per frame, and it replaces the copper cost, so it is not added to the arena.
+- **(e) Gunship 80 x 40, canopy simplified.** One tinted glass wedge (blue), a lit glint and one frame bar (round 1's hatching removed); hull, nacelles, three pods a side, armour plates, belly hatch; **rotor 96 x 8** (from 80). Frames unchanged: idle, tell, core open, hit. Body 40 rows x 5 words x 12 = 2,400 B a frame, four frames 9,600; rotor 576 x 2 = 1,152. **M12's own part 10,752 B (was 7,488: +3,264, a little more than the +2 KB asked because the rotor grew too).**
+- **(f) Haze wisps.** Four ragged lens-shaped wisps (6 rows, up to 32 px: sprite channels 6 and 7 side by side, the copper re-positions them at lines 104, 121, 142 and 163), three sprite colours per mission (light top, body, dark underside, `MISSIONS[..]["wisp"]`), drifting at 1/8 of the camera. They sit behind both playfields (the backdrop, like the beams), so towers and the skyline occlude them. Separate, irregular, differently sized and spaced: no band. Cost: sprite data about 200 B and 4 repositions (16 copper entries) [E]. **Needs amiga-hw to confirm** the BPLCON2 priority (pairs 6-7 behind PF2) and that sprites 6 and 7 are free in World 4.
+
+### Chip table, round 2 (converter formula; `tools/make_tables.py`)
+| part (chip bytes) | World 3 M8 | World 4 M10 | M11 | M12 |
+|---|---|---|---|---|
+| terrain ring | 17,922 | 17,922 | 17,922 | 17,922 |
+| top tiles | 6,180 (35) | **3,888 (27)** | 3,888 | 3,888 |
+| fills | 10,080 (16) | **12,600 (20)** | 12,600 | 12,600 |
+| maps, far, copper growth | 7,652 | 7,588 | 7,588 | 7,588 |
+| beam copper (M10) and wisps | | 7,168 + 200 | 200 | 200 |
+| ceiling strip | 12,112 | 0 | 0 | 0 |
+| BOB set | 16,224 | 12,552 | 14,304 | 14,256 + 3,264 + 200 = 17,720 (gunship part 10,752) |
+| **arena** | 66,878 | **61,918 (60.5 KB)** | **56,502 (55.2 KB)** | **59,718 (58.3 KB)** |
+| vs the 62 KB target (63,488) | over | under by 1,570 | under by 6,986 | under by 3,770 |
+| vs the 71 KB WinUAE cap (72,704) | under | under by 10,786 | under by 16,202 | under by 12,986 |
+
+(Column sums are the tool's totals.) M10 is now only 1.6 KB under the a500 target: the levers of section 7 apply first
+(halo off -3,584; beams capped at 100 lines about -1,200 each; two fewer body variants -2,520 if the first measured arena comes in over). Derived figures [D]: the pilot re-measures with the real converter and `tests/chipwinuae.agk`.
+
+### RD log, round 2 (job cap 1.50 USD; balance 4.19 at the start)
+| name | style | size | n | seed | cost | prompt idea | used for |
+|---|---|---|---|---|---|---|---|
+| fac_c | `rd_plus__environment`, strip pens, keep background | 128 x 128 | 4 | 8401 | 0.24 | apartment block, sixteen floors of narrow tall windows in pairs, balconies | `fac_c_1` (grid) and `fac_c_3` (balconies): bodies 6, 7 |
+| fac_d | same | 128 x 128 | 4 | 8501 | 0.24 | old brick office building, eighteen floors of small windows in groups, stone ledges | `fac_d_1` and `fac_d_3`: bodies 8, 9 |
+
+Round 2 spend **0.48 USD of 1.50; balance 4.19 -> 3.71.** (Total of the world: 1.08 USD.)
+
+### QA, round 2
+`check_world4.py`: **0 fails** (adds: 20 fills of 20, 10 body variants, the 17-row harbour, no body column triple inside 22 columns, wisp colours in every pixel check). The scroll sheets, the full map and the hero scenes are rebuilt.
+
+### Remaining rough spots after round 2
+- Beams are still stair-stepped at steep angles (the grid); staggering halves the step, it cannot remove it.
+- The harbour is 17 rows: boats and a pier give it life; a wide open water crossing needs level design (piers, boats, buoys) rather than more art.
+- The haze wisps are small and low-contrast by design; whether sprites 6 and 7 are free and behind PF2 is unproven (amiga-hw).
+- Ten bodies still repeat across a 3584 px map; the picker hides the period, but a long run of towers of one facade family may show a rhythm.
+- The M11 and M12 cards still reuse the M10 base view.
+- Nothing seen on a real A500 copper: the beams' stagger, the wisps' sprite priority and the per-line palettes are the WinUAE / real hardware proofs (Paul or anyone with WinUAE once the pilot exists).
