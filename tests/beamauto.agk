@@ -1,0 +1,35 @@
+# World 4 searchlight beam spike: the frame budget's fallback. Ctrl+L, W, 0, then Ctrl+L, A arms it: four pictures in a row over 95 % of
+# the frame (297 raster lines of 313) and the beams go from copper to the PF1 stipple (no copper work, a few blitter lines).
+# Ctrl+L, O makes the next 8 pictures run into the following frame (the harness's own overrun): the fallback must come, once, and the
+# stipple must show (screenshot) and not drop frames after it.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x0A
+wait-serial "AGK world 3 loaded" 400
+wait 150
+key 0x63
+key 0x28
+wait 5
+key 0x02
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x20
+wait 5
+screenshot armed
+key 0x63
+key 0x28
+wait 5
+key 0x18
+wait-serial "AGK beam fallback stipple" 200
+wait 60
+screenshot fallback
+wait 100
+expect-serial "AGK beam mode=stipple"
+expect-serial "beam auto=1"
+expect-no-serial "ERR|missing|not built"

@@ -14,7 +14,7 @@ import sys
 import zlib
 
 HP0 = 0x40
-STEPS = [2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32]
+STEPS = [2, 4, 6, 8, 10, 12, 14, 16, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44]   # (main.c's s_pBeamProbeStep)
 PLANES6_FROM = 88   # game line where the far range's 6 planes begin
 
 
@@ -90,7 +90,7 @@ def probe(path, csv=False):
     bands = {}
     for i in range(137):
         y = 24 + i
-        step = STEPS[(i >> 3) % 12]
+        step = STEPS[(i >> 3) if i < 64 else 8 + ((i - 64) >> 3)]
         rs = {k: (s, n) for k, s, n in runs(px[y]) if k != "."}
         if not all(k in rs for k in "RGB"):
             continue
@@ -109,6 +109,63 @@ def probe(path, csv=False):
         print("%2d   %3d-%3d    %d    %2d  | %-22s | %-14s | %s   (%d lines read)" % (
             band, min(ys), max(ys), 6 if six else 3, step, lat, og, ag, len(lst)))
     return bands
+
+
+CHAIN = "RGBYCM"
+
+
+def klass6(c):
+    """The chain probe's six colours: red, green, blue, yellow, cyan, magenta (dominant channels; AGA leaves low nibbles)."""
+    r, g, b = c
+    hi = lambda v: v > 200
+    lo = lambda v: v < 60
+    if hi(r) and lo(g) and lo(b):
+        return "R"
+    if lo(r) and hi(g) and lo(b):
+        return "G"
+    if lo(r) and lo(g) and hi(b):
+        return "B"
+    if hi(r) and hi(g) and lo(b):
+        return "Y"
+    if lo(r) and hi(g) and hi(b):
+        return "C"
+    if hi(r) and lo(g) and hi(b):
+        return "M"
+    return "."
+
+
+def cprobe(path, offset_lines=0):
+    """tests/beamprobe.agk's chain probe: one WAIT (byte 0x44 + 2 * (line index & 15)) and seven MOVEs a line."""
+    w, h, px = read_png(path)
+    print("line idx planes | WAIT byte -> px asked | first colour at | widths of R G B Y C M (px)")
+    firsts = {}
+    for i in range(137):
+        y = 24 + i
+        row = px[y]
+        out, start, cur = [], 0, klass6(row[0])
+        for x in range(1, w):
+            k = klass6(row[x])
+            if k != cur:
+                out.append((cur, start, x - start))
+                start, cur = x, k
+        out.append((cur, start, w - start))
+        runs_ = {k: (s, n) for k, s, n in out if k in CHAIN}
+        if "R" not in runs_:
+            continue
+        hp = 0x44 + ((i & 15) << 1)
+        asked = (hp - HP0) * 2
+        widths = [runs_[k][1] if k in runs_ else 0 for k in CHAIN]
+        firsts.setdefault((y >= PLANES6_FROM, hp), []).append((runs_["R"][0], widths))
+        if i % 16 == 0 or y in (88, 100, 128):
+            print("%3d %3d    %d    |  0x%02X  -> %3d px      |  %3d (%+d)       | %s" % (
+                y, i, 6 if y >= PLANES6_FROM else 3, hp, asked, runs_["R"][0], runs_["R"][0] - asked, widths))
+    print()
+    print("per WAIT byte (lines of the same byte, median): first colour's x and the median width of the chained colours")
+    for (six, hp), lst in sorted(firsts.items()):
+        xs = sorted(v[0] for v in lst)
+        ws = sorted(v[1][1] for v in lst if v[1][1])   # (the second colour's: green)
+        print("  planes %d  WAIT 0x%02X (px %3d)  lands at %3d  [%d lines]  width of a chained colour %s" % (
+            6 if six else 3, hp, (hp - HP0) * 2, xs[len(xs) // 2], len(lst), ws[len(ws) // 2] if ws else "?"))
 
 
 def rows(path, y0, y1):
@@ -142,6 +199,8 @@ def beams(path):
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "probe":
         probe(sys.argv[2], "--csv" in sys.argv)
+    elif len(sys.argv) >= 3 and sys.argv[1] == "cprobe":
+        cprobe(sys.argv[2])
     elif len(sys.argv) >= 3 and sys.argv[1] == "beams":
         beams(sys.argv[2])
     elif len(sys.argv) >= 5 and sys.argv[1] == "rows":

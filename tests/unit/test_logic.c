@@ -7136,6 +7136,18 @@ static void testBeamHpLinesFollowTheGeometry(void) {
 	CHECK(land >= 158 && land <= 162);
 }
 
+static void testBeamChainStart(void) {
+	// centred: the chain's middle is the centre; a beam at the left edge starts at the window's first byte; at the right it ends before max
+	CHECK(logicBeamChainStart(0x80, 6, BEAM_HP_MAX) == 0x80 - 6);
+	CHECK(logicBeamChainStart(0x20, 6, BEAM_HP_MAX) == BEAM_HP_MIN);
+	CHECK(logicBeamChainStart(0xE0, 12, BEAM_HP_MAX) == BEAM_HP_MAX - 24);
+	CHECK(logicBeamChainStart(0xE0, 12, 0xCC) == 0xCC - 24);
+	for(int c = 0x10; c < 0x100; c += 2) {
+		int s2 = logicBeamChainStart((int16_t)c, 12, BEAM_HP_MAX);
+		CHECK(s2 >= BEAM_HP_MIN && s2 + 24 <= BEAM_HP_MAX && (s2 & 1) == 0);
+	}
+}
+
 static void testBeamBlend(void) {
 	CHECK(logicBeamBlend12(0x002, 0xBDF, 0) == 0x002);
 	CHECK(logicBeamBlend12(0x002, 0xBDF, 255) == 0xBDF);
@@ -7151,6 +7163,7 @@ int main(void) {
 	testBeamHitTest();
 	testBeamSlopeSweepsInRange();
 	testBeamTabKeepsTheCopperPace();
+	testBeamChainStart();
 	testBeamBlend();
 	testBeamHpLinesFollowTheGeometry();
 	testBandLayoutTable();

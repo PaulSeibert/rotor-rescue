@@ -1,0 +1,36 @@
+# World 4 searchlight beam spike: a beam catches the chopper. Ctrl+L, W, 0 starts the night level, Ctrl+L, F holds the sweep at its first
+# angle: beam 0 leans hard left (90/64 px a line) and passes x 176 (the pad) at line 120. The chopper climbs straight up from the pad, the
+# hit test (the chopper's centre against the core and its rim, a compare a beam a picture) finds it there:
+#   - the beam turns warm white (the same MOVEs with other values: no extra copper), the sticks go dead for 90 frames, the serial says so;
+#   - after them the chopper is free and the beam cool again.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x0A
+wait-serial "AGK world 3 loaded" 400
+wait 150
+key 0x63
+key 0x28
+wait 5
+key 0x23
+wait 10
+screenshot before
+hold up
+wait-serial "AGK beam caught" 400
+release
+wait 2
+screenshot caught
+wait 40
+screenshot locked
+wait-serial "AGK beam released" 200
+wait 20
+screenshot freed
+expect-serial "AGK beam freeze=1"
+expect-serial "AGK beam caught"
+expect-serial "beam lock=90"
+expect-serial "AGK beam released"
+expect-no-serial "ERR|missing|not built"
+expect-no-dropped-frames

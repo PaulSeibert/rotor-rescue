@@ -1118,4 +1118,13 @@ static inline void logicBeamClamp(int16_t c, uint8_t wc, uint8_t wh, uint8_t max
 		for(uint8_t k = 0; k < BEAM_EDGES; ++k) e[k] = e[k] < BEAM_HP_MIN ? BEAM_HP_MIN : e[k] > max ? max : e[k];
 }
 
+// The chain's first WAIT byte for a beam centred at c: the chain is 2 * half bytes long (its three slots), inside the window and
+// finished before the line's last byte
+static inline int16_t logicBeamChainStart(int16_t c, int16_t half, int16_t max) {
+	int16_t w = (int16_t)(c - half);
+	if(w < BEAM_HP_MIN) w = BEAM_HP_MIN;
+	if(w > max - 2 * half) w = (int16_t)(max - 2 * half);
+	return w;
+}
+
 #endif // _LOGIC_H_
