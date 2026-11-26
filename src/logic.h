@@ -1083,4 +1083,26 @@ uint8_t logicRouteMap(const tGame *g, tRouteMark *pOut);   // back to front
 uint8_t logicRouteMapFor(const tGame *g, uint8_t ubMission, tRouteMark *pOut);
 uint8_t logicRouteX2(int16_t x);   // world 2's map x for a world x (x / 18): the card's jet zones and radar sites
 
+// ---- World 4 searchlight beam spike (docs/W4-BEAM-SPIKE.md; branch w4-beam-spike, not for merge) ----
+// A beam is a wedge standing on (x0, yBase) and leaning slope/64 px a line, lines lines long (up the screen). Per line, dy lines above
+// its base, four edges: halo left, core left, core right, halo right (screen px). The copper writes them as COLOR00 spans.
+#define BEAM_EDGES 4
+typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
+#define BEAM_HP0 0x40          // the copper's WAIT byte (colour clocks) of screen px 0 (DIWSTRT $81)
+#define BEAM_LAT 4             // colour clocks from a WAIT's position to its MOVE landing (measured, tests/beamprobe.agk)
+#define BEAM_HP_MIN 0x30       // inside the line's blank before the window opens
+#define BEAM_HP_MAX 0xDA       // the plane switches take 0xD8 on the lines that have them
+#define BEAM_SWEEP0 512        // frames in beam 0's sweep (one way and back)
+#define BEAM_A_LINES 137       // STYLE-world4's mock-up A: 137 + 87 lines
+#define BEAM_B_LINES 87
+// all of a beam's lines at once (the per-frame path): line i from the top (dy = lines - 1 - i), 4 bytes each into pOut; the gap is
+// ubGap3 above line index ubSixAt (3 bitplanes) and ubGap6 from it (6), pMax[i] is line i's last allowed WAIT byte
+void logicBeamHpLines(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, const uint8_t *pMax, uint8_t *pOut);
+void logicBeamEdges(const tBeam *pBeam, uint8_t ubDy, int16_t *pEdge);
+uint8_t logicBeamHit(const tBeam *pBeam, int16_t wX, int16_t wY);   // (wX, wY) in the core or its rim
+int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam);          // 1/64 px a line; 32767 for a beam that doesn't exist
+void logicBeamHp(const tBeam *pBeam, uint8_t ubDy, uint8_t ubGap, uint8_t *pHp);   // WAIT bytes: grid, window, order, ubGap apart
+uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT);     // A toward B, ubT 0..255 (12-bit colours)
+uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines);                // 255 at the base, 96 at the tip
+
 #endif // _LOGIC_H_

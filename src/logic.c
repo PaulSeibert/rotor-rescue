@@ -4083,3 +4083,84 @@ __attribute__((noinline)) static void w3ChopperTerrain(tGame *g, int16_t wPrevX)
 		if(c->vy < 0) c->vy = 0;
 	}
 }
+
+// ---- World 4 searchlight beam spike (docs/W4-BEAM-SPIKE.md) ----
+static inline int16_t beamCx(const tBeam *b, uint8_t dy) { return (int16_t)(b->x0 + (int16_t)(((int16_t)dy * b->slope) >> 6)); }
+static inline int16_t beamHc(uint8_t dy) { return (int16_t)(2 + (dy >> 4)); }                       // the core's half width: 2 px at the base, 10 at 136 lines
+static inline int16_t beamHh(uint8_t dy) { return (int16_t)(beamHc(dy) + 6 + (dy >> 5)); }          // the halo's: 6-10 px beyond it
+
+void logicBeamEdges(const tBeam *pBeam, uint8_t ubDy, int16_t *pEdge) {
+	int16_t cx = beamCx(pBeam, ubDy), hc = beamHc(ubDy), hh = beamHh(ubDy);
+	pEdge[0] = (int16_t)(cx - hh);
+	pEdge[1] = (int16_t)(cx - hc);
+	pEdge[2] = (int16_t)(cx + hc);
+	pEdge[3] = (int16_t)(cx + hh);
+}
+
+uint8_t logicBeamHit(const tBeam *pBeam, int16_t wX, int16_t wY) {
+	int16_t dy = (int16_t)(pBeam->yBase - wY);
+	if(dy < 0 || dy >= pBeam->lines) return 0;
+	int16_t d = (int16_t)(wX - beamCx(pBeam, (uint8_t)dy));
+	if(d < 0) d = (int16_t)-d;
+	return d <= beamHc((uint8_t)dy) + 2;
+}
+
+// Each beam sweeps like a triangle wave: a phase that runs 0..511 and folds, between its two slopes
+int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam) {
+	static const int16_t pLo[2] = {-90, -30}, pHi[2] = {10, 80};
+	static const uint8_t pStep[2] = {1, 2}, pOff[2] = {0, 128};
+	if(ubBeam > 1) return 32767;
+	uint16_t ph = (uint16_t)((uint16_t)(uwFrame * pStep[ubBeam]) + pOff[ubBeam]) & 511;
+	uint16_t tri = ph < 256 ? ph : (uint16_t)(511 - ph);
+	return (int16_t)(pLo[ubBeam] + (int16_t)((tri * (uint16_t)(pHi[ubBeam] - pLo[ubBeam])) >> 8));
+}
+
+void logicBeamHp(const tBeam *pBeam, uint8_t ubDy, uint8_t ubGap, uint8_t *pHp) {
+	int16_t e[BEAM_EDGES], h[BEAM_EDGES];
+	logicBeamEdges(pBeam, ubDy, e);
+	for(uint8_t i = 0; i < BEAM_EDGES; ++i) {
+		int16_t px = e[i] < 0 ? 0 : e[i] > SCREEN_W ? SCREEN_W : e[i];
+		h[i] = (int16_t)(BEAM_HP0 + (((px + 2) >> 2) << 1) - BEAM_LAT);
+	}
+	// the copper's pace: a span can't end sooner than ubGap after it began; the core stays, the halos give way
+	if(h[2] < h[1] + ubGap) h[2] = (int16_t)(h[1] + ubGap);
+	if(h[0] > h[1] - ubGap) h[0] = (int16_t)(h[1] - ubGap);
+	if(h[3] < h[2] + ubGap) h[3] = (int16_t)(h[2] + ubGap);
+	for(uint8_t i = 0; i < BEAM_EDGES; ++i) pHp[i] = (uint8_t)(h[i] < BEAM_HP_MIN ? BEAM_HP_MIN : h[i] > BEAM_HP_MAX ? BEAM_HP_MAX : h[i]);
+}
+
+COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
+	uint16_t uwOut = 0;
+	for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
+		int16_t a = (int16_t)((uwA >> s) & 15), b = (int16_t)((uwB >> s) & 15);
+		int16_t c = (int16_t)(a + ((b - a) * (int16_t)ubT + (b >= a ? 127 : -127)) / 255);
+		uwOut |= (uint16_t)(c << s);
+	}
+	return uwOut;
+}
+
+COLD uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines) {
+	if(!ubLines) return 255;
+	return (uint8_t)(255 - (uint16_t)((uint16_t)ubDy * 159u / ubLines));
+}
+
+void logicBeamHpLines(const tBeam *pBeam, uint8_t ubGap3, uint8_t ubGap6, uint8_t ubSixAt, const uint8_t *pMax, uint8_t *pOut) {
+	int16_t acc = (int16_t)((int16_t)(pBeam->lines - 1) * pBeam->slope);   // dy * slope, one slope less a line
+	const int16_t x0 = pBeam->x0, slope = pBeam->slope;
+	uint8_t dy = (uint8_t)(pBeam->lines - 1);
+	for(uint8_t i = 0; i < pBeam->lines; ++i, --dy, acc = (int16_t)(acc - slope), pOut += BEAM_EDGES) {
+		int16_t cx = (int16_t)(x0 + (acc >> 6)), hc = beamHc(dy), hh = beamHh(dy);
+		int16_t e[BEAM_EDGES] = {(int16_t)(cx - hh), (int16_t)(cx - hc), (int16_t)(cx + hc), (int16_t)(cx + hh)};
+		int16_t h[BEAM_EDGES];
+		for(uint8_t k = 0; k < BEAM_EDGES; ++k) {
+			int16_t px = e[k] < 0 ? 0 : e[k] > SCREEN_W ? SCREEN_W : e[k];
+			h[k] = (int16_t)(BEAM_HP0 - BEAM_LAT + (((px + 2) & ~3) >> 1));
+		}
+		uint8_t gap = i < ubSixAt ? ubGap3 : ubGap6;
+		if(h[2] < h[1] + gap) h[2] = (int16_t)(h[1] + gap);
+		if(h[0] > h[1] - gap) h[0] = (int16_t)(h[1] - gap);
+		if(h[3] < h[2] + gap) h[3] = (int16_t)(h[2] + gap);
+		int16_t hi = pMax[i];
+		for(uint8_t k = 0; k < BEAM_EDGES; ++k) pOut[k] = (uint8_t)(h[k] < BEAM_HP_MIN ? BEAM_HP_MIN : h[k] > hi ? hi : h[k]);
+	}
+}

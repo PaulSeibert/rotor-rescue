@@ -7037,7 +7037,120 @@ static void testW3M7ClearsAndGoesOn(void) {
 	CHECK(g.state == GS_INTRO && g.world == W3_WORLD && g.mission == 1);
 }
 
+// ---- World 4 searchlight beam spike (docs/W4-BEAM-SPIKE.md): the geometry the copper spans are made from ----
+static void testBeamEdgesAreOrderedAndWiden(void) {
+	tBeam b = {232, 160, 137, -40};
+	int16_t e[BEAM_EDGES], e0[BEAM_EDGES];
+	logicBeamEdges(&b, 0, e0);
+	CHECK(e0[0] < e0[1] && e0[1] < e0[2] && e0[2] < e0[3]);
+	CHECK(e0[1] + e0[2] == 2 * 232);          // the base is centred on x0
+	for(uint8_t dy = 1; dy < 137; ++dy) {
+		logicBeamEdges(&b, dy, e);
+		CHECK(e[0] < e[1] && e[1] < e[2] && e[2] < e[3]);
+		CHECK(e[3] - e[0] >= e0[3] - e0[0]);   // never narrower than at the base
+	}
+	logicBeamEdges(&b, 136, e);
+	CHECK(e[3] - e[0] > e0[3] - e0[0] + 8);    // it spreads along its length
+	CHECK((e[1] + e[2]) / 2 < 232 - 70);       // a negative slope leans left
+}
+
+static void testBeamHitTest(void) {
+	tBeam b = {160, 150, 100, 0};              // straight up from (160, 150), lines 51-150
+	CHECK(logicBeamHit(&b, 160, 100));
+	CHECK(logicBeamHit(&b, 160, 150));
+	CHECK(!logicBeamHit(&b, 160, 151));        // below the base
+	CHECK(!logicBeamHit(&b, 160, 50));         // past its length
+	CHECK(logicBeamHit(&b, 160, 51));
+	CHECK(!logicBeamHit(&b, 200, 100));        // beside it
+	CHECK(!logicBeamHit(&b, 120, 100));
+	CHECK(logicBeamHit(&b, 163, 140));         // the core, a few px off the axis near the base
+	CHECK(!logicBeamHit(&b, 180, 140));
+	tBeam l = {250, 150, 100, -64};            // one px left a line: at y 100 its axis is x 200
+	CHECK(logicBeamHit(&l, 200, 100));
+	CHECK(!logicBeamHit(&l, 250, 100));
+}
+
+static void testBeamSlopeSweepsInRange(void) {
+	int16_t lo = 32767, hi = -32768;
+	for(uint16_t f = 0; f < 1200; ++f) {
+		int16_t s = logicBeamSlope(f, 0);
+		if(s < lo) lo = s;
+		if(s > hi) hi = s;
+		int16_t s2 = logicBeamSlope((uint16_t)(f + 1), 0);
+		CHECK(s2 - s <= 4 && s - s2 <= 4);     // smooth: no jump between frames
+		CHECK(logicBeamSlope(f, 1) != 32767);
+	}
+	CHECK(lo <= -60 && hi >= -10);             // beam 0 sweeps left of vertical
+	CHECK(hi - lo >= 60);
+	CHECK(logicBeamSlope(0, 0) == logicBeamSlope(BEAM_SWEEP0, 0));   // periodic
+}
+
+// What the copper can take: every edge on the 4 px grid (even WAIT bytes), inside the window, in order, at least ubGap apart
+static void testBeamHpGridGapAndClamp(void) {
+	tBeam b = {40, 150, 137, 96};              // runs off the right edge
+	for(uint8_t gap = 2; gap <= 8; gap += 2) {
+		for(uint8_t dy = 0; dy < 137; ++dy) {
+			uint8_t hp[BEAM_EDGES];
+			logicBeamHp(&b, dy, gap, hp);
+			for(uint8_t i = 0; i < BEAM_EDGES; ++i) {
+				CHECK((hp[i] & 1) == 0);
+				CHECK(hp[i] >= BEAM_HP_MIN && hp[i] <= BEAM_HP_MAX);
+			}
+			for(uint8_t i = 1; i < BEAM_EDGES; ++i) CHECK(hp[i] >= hp[i - 1]);
+		}
+	}
+	// a wide beam in the middle: the gap rule holds between its edges
+	tBeam m = {160, 150, 137, 0};
+	for(uint8_t dy = 0; dy < 137; dy += 7) {
+		uint8_t hp[BEAM_EDGES];
+		logicBeamHp(&m, dy, 4, hp);
+		for(uint8_t i = 1; i < BEAM_EDGES; ++i) CHECK(hp[i] - hp[i - 1] >= 4);
+	}
+	// px 160 is hpos BEAM_HP0 + 80 less the WAIT-to-MOVE latency, on the grid
+	uint8_t hp[BEAM_EDGES];
+	tBeam c = {160, 150, 137, 0};
+	logicBeamHp(&c, 0, 2, hp);
+	int core = (hp[1] + hp[2]) / 2 + BEAM_LAT;
+	CHECK(core >= BEAM_HP0 + 80 - 2 && core <= BEAM_HP0 + 80 + 2);
+}
+
+// The per-frame bulk path (one call a beam) gives exactly the reference's bytes, with a gap per band and a ceiling per line
+static void testBeamBulkMatchesTheReference(void) {
+	static const int16_t pSlope[] = {-90, -40, 0, 33, 96, 127};
+	uint8_t pMax[BEAM_A_LINES];
+	for(uint8_t i = 0; i < BEAM_A_LINES; ++i) pMax[i] = (i == 61 || i == 63 || i == 105) ? 0xCC : BEAM_HP_MAX;
+	static uint8_t out[BEAM_A_LINES * BEAM_EDGES];
+	for(uint8_t s = 0; s < 6; ++s) {
+		tBeam b = {(int16_t)(60 + 40 * s), 160, 137, pSlope[s]};
+		logicBeamHpLines(&b, 4, 8, 64, pMax, out);
+		for(uint8_t i = 0; i < 137; ++i) {
+			uint8_t ref[BEAM_EDGES];
+			logicBeamHp(&b, (uint8_t)(136 - i), i < 64 ? 4 : 8, ref);
+			for(uint8_t k = 0; k < BEAM_EDGES; ++k) {
+				uint8_t want = ref[k] > pMax[i] ? pMax[i] : ref[k];
+				CHECK(out[i * BEAM_EDGES + k] == want);
+			}
+		}
+	}
+}
+
+static void testBeamBlend(void) {
+	CHECK(logicBeamBlend12(0x002, 0xBDF, 0) == 0x002);
+	CHECK(logicBeamBlend12(0x002, 0xBDF, 255) == 0xBDF);
+	uint16_t mid = logicBeamBlend12(0x002, 0xBDF, 128);
+	CHECK(((mid >> 8) & 15) >= 5 && ((mid >> 8) & 15) <= 6);
+	CHECK(logicBeamFalloff(0, 137) == 255);
+	CHECK(logicBeamFalloff(136, 137) < logicBeamFalloff(60, 137));   // fades along its length
+	CHECK(logicBeamFalloff(136, 137) >= 80);                          // but not to nothing: it must read at the aircraft
+}
+
 int main(void) {
+	testBeamEdgesAreOrderedAndWiden();
+	testBeamHitTest();
+	testBeamSlopeSweepsInRange();
+	testBeamHpGridGapAndClamp();
+	testBeamBlend();
+	testBeamBulkMatchesTheReference();
 	testBandLayoutTable();
 	testStripStreamsEveryColumn();
 	testW3SurfaceInterpolates();
