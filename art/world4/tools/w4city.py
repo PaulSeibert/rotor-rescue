@@ -1,0 +1,314 @@
+"""World 4 compositor: the near cityscape (terrain strip, 16 px columns), the far skyline band, the searchlight beams (COLOR00 copper spans),
+BOB objects, the chopper sprite and the HUD, rendered THROUGH the copper model: COLOR00 per line (+ beam spans), one 7-pen palette per PF2 band
+(far lines 88-129, strip lines 130-255), fixed PF1 pens, sprite colours.
+"""
+import math, os
+import numpy as np
+from PIL import Image
+import w4lib as L, w4bank as B
+
+FAR_Y, FAR_H = L.FAR_Y, L.FAR_H
+STRIP_Y, STRIP_H = L.STRIP_Y, L.STRIP_H
+BANDS = [("far", FAR_Y, FAR_Y + FAR_H - 1, "far"), ("strip", STRIP_Y, STRIP_Y + STRIP_H - 1, "strip")]
+
+_BANK = {}
+
+
+def bank():
+    if not _BANK:
+        _BANK["tops"] = B.build_tops()
+        _BANK["fills"] = B.build_fills()
+    return _BANK["tops"], _BANK["fills"]
+
+
+# ------------------------------------------------------------------------------------------------ the strip
+class City:
+    """A map is a list of segments laid left to right, 16 px per column:
+        ("tower", n, roof_row, furniture)   building n columns wide (n >= 2), parapet top at strip row `roof_row`; furniture = {col: top name}
+        ("shed", n, roof_row)               dock shed, sawtooth roof
+        ("cont", n, rows)                   container stack, `rows` of boxes high (each 9 rows)
+        ("street", n)                       alley or road, lamps every 5th column
+        ("water", n)                        harbour (quays are added by the neighbours)
+        ("ruin", n, roof_row, furniture)    gutted tower (mission 11)
+    Rooftop pad beds and flat roofs are marked by furniture "pad_bed" / "roof_rail".
+    The result is `strip` (126 x ncols*16 pens 0-7) plus per-column bookkeeping (`surface[col]`: strip row of the walkable top, `tops_used`, `fills_used`)."""
+
+    def __init__(self, segs, seed=1):
+        self.tops, self.fills = bank()
+        self.segs = segs
+        self.seed = seed
+        self.ncols = sum(s[1] for s in segs)
+        self.strip = np.zeros((STRIP_H, self.ncols * 16), np.uint8)
+        self.surface = [None] * self.ncols
+        self.kind = [""] * self.ncols
+        self.tops_used, self.fills_used = set(), set()
+        self.topname = [""] * self.ncols
+        self.body_hist = []
+        self._plain = {}
+        self._build()
+
+    def _body(self, col, burnt=False):
+        names = ["BURN0", "BURN1"] if burnt else ["B0", "B1", "B2", "B3", "B4", "B5"]
+        cands = [n for n in names if n not in self.body_hist[-2:]]
+        if not cands:
+            cands = names
+        n = cands[int(L.hash01(col, self.seed, 5) * len(cands)) % len(cands)]
+        self.body_hist.append(n)
+        return n
+
+    def _put(self, col, top, fill, row):
+        """top tile with its parapet row at `row`, the fill from the tile's bottom to row 125"""
+        t = self.tops[top]
+        f = self.fills[fill]
+        x0 = col * 16
+        r0 = row - B.SURF
+        for y in range(B.TOP_H):
+            yy = r0 + y
+            if 0 <= yy < STRIP_H:
+                m = t[y] > 0
+                self.strip[yy, x0:x0 + 16][m] = t[y][m]
+        yb = r0 + B.TOP_H
+        if yb < STRIP_H:
+            self.strip[yb:, x0:x0 + 16] = f[yb:]
+        self.tops_used.add(top)
+        self.topname[col] = top
+        self.fills_used.add(fill)
+        self.surface[col] = row
+
+    def _build(self):
+        col = 0
+        for s in self.segs:
+            kind, n = s[0], s[1]
+            if kind in ("tower", "ruin"):
+                row = s[2]
+                furn = s[3] if len(s) > 3 else {}
+                for i in range(n):
+                    burnt = kind == "ruin"
+                    if i == 0:
+                        top, fill = ("cornerL", "EL%d" % (int(L.hash01(col, self.seed, 2) * 2))) if not burnt else ("ruin_a", "BURN0")
+                    elif i == n - 1:
+                        top, fill = ("cornerR", "ER%d" % (int(L.hash01(col, self.seed, 3) * 2))) if not burnt else ("ruin_c", "BURN1")
+                    else:
+                        top = furn.get(i)
+                        if top is None:
+                            if burnt:
+                                top = "ruin_b"
+                            else:
+                                # a roof never runs flat for more than two columns: furniture breaks it (no ruler-straight roofline)
+                                furniture = ["flat_vent", "flat_ac", "flat_tank", "flat_stair", "flat_sign", "flat_vent", "flat_ac"]
+                                plain = i >= 2 and all(furn.get(j) is None and self._plain.get(col - (i - j)) for j in (i - 1, i - 2))
+                                if plain or L.hash01(col, self.seed, 4) < 0.45:
+                                    top = furniture[int(L.hash01(col, self.seed, 6) * len(furniture)) % len(furniture)]
+                                else:
+                                    top = "flat"
+                        fill = self._body(col, burnt)
+                    if i in furn and i in (0, n - 1):
+                        top = furn[i]
+                    self._put(col, top, fill, row)
+                    self._plain[col] = top in ("flat", "cornerL", "cornerR")
+                    self.kind[col] = kind
+                    col += 1
+            elif kind == "shed":
+                row = s[2]
+                for i in range(n):
+                    top = ("saw_a", "saw_b")[i % 2]
+                    if i == 0:
+                        self._put(col, "cornerL", "WARE", row)
+                    elif i == n - 1:
+                        self._put(col, "cornerR", "WARE", row)
+                    else:
+                        self._put(col, top, "WARE", row)
+                    self.kind[col] = "shed"
+                    col += 1
+            elif kind == "cont":
+                rows = s[2]
+                row = B.GROUND_ROW - 9 * rows
+                for i in range(n):
+                    self._put(col, ("cont_a", "cont_b")[(col + i) % 2], "CONT", row)
+                    self.kind[col] = "cont"
+                    col += 1
+            elif kind == "street":
+                for i in range(n):
+                    top = "street_lamp" if (i % 5 == 2) else "street"
+                    self._put(col, top, self._body(col), B.GROUND_ROW)
+                    self.kind[col] = "street"
+                    col += 1
+            elif kind == "water":
+                for i in range(n):
+                    top = "water_a" if i % 2 == 0 else "water_b"
+                    self._put(col, top, "WATER", B.WATER_ROW)
+                    self.kind[col] = "water"
+                    col += 1
+            elif kind == "mid":        # a distant block down an alley: ("mid", n, roof_row)
+                row = s[2]
+                for i in range(n):
+                    top = ["flat", "flat_ant", "flat_tank", "flat", "flat_vent"][int(L.hash01(col, self.seed, 9) * 5)]
+                    if i == 0:
+                        top = "cornerL"
+                    elif i == n - 1:
+                        top = "cornerR"
+                    self._put(col, top, "MID", row)
+                    self.kind[col] = "mid"
+                    col += 1
+            elif kind == "quayL":      # street -> harbour
+                self._put(col, "quayL", "WATER", B.GROUND_ROW)
+                self.kind[col] = "quay"
+                col += 1
+            elif kind == "quayR":      # harbour -> street
+                self._put(col, "quayR", "WATER", B.GROUND_ROW)
+                self.kind[col] = "quay"
+                col += 1
+            else:
+                raise KeyError(kind)
+        self.width = self.ncols * 16
+
+    def surface_y(self, x0, x1):
+        """screen line of the highest walkable surface under x0..x1 (the parapet top)"""
+        c0, c1 = max(0, x0 // 16), min(self.ncols - 1, (x1 - 1) // 16)
+        return L.STRIP_Y + min(self.surface[c] for c in range(c0, c1 + 1))
+
+
+# ------------------------------------------------------------------------------------------------ the far skyline
+def far_band(M, raw_name="far_a_0", x_shift=0, rawdir=None):
+    """42 x 320 pens 1-7 from a Retro Diffusion skyline (generated with the far pens as input palette): sky cut out by a flood from the top (pens >= 4),
+    the buildings kept pixel for pixel (windows become pens 5-7), re-lit one pen up with a lit left edge, the foot dissolved into the haze by blue noise
+    from a wandering start row, rows 0-2 and 39-41 empty."""
+    rawdir = rawdir or L.RAW
+    im = Image.open(os.path.join(rawdir, raw_name + ".png")).convert("RGB")
+    px = im.load()
+    pal = [L.rgb12(c) for c in L.M10["far"]]
+    raw = np.zeros((64, 320), np.uint8)
+    for y in range(64):
+        for x in range(320):
+            raw[y, x] = L.nearest(px[(x + x_shift) % 320, y], pal) + 1
+    sky = np.zeros((64, 320), bool)
+    stack = [(0, x) for x in range(320)]
+    while stack:
+        y, x = stack.pop()
+        if y < 0 or y > 63 or sky[y, x] or raw[y, x] <= 3:
+            continue
+        sky[y, x] = True
+        stack += [(y + 1, x), (y - 1, x), (y, (x + 1) % 320), (y, (x - 1) % 320)]
+    land = ~sky
+    tops = [int(np.nonzero(land[:, x])[0][0]) if land[:, x].any() else 64 for x in range(320)]
+    first = max(0, min(tops) - 1)
+    band = np.zeros((FAR_H, 320), np.uint8)
+    rows = FAR_H - 5                                    # 37 rows (3 .. 39 is the foot's last row; rows 39-41 stay empty)
+    last = 63
+    src_rows = np.linspace(first, last, rows)
+    for yb in range(rows):
+        yr = int(round(src_rows[yb]))
+        for x in range(320):
+            if land[yr, x]:
+                p = int(raw[yr, x])
+                left = (not land[yr, x - 1]) or (yb > 0 and not land[int(round(src_rows[yb - 1])), x])
+                if p <= 4:
+                    q = min(4, p + 1)
+                    if left:
+                        q = min(4, q + 1)
+                else:
+                    q = p
+                band[yb + 3, x] = q
+    # foot: blue-noise dissolve from a wandering start row, lifting the pens toward the haze
+    for x in range(320):
+        r0 = 30 + 2.5 * math.sin(x * 2 * math.pi / 320 * 3 + 0.8) + 2.0 * math.sin(x * 2 * math.pi / 320 * 7 + 2.1)
+        for y in range(26, 39):
+            if band[y, x]:
+                t = (y - r0) / (38 - r0)
+                if t > 0:
+                    keep = 1 - min(1.0, t * 1.1) ** 1.4
+                    if L.bn(x, y) > keep:
+                        band[y, x] = 0
+                    elif band[y, x] <= 4:
+                        band[y, x] = min(4, band[y, x] + int(t * 2.4))
+    band[:3] = 0
+    band[39:] = 0
+    return band
+
+
+# ------------------------------------------------------------------------------------------------ copper model
+def color00(M):
+    sky = L.grad3(M["sky_top"], M["sky_mid"], M["H"], STRIP_Y - L.HUD_END)
+    val = L.grad12(M["H"], M["V"], STRIP_H)
+    return list(L.HUD_BG) + [sky[y - L.HUD_END] if y < STRIP_Y else val[y - STRIP_Y] for y in range(L.HUD_END, 256)]
+
+
+def blend12(c0, c1, a):
+    ch = []
+    for sh in (8, 4, 0):
+        v0, v1 = (c0 >> sh) & 15, (c1 >> sh) & 15
+        ch.append(int(round(v0 + (v1 - v0) * a)))
+    return (ch[0] << 8) | (ch[1] << 4) | ch[2]
+
+
+class Beam:
+    """a searchlight beam from (hx, hy) (a head on a roof) aiming `ang` degrees from straight up (positive = right), `ln` lines long.
+    The beam is drawn by the copper as COLOR00 spans (4-pixel granularity: WAIT x resolution) in two steps, a halo and a core, fading toward its end.
+    `state`: "sweep" (cool white-blue), "lock" (warm white: it has found the chopper), `pool` = the ground footprint (a PF1 BOB) if it reaches the ground."""
+
+    def __init__(self, hx, hy, ang, ln=96, w0=3.0, spread=7.0, state="sweep", strength=0.85):
+        self.hx, self.hy, self.ang, self.ln, self.w0, self.spread, self.state, self.strength = hx, hy, ang, ln, w0, spread, state, strength
+
+    def spans(self, M):
+        """-> {line: [(x0, x1, colour12), ...]} halo first, core second (the copper order); edges quantised to 4 px"""
+        out = {}
+        c0 = color00(M)
+        cs = M["beam"]
+        core, halo = cs
+        if self.state == "lock":
+            core, halo = blend12(core, 0xFFF, 0.5), blend12(halo, 0xFE9, 0.55)
+        t = math.tan(math.radians(self.ang))
+        for k in range(self.ln):
+            y = self.hy - k
+            if y < L.HUD_END + 1:
+                break
+            cx = self.hx + k * t
+            hw = self.w0 + k * math.tan(math.radians(self.spread)) * 0.5
+            fade = max(0.0, 1.0 - (k / float(self.ln)) ** 1.6)
+            a = self.strength * fade
+            if a < 0.12:
+                break
+            base = c0[y]
+            hc = blend12(base, halo, min(1, a * 0.8))
+            cc = blend12(base, core, min(1, a))
+            def q(v):
+                return int(round(v / 4.0)) * 4
+            hl, hr = q(cx - hw - 4), q(cx + hw + 4)
+            cl, cr = q(cx - hw), q(cx + hw)
+            if cr <= cl:
+                cr = cl + 4
+            out[y] = [(hl, hr, hc), (cl, cr, cc)]
+        return out
+
+
+def render(M, pf2, pf1, spr_rgb, spr_mask, hud_img=None, hud_mask=None, beams=()):
+    c0 = color00(M)
+    img = np.zeros((256, 320, 3), np.uint8)
+    for y in range(256):
+        img[y, :] = L.rgb12(c0[y])
+    for b in beams:
+        for y, spans in b.spans(M).items():
+            for (x0, x1, c) in spans:
+                x0, x1 = max(0, x0), min(320, x1)
+                if x1 > x0:
+                    img[y, x0:x1] = L.rgb12(c)
+    for y in range(256):
+        band = None
+        for i, (nm, y0, y1, key) in enumerate(BANDS):
+            if y0 <= y <= y1:
+                band = i
+        row = pf2[y]
+        m = row > 0
+        if not m.any():
+            continue
+        assert band is not None, "PF2 pixel on line %d outside every band" % y
+        lut = np.array([(0, 0, 0)] + [L.rgb12(c) for c in M[BANDS[band][3]]], np.uint8)
+        img[y][m] = lut[row[m]]
+    m1 = pf1 > 0
+    lut1 = np.array([(0, 0, 0)] + [L.rgb12(c) for c in L.PF1], np.uint8)
+    img[m1] = lut1[pf1[m1]]
+    if spr_mask is not None:
+        img[spr_mask] = spr_rgb[spr_mask]
+    if hud_mask is not None:
+        img[hud_mask] = hud_img[hud_mask]
+    return img
