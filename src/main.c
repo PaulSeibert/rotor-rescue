@@ -389,6 +389,22 @@ static void beamAutoKey(void);    // Ctrl+L, F freezes the beams at their frame-
 static void beamFreezeKey(void);
 static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
+static UBYTE s_ubBeamList;   // (defined with the beam state below; skillKeys reads it for Ctrl+L, V)
+
+__attribute__((noinline, optimize("Os"))) static void beamKeys(void) {   // (Ctrl+L, then A / F / C: the beam spike's debug keys; V is in skillKeys, shared with world 3's shadow: one keyUse per key per picture)
+	if(keyUse(KEY_A)) {
+		s_ubSkillKeyWait = 0;
+		beamAutoKey();
+	}
+	else if(keyUse(KEY_F)) {
+		s_ubSkillKeyWait = 0;
+		beamFreezeKey();
+	}
+	else if(keyUse(KEY_C)) {
+		s_ubSkillKeyWait = 0;
+		beamDiagKey();
+	}
+}
 
 __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	static UBYTE s_ubWorldKeyWait;   // Ctrl+L, W: frames left to press 1-6 (a mission, testing)
@@ -418,26 +434,6 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	if(keyUse(KEY_W)) {
 		s_ubWorldKeyWait = 100;
 		s_ubSkillKeyWait = 0;
-		return;
-	}
-	if(keyUse(KEY_V)) {
-		s_ubSkillKeyWait = 0;
-		beamKey();
-		return;
-	}
-	if(keyUse(KEY_A)) {
-		s_ubSkillKeyWait = 0;
-		beamAutoKey();
-		return;
-	}
-	if(keyUse(KEY_F)) {
-		s_ubSkillKeyWait = 0;
-		beamFreezeKey();
-		return;
-	}
-	if(keyUse(KEY_C)) {
-		s_ubSkillKeyWait = 0;
-		beamDiagKey();
 		return;
 	}
 	if(keyUse(KEY_T)) {
@@ -481,11 +477,14 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		return;
 	}
 	if(keyUse(KEY_V)) {
-		// world 3's shadow on the terrain, off by default (SPEC 13.8: it costs about 7 points of frame load); on, to look at it and its cost
-		s_sGame.w3Shadow = !s_sGame.w3Shadow;
 		s_ubSkillKeyWait = 0;
-		agkState("w3 shadow", s_sGame.w3Shadow);
-		agkEnd();
+		if(s_ubBeamList) beamKey();   // (the beam level: cycles copper / stipple / probe; V is read ONCE, here, with the shadow's)
+		else {
+			// world 3's shadow on the terrain, off by default (SPEC 13.8: it costs about 7 points of frame load); on, to look at it and its cost
+			s_sGame.w3Shadow = !s_sGame.w3Shadow;
+			agkState("w3 shadow", s_sGame.w3Shadow);
+			agkEnd();
+		}
 		return;
 	}
 	if(keyUse(KEY_Q)) {
@@ -578,6 +577,7 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			break;
 		}
 	}
+	beamKeys();   // (last: the other debug keys' paths are what they were before the beam spike)
 }
 
 // ------------------------------------------------------------------ AGA ---
@@ -999,7 +999,7 @@ static void beamCheck(tCopCmd *pList, UBYTE ubBfr) {
 typedef struct { UWORD uwCon0, uwCon1, uwAmod, uwBmod, uwPat, uwSize; LONG lApt; UBYTE *pCD; } tLineOp;
 #define LINEQ_MAX 24
 static tLineOp s_pLineQ[LINEQ_MAX];
-static UBYTE s_ubLineN, s_ubLineNext;
+static UBYTE s_ubLineN, s_ubLineNext, s_ubLineLeft;   // (s_ubLineLeft: queued and not started; one byte test per poll)
 
 static void lineOpMake(tLineOp *pOp, const tBitMap *pBm, WORD wX1, WORD wY1, WORD wX2, WORD wY2, UBYTE ubPlane, UWORD uwPat) {
 	UWORD uwCon1 = LINEMODE;
@@ -1044,28 +1044,31 @@ static inline void lineOpGo(const tLineOp *pOp, UWORD uwMode) {
 // (each entry's mode, draw or erase: the minterm bits of BLTCON0)
 static UWORD s_pLineMode[LINEQ_MAX];
 
-static inline void beamLinePoll(void) {
-	if(s_ubLineNext < s_ubLineN && ((void)g_pCustom->dmaconr, !(g_pCustom->dmaconr & DMAF_BLTDONE))) {
+__attribute__((noinline)) static void beamLinePollGo(void) {   // (out of line: the five polls in genericProcess stay one test each in worlds without beams)
+	if(((void)g_pCustom->dmaconr, !(g_pCustom->dmaconr & DMAF_BLTDONE))) {
 		lineOpGo(&s_pLineQ[s_ubLineNext], s_pLineMode[s_ubLineNext]);
 		++s_ubLineNext;
+		--s_ubLineLeft;
 	}
 }
+#define beamLinePoll() do { if(s_ubLineLeft) beamLinePollGo(); } while(0)
 
 // (a picture's last ones: the blitter first on the bus, as agkBlitqFinish does)
-static void beamLineFinish(void) {
+__attribute__((noinline)) static void beamLineFinish(void) {
 	while(s_ubLineNext < s_ubLineN) {
 		while((void)g_pCustom->dmaconr, g_pCustom->dmaconr & DMAF_BLTDONE) continue;
 		lineOpGo(&s_pLineQ[s_ubLineNext], s_pLineMode[s_ubLineNext]);
 		++s_ubLineNext;
 	}
-	s_ubLineN = s_ubLineNext = 0;
+	s_ubLineN = s_ubLineNext = s_ubLineLeft = 0;
 }
 
-static inline void lineQueue(const tLineOp *pOp, UWORD uwMode) {
+static void lineQueue(const tLineOp *pOp, UWORD uwMode) {
 	if(s_ubLineN >= LINEQ_MAX) return;
 	s_pLineQ[s_ubLineN] = *pOp;
 	s_pLineMode[s_ubLineN] = uwMode;
 	++s_ubLineN;
+	++s_ubLineLeft;
 	beamLinePoll();
 }
 
@@ -1151,7 +1154,7 @@ static void beamSetMode(UBYTE ubMode) {
 }
 
 // Ctrl+L, V: copper -> stipple -> off (the beam level only: its lists have the chains)
-static void beamKey(void) {
+__attribute__((noinline)) static void beamKey(void) {
 #if !W4_BEAM
 	agkPrint("AGK beam not built\n");
 	return;
@@ -1238,7 +1241,7 @@ static void beamListsFit(UBYTE isBig) {
 }
 
 // Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
-static void beamLogic(UWORD uwLines) {
+__attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	if(s_ubBeamDiag == 3) return;
 	if(!s_ubBeamList || s_ubWorld != W3_WORLD || s_sGame.world != s_ubWorld) return;
 	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : s_sGame.frame, b);
@@ -1266,6 +1269,13 @@ static void beamLogic(UWORD uwLines) {
 			return;
 		}
 	}
+}
+
+__attribute__((noinline)) static void beamPictureEnd(void) {   // (the beam level, after the swap)
+	ULONG ulVbls = s_ulSwapVbl - s_ulFrameVbl;   // (this picture's length in raster lines, for the beam spike's budget)
+	s_uwBeamLines = (UWORD)((ulVbls >= 2 ? 626 : ulVbls ? 313 : 0) + getRayPos().bfPosY);
+	ULONG ulSlow = timerGet() - s_ulFrameVbl;   // (a picture that ran over, and where: tests read "AGK slow picture")
+	if(ulSlow >= 3) { agkState("slow picture vbls", (LONG)ulSlow); agkState("frame", (LONG)s_sGame.frame); agkState("rasteroff", s_ubRasterOff); agkEnd(); }
 }
 
 #define BLITQ_POLL() do { agkBlitqPoll(); beamLinePoll(); } while(0)   // (where the CPU polls: the blit queue's next, and the stipple's next line)
@@ -4922,7 +4932,7 @@ void genericProcess(void) {
 	BLITQ_POLL();
 	objectsQueue(ubBfr);
 	BLITQ_POLL();
-	beamLogic(s_uwBeamLines);
+	if(s_ubBeamList) beamLogic(s_uwBeamLines);
 	copperUpdate(ubBfr);
 	BLITQ_POLL();
 	chopperUpdate(ubBfr);
@@ -4931,16 +4941,24 @@ void genericProcess(void) {
 	// picture ends waiting for the blitter): the radar once its strip's clear
 	// is done (blits run in order: a later one started, or the blitter idle
 	// after it), then the letters staged at the start
-	while(g_uwAgkBlitqNext <= uwRadarBlit + 1 &&
-		(g_uwAgkBlitqNext <= uwRadarBlit || ((void)g_pCustom->dmaconr, g_pCustom->dmaconr & DMAF_BLTDONE))) {
-		BLITQ_POLL();
+	if(s_ubBeamList) {   // (this loop's polls are on the critical path in the blitter-bound frames: worlds without beams poll the blit queue only)
+		while(g_uwAgkBlitqNext <= uwRadarBlit + 1 &&
+			(g_uwAgkBlitqNext <= uwRadarBlit || ((void)g_pCustom->dmaconr, g_pCustom->dmaconr & DMAF_BLTDONE))) {
+			BLITQ_POLL();
+		}
+	}
+	else {
+		while(g_uwAgkBlitqNext <= uwRadarBlit + 1 &&
+			(g_uwAgkBlitqNext <= uwRadarBlit || ((void)g_pCustom->dmaconr, g_pCustom->dmaconr & DMAF_BLTDONE))) {
+			agkBlitqPoll();
+		}
 	}
 	if(s_ubWorld == W3_WORLD) radarUpdate3(ubBfr);   // (world 3's radar: its 4096 px at 3 / 64; worlds 1 and 2 keep their own, as it was)
 	else radarUpdate(ubBfr);
 	hudDraw(ubBfr);
 
 	agkBlitqFinish();
-	beamLineFinish();
+	if(s_ubLineN) beamLineFinish();
 	if(s_sGame.state == GS_INTRO && !s_pRouteLit[ubBfr] && !(s_ubWorld == W3_WORLD && s_sGame.stateTimer > INTRO_FRAMES - W3_CARD_MAP)) routeShow(ubBfr);   // (world 3: its map some pictures into the card, after the radar's redraw, the hangar and the nests)
 	else msgUpdate(ubBfr);   // (not both in one picture)
 	msgCoverAll(ubBfr);
@@ -4952,14 +4970,7 @@ void genericProcess(void) {
 	}
 	copProcessBlocks();
 	s_ulSwapVbl = timerGet();
-	{
-		ULONG ulVbls = s_ulSwapVbl - s_ulFrameVbl;   // (this picture's length in raster lines, for the beam spike's budget)
-		s_uwBeamLines = (UWORD)((ulVbls >= 2 ? 626 : ulVbls ? 313 : 0) + getRayPos().bfPosY);
-	}
-	if(s_ubBeamList) {   // (the beam level: a picture that ran over, and where: tests read "AGK slow picture")
-		ULONG ulSlow = timerGet() - s_ulFrameVbl;
-		if(ulSlow >= 3) { agkState("slow picture vbls", (LONG)ulSlow); agkState("frame", (LONG)s_sGame.frame); agkState("rasteroff", s_ubRasterOff); agkEnd(); }
-	}
+	if(s_ubBeamList) beamPictureEnd();
 	agkPerfEnd();
 	// What isn't in the picture, after its swap (the deadline is the swap before
 	// the vertical blank): the sounds this picture's events start and the serial
