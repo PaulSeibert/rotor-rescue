@@ -1199,6 +1199,7 @@ static void beamStart(void) {
 	beamSetMode(BM_COPPER);
 	agkPerfSkip();   // (the tables above are a few frames of setup, unseen: the key's picture is not a frame of play)
 	logicStartAt(&s_sGame, W3_WORLD, 0);
+	for(UBYTE i = 0; i < W3_NEST_MAX; ++i) s_sGame.nestHp[i] = 0;   // (the beam level is the night pass without the mission 7 flak: its cost and its bursts are not the beams')
 	agkState("start world", W3_WORLD + 1);
 	agkState("mission", 7);
 	agkEnd();
