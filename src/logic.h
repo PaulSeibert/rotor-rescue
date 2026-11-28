@@ -529,6 +529,7 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
+	uint8_t beamTest;                // the beam test level (Ctrl+L, W, 0, logicBeamLevel): mission 7's terrain without its pads, lodges, hangar, nests and roofs; cleared by every mission start
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
 
@@ -666,6 +667,7 @@ void logicStartMission(tGame *g, uint8_t ubMission);
 // A mission of a world at once (the debug keys: Ctrl+L, W, 1-6): from a menu it
 // starts a game there; from play it moves to it (lives and score kept)
 void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission);
+void logicBeamLevel(tGame *g);   // after logicStartAt(W3_WORLD, 0): the beam test level (SPEC 11, World 4 searchlight beams)
 void logicUpdate(tGame *g, const tInput *pIn);
 // The battlefield's width: WORLD_W, or W2_W in world 2
 static inline int16_t logicWorldW(const tGame *g) { return g->world ? (g->world == W3_WORLD ? W3_W : W2_W) : WORLD_W; }   // (world 1 first: the hot paths pay one test)

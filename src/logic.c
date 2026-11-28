@@ -406,6 +406,7 @@ COLD static void boatsPlace(tGame *g) {
 
 COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->mission = ubMission;
+	g->beamTest = 0;
 	g->trip = 0;
 	g->tankKills = 0;
 	g->quotaMsg = 0;
@@ -482,6 +483,13 @@ COLD void logicStartGame(tGame *g) {
 	g->savedTotal = 0;
 	g->world = 0;
 	logicStartMission(g, 0);
+}
+
+// The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
+// pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
+COLD void logicBeamLevel(tGame *g) {
+	g->beamTest = 1;
+	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) g->nestHp[i] = 0;
 }
 
 COLD void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission) {
@@ -3773,6 +3781,7 @@ uint8_t logicNestTell(const tGame *g) { return s_pNestTell[g->difficulty]; }
 
 // The skids' floor in world 3: the terrain's, or a lodge's or the hangar's roof when it is higher (a roof is a floor to stop on, not a landing)
 static int16_t w3Roofs(const tGame *g, int16_t x, int16_t wF, uint8_t *pIsGround) {
+	if(g->beamTest) return wF;   // (the beam level has no buildings)
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 		if(absw((int16_t)(x - g->pBarracks[b].x)) < 24 + 12) {
 			int16_t wY = (int16_t)(logicW3SurfaceY(g->pBarracks[b].x) - W3_LODGE_ROOF);
@@ -4004,6 +4013,7 @@ COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 // World 3's scenery (SPEC 13.8), the plain copies first (a building is drawn onto an empty buffer): the pads (the slab top is the bed's
 // floor, the skids rest on its second row), the lodges (intact, shot, burning), the hangar; then the nests
 COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
+	if(g->beamTest) return n;   // (the beam level: nothing but the terrain)
 	int16_t cam = g->cam;
 	n = drawAddS(pOut, n, (int16_t)(W3_PAD_X - cam), (int16_t)(logicW3SurfaceY(W3_PAD_X + W3_PAD_W / 2) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
 	for(uint8_t b = 0; b < W3_SITES; ++b) {

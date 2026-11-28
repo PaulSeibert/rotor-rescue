@@ -7037,6 +7037,36 @@ static void testW3M7ClearsAndGoesOn(void) {
 	CHECK(g.state == GS_INTRO && g.world == W3_WORLD && g.mission == 1);
 }
 
+// The beam test level (Ctrl+L, W, 0) is mission 7's terrain and sky and nothing else a test must pay for: no pads, lodges or hangar
+// drawn, no roofs to stop on, no nests, no people out; the flag is the level's and the next mission start clears it
+static void testBeamLevelIsStripped(void) {
+	logicW3UseMap(0, 0, 0);
+	logicInit(&g);
+	logicStartAt(&g, W3_WORLD, 0);
+	CHECK(!g.beamTest);
+	tDraw d[DRAW_MAX];
+	uint8_t n = logicDraw(&g, d), nScenery = 0;
+	for(uint8_t i = 0; i < n; ++i) nScenery += d[i].bob == BOB_PAD64 || d[i].bob == BOB_W3_LODGE;
+	CHECK(nScenery >= 1);   // (mission 7 as it is: the pad and the lodges)
+	logicBeamLevel(&g);
+	CHECK(g.beamTest && g.world == W3_WORLD);
+	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
+	step(NONE, INTRO_FRAMES + 1);
+	g.ghost = 1;
+	for(uint8_t k = 0; k < 2; ++k) {
+		g.cam = (int16_t)(k ? W3_HANGAR_X - 120 : g.pBarracks[0].x - 160);
+		n = logicDraw(&g, d);
+		for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_PAD64 && d[i].bob != BOB_W3_LODGE && d[i].bob != BOB_HANGAR && d[i].bob != BOB_W3_NEST);
+	}
+	// no roof under the hangar or a lodge: a chopper let down there reaches the terrain
+	int16_t x = W3_HANGAR_X + 32;
+	m7Hold(x, (int16_t)(logicW3SurfaceY(x) - W3_HANGAR_ROOF - 40), (int16_t)(x - 160));
+	for(int f = 0; f < 120; ++f) { g.cam = (int16_t)(x - 160); step((tInput){.dy = 1}, 1); }
+	CHECK(g.chop.y > logicW3SurfaceY(x) - W3_HANGAR_ROOF + 4);
+	logicStartAt(&g, W3_WORLD, 0);
+	CHECK(!g.beamTest);
+}
+
 // ---- World 4 searchlight beams (docs/W4-BEAM-SPIKE.md): the geometry the copper chains are made from ----
 static void testBeamEdgesAreOrderedAndWiden(void) {
 	tBeam b = {232, 160, 100, -40};
@@ -7153,6 +7183,7 @@ int main(void) {
 	testBeamHitTest();
 	testBeamSlopeIsInTheFan();
 	testBeamStartTabMatchesChainStart();
+	testBeamLevelIsStripped();
 	testBeamChainStart();
 	testBeamAccFollowsTheGeometry();
 	testBeamBlend();

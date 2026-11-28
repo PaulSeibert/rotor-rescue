@@ -1199,7 +1199,7 @@ static void beamStart(void) {
 	beamSetMode(BM_COPPER);
 	agkPerfSkip();   // (the tables above are a few frames of setup, unseen: the key's picture is not a frame of play)
 	logicStartAt(&s_sGame, W3_WORLD, 0);
-	for(UBYTE i = 0; i < W3_NEST_MAX; ++i) s_sGame.nestHp[i] = 0;   // (the beam level is the night pass without the mission 7 flak: its cost and its bursts are not the beams')
+	logicBeamLevel(&s_sGame);   // (the night pass without mission 7's buildings, flak and radar: their cost and their bursts are not the beams')
 	agkState("start world", W3_WORLD + 1);
 	agkState("mission", 7);
 	agkEnd();
@@ -5037,6 +5037,7 @@ void genericDestroy(void) {
 // radarUpdate for world 3 (SPEC 13.8): the same strip, x at 3 / 64 (RADAR_W for the whole 4096 px), the nests as red dots. A copy, here at the end: world 1 and 2 frames are at their limits
 __attribute__((noinline)) static void radarUpdate3(UBYTE ubBfr) {
 	const tGame *g = &s_sGame;
+	if(g->beamTest) return;   // (the beam level: the strip stays clear)
 	UBYTE *pTop = s_pRadarArea[ubBfr].pD;   // (a row is its top plus a constant: no table of the eight)
 #define ROW(y) (pTop + (y) * HUD_ROW_BYTES)
 	UBYTE isW2 = g->world;   // (its 4608 px at a 24th, not a 16th)
