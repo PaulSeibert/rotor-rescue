@@ -1479,6 +1479,12 @@ into the arena, and the arena is 69,832 B (section 13.4): the file could not be 
 `world3.bin.pk`: `agkLoadFile(WORLD4_M10_FILE, pArena, WORLD4_M10_BYTES)`, then `agkPerfSkip()`. Every part offset is relative to the start of its file, which is the start of the arena; the
 header has `WORLD4_Mxx_FILE`, `WORLD4_Mxx_BYTES`, `WORLD4_MAX_BYTES` and `WORLD4_ARENA_BYTES` (the converter refuses a file above it) and no longer has `WORLD4_Mxx_START` or `WORLD4_BYTES`. A file name is
 17 characters with `.pk` (AmigaDOS limit 27 plus `.pk`, `pack.py`). The block is unchanged from v1.48 (same parts, same order, same bytes inside), so the proofs of 14.6 carry over.
+**Open, found by the 4-profile gate (v1.49): the AROS boot bound.** `tests/memory.agk` `bootvbl` (bound 2300, which the program meets exactly) reads **2369** on a500-aros with the three files
+(a500, a500-ks31 and a1200: 59/59; the executable is the same 310,776 B, and v1.48's single `world4.bin.pk` gave 2300). Isolated by ADF block surgery, one `agk test -p a500-aros --only memory` each (deterministic: 2369 twice):
+v1.48's ADF with the three files' data copied into the unreachable region **2298**; the new ADF with only m10 reachable from the root **2353**, only m12 **2334**, m10 + m11 **2353**, all three **2369**;
+the new ADF with v1.48's bitmap **2365**, with v1.48's root and `first` timestamps **2365 / 2369**; a rebuild with the names hashing to root slots 60, 49 and 38 (all after `first`'s slot 25) **2368**.
+So the cost comes from the three files being **reachable from the root directory**, not from where their names hash, the bitmap, the dates or their data; the mechanism is unknown (AROS's handler or the
+floppy read pattern at boot). Not fixed here: the limit is not loosened (SPEC 11 / `memory.agk`); an amiga-hw job must find why (and whether it is the boot read pattern) before the pilot's engine adds code, which AROS loads at about 11 frames a KB against the same zero margin.
 Each file is a **self-contained mission block** (M10, M11, M12; offsets and sizes in `world4_art.h`), loaded into the shared world arena at its
 mission card, replacing the previous art, never adding. A block, every part 8-byte aligned:
 `far` (the skyline, 42 rows, a 320 px loop stored twice = 640 px, as World 3's renderer wants), `tiletab`/`tiles` (the top tiles this mission's map uses, 16 x 24, 6 B a
