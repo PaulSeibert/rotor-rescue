@@ -113,15 +113,16 @@ uint8_t logicWeatherKind(uint8_t ubMission) {
 }
 
 static void weatherUpdate(tGame *g) {
-	g->wxFall = (uint16_t)(g->wxFall + s_pWxFallQ[g->mission]);
-	int16_t d = (int16_t)(g->wxDrift + s_pWxDriftQ[g->mission]);
+	const uint8_t m = g->beamTest ? WX_RAIN : g->mission;   // SPIKE: the beam level rains (the night's fall and wind)
+	g->wxFall = (uint16_t)(g->wxFall + s_pWxFallQ[m]);
+	int16_t d = (int16_t)(g->wxDrift + s_pWxDriftQ[m]);
 	if(d >= 4 * SCREEN_W) d = (int16_t)(d - 4 * SCREEN_W);
 	else if(d < 0) d = (int16_t)(d + 4 * SCREEN_W);
 	g->wxDrift = d;
 }
 
 uint8_t logicWeather(const tGame *g, tWeatherFrame *pW) {
-	if((g->state != GS_PLAY && g->state != GS_LOST) || g->world) return 0;   // (world 2's weather: the gameplay slice)
+	if((g->state != GS_PLAY && g->state != GS_LOST) || (g->world && !g->beamTest)) return 0;   // (world 2's weather: the gameplay slice; SPIKE: the beam level too)
 	uint16_t uwPos = (uint16_t)(g->wxFall >> 2);
 	pW->off = (uint8_t)(uwPos & (WX_PITCH - 1));
 	pW->wraps = (uint8_t)(uwPos >> 4);

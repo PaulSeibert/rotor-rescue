@@ -389,6 +389,9 @@ static void beamAutoKey(void);    // Ctrl+L, F freezes the beams at their frame-
 static void beamFreezeKey(void);
 static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
+// ---- SPIKE (spike-w4-colours, throwaway, never merged): Ctrl+L, X = lightning flash of colours 17-27; I = 0/1/2 gunship stub BOBs (80x40); U = rain on/off (the beam level rains)
+static UBYTE s_ubSpikeRain = 1, s_ubSpikeFlash, s_ubSpikeStub, s_ubSpikeStubMade;
+static void spikeStubMake(void);
 static UBYTE s_ubBeamList;   // (defined with the beam state below; skillKeys reads it for Ctrl+L, V)
 
 __attribute__((noinline, optimize("Os"))) static void beamKeys(void) {   // (Ctrl+L, then A / F / C: the beam spike's debug keys; V is in skillKeys, shared with world 3's shadow: one keyUse per key per picture)
@@ -474,6 +477,16 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			// three equal-priority effects in one picture: the hangar drop-off's worst case (tests/hqsound.agk)
 			for(UBYTE i = 0; i < 3; ++i) soundPlay(SOUND_SFX_SAVED);
 		}
+		return;
+	}
+	if(keyUse(KEY_X)) { s_ubSkillKeyWait = 0; s_ubSpikeFlash = 40; agkState("spike flash", s_ubSpikeFlash); agkState("pal25", s_pVPort->pPalette[25]); agkEnd(); return; }
+	if(keyUse(KEY_U)) { s_ubSkillKeyWait = 0; s_ubSpikeRain = !s_ubSpikeRain; agkState("spike rain", s_ubSpikeRain); agkEnd(); return; }
+	if(keyUse(KEY_I)) {
+		s_ubSkillKeyWait = 0;
+		spikeStubMake();
+		s_ubSpikeStub = (UBYTE)((s_ubSpikeStub + 1) % 3);
+		agkState("spike gunships", s_ubSpikeStub);
+		agkEnd();
 		return;
 	}
 	if(keyUse(KEY_V)) {
@@ -2718,6 +2731,11 @@ __attribute__((noinline)) static void objectsQueue(UBYTE ubBfr) {
 	tBitMap *pFb = s_pFb[ubBfr];
 	// (the picture the world changes in: the new world's BOBs are loaded at the start of the next)
 	UBYTE n = s_sGame.world == s_ubWorld ? logicDraw(&s_sGame, s_pDraw) : 0;
+	// SPIKE: 80x40 gunship stubs (cookie-cut, 3 planes), drawn last (in front), shifts 13 and 12 (the wide template)
+	if(s_ubSpikeStub && s_sGame.beamTest && n + 2 <= DRAW_MAX) {
+		s_pDraw[n].x = 205; s_pDraw[n].y = 70; s_pDraw[n].bob = BOB_W3_NEST; s_pDraw[n].frame = 0; ++n;
+		if(s_ubSpikeStub > 1) { s_pDraw[n].x = 60; s_pDraw[n].y = 45; s_pDraw[n].bob = BOB_W3_NEST; s_pDraw[n].frame = 0; ++n; }
+	}
 	tAgkBlitArea *pErase = s_pErase[ubBfr];
 	tAgkBlitArea *const pErase0 = pErase;
 	UBYTE ubDrawn = 0;
@@ -4343,16 +4361,53 @@ static void weatherDestroy(void) {
 }
 
 // Call first in the picture (the vertical blank): see above
+// SPIKE: the lightning flash: colours 17-27 (the chopper's, 25-27 the rain's too) toward white, 100 % falling to 0 over 40 pictures (the CPU, in the vertical blank)
+static void spikeFlash(void) {
+	if(!s_ubSpikeFlash) return;
+	UBYTE ubF = s_ubSpikeFlash--;                       // 40..1
+	UWORD uwF = (UWORD)((ubF * 16) / 40);               // 16 = all white
+	if(ubF == 40 || ubF == 1) { agkState("spike flash pic", ubF); agkEnd(); }
+	for(UBYTE i = 17; i <= 27; ++i) {
+		UWORD c = s_pVPort->pPalette[i], o = 0;
+		for(UBYTE sh = 0; sh < 12; sh += 4) {
+			UWORD v = (UWORD)((c >> sh) & 15);
+			v = (UWORD)(v + (((15 - v) * uwF) >> 4));
+			o |= (UWORD)(v << sh);
+		}
+		g_pCustom->color[i] = o;
+	}
+	if(!s_ubSpikeFlash) for(UBYTE i = 17; i <= 27; ++i) g_pCustom->color[i] = s_pVPort->pPalette[i];   // (back to the chopper's own)
+}
+
+// SPIKE: an 80x40 masked 3-plane BOB (the gunship's size) over BOB_W3_NEST's slot, its art in the (unused here) lodge's bytes of the arena
+static void spikeStubMake(void) {
+	if(s_ubSpikeStubMade) return;
+	s_ubSpikeStubMade = 1;
+	UBYTE *pI = s_pDiskArt + ARENA_OFFS + 24616;
+	UBYTE *pM = pI + 1280;
+	for(UWORD i = 0; i < 1200; ++i) {
+		pI[i] = (UBYTE)(((i / 10) & 1) ? 0xAA : 0x55) ^ (UBYTE)((i % 3) * 0x30);
+		pM[i] = (UBYTE)(((i % 30) < 10 && ((i / 30) < 8)) ? 0x00 : 0xFF);   // a notch at the top left, solid elsewhere
+	}
+	((UBYTE *)g_pBobW)[BOB_W3_NEST] = 80;       // (the nest's entries in logic's const tables: RAM on the Amiga; the nest is not in this level)
+	((UBYTE *)g_pBobH)[BOB_W3_NEST] = 40;
+	((UBYTE *)g_pBobFrames)[BOB_W3_NEST] = 1;
+	bobAdd(BOB_W3_NEST, bobBm(ARENA_OFFS + 24616, 80, 40), bobBm(ARENA_OFFS + 24616 + 1280, 80, 40), 80, 40, 1);
+	bobFill(BOB_W3_NEST, s_pTplFirst[BOB_W3_NEST]);
+	agkPrint("AGK spike gunship stub made\n");
+}
+
 __attribute__((noinline)) static void weatherUpdate(void) {
 	const tGame *g = &s_sGame;
 	tCopCmd *pList = s_pView->pCopList->pBackBfr->pList;
 	tWeatherFrame sW;
-	if(!logicWeather(g, &sW)) {
+	spikeFlash();
+	if(!logicWeather(g, &sW) || (g->beamTest && !s_ubSpikeRain)) {
 		skyPointer(pList, WX_CH0, s_pBlankRow);       // two zero words: nothing
 		skyPointer(pList, WX_CH0 + 1, s_pBlankRow);
 		return;
 	}
-	UWORD *const *pLists = s_pWxList[logicWeatherKind(g->mission)];
+	UWORD *const *pLists = s_pWxList[g->beamTest ? WX_RAIN : logicWeatherKind(g->mission)];
 	UBYTE c = (UBYTE)(g->frame & 1);
 	UWORD *p = pLists[c];
 	const UWORD *pH = s_pWxH[c];

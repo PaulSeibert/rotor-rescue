@@ -1,0 +1,136 @@
+AGK boot rotor-rescue
+AGK splash_colors=837
+AGK bootvbl=1521
+AGK ready
+AGK scores default
+AGK songs loaded
+AGK music theme
+AGK perf frames=50 dropped=0 load=38 maxload=47
+AGK mem chip=139 chipmax=139 fast=16
+AGK perf frames=50 dropped=0 load=2 maxload=2
+AGK mem chip=139 chipmax=139 fast=16
+AGK perf frames=50 dropped=0 load=2 maxload=2
+AGK mem chip=139 chipmax=139 fast=16
+AGK splash out
+AGK perf frames=50 dropped=0 load=21 maxload=52
+AGK mem chip=139 chipmax=139 fast=16
+AGK splash done
+AGK frame=1 state=0 mission=0 x=2880 y=236 face=0 landed=1 cam=2663 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=0 bspread=0
+AGK splash freed
+AGK frame=2 state=0 mission=0 x=2880 y=236 face=0 landed=1 cam=2663 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=0 bspread=0
+AGK copper_used=596 copper_max=661 title_copper_used=1356 title_copper_max=1451
+AGK frame=3 state=0 mission=0 x=2880 y=236 face=0 landed=1 cam=2662 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=0 bspread=0
+AGK t0
+AGK beam mode=copper
+AGK start world=3 mission=7
+AGK slow picture vbls=9 frame=22 rasteroff=0
+AGK beam list bytes=6388 beam chipfree=183416
+AGK world=3 mission=7
+AGK w3 chipfree=179 w3 chipbytes=183416
+AGK world 3 loaded
+AGK world3 copper_used=1566 copper_max=1596
+AGK slow picture vbls=125 frame=23 rasteroff=2
+AGK world3 copper_used=1566 copper_max=1596
+AGK slow picture vbls=3 frame=24 rasteroff=1
+AGK frame=32 state=1 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=16 bspread=0
+AGK perf frames=50 dropped=0 load=39 maxload=59
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=64 state=1 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=16 bspread=0
+AGK perf frames=50 dropped=0 load=40 maxload=59
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=96 state=1 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=16 bspread=0
+AGK frame=128 state=1 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=16 bspread=0
+AGK perf frames=50 dropped=0 load=31 maxload=31
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=141 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=16 bspread=0
+AGK pace=152 pskill=3 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=160 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK pace=168 pskill=3 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK difficulty=2
+AGK pace=184 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK perf frames=50 dropped=0 load=48 maxload=59
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=192 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK pace=200 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK pace=216 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=224 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK beam auto=1
+AGK pace=232 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK perf frames=50 dropped=0 load=40 maxload=48
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=248 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=256 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK pace=264 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK beam mode=stipple
+AGK pace=280 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=288 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK perf frames=50 dropped=0 load=42 maxload=79
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=296 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK pace=312 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=320 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK beam mode=off
+AGK pace=328 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK perf frames=50 dropped=0 load=43 maxload=71
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=344 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=352 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK pace=360 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK spike gunship stub made
+AGK spike gunships=1
+AGK slow picture vbls=5 frame=370 rasteroff=0
+AGK pace=376 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=384 state=2 mission=0 x=176 y=212 face=0 landed=1 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK perf frames=50 dropped=5 load=38 maxload=576
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=392 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK pace=408 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=1
+AGK frame=409 state=2 mission=0 x=176 y=211 face=0 landed=0 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=845 rotorHw=423 rotorVol=26 bspread=0
+AGK frame=416 state=2 mission=0 x=176 y=203 face=0 landed=0 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=733 rotorHw=367 rotorVol=40 bspread=0
+AGK pace=424 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=32 maxload=32
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=440 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=448 state=2 mission=0 x=176 y=147 face=0 landed=0 cam=0 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=380 rotorHw=190 rotorVol=49 bspread=0
+AGK pace=456 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK pace=472 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=480 state=2 mission=0 x=237 y=136 face=2 landed=0 cam=62 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=380 rotorHw=190 rotorVol=47 bspread=0
+AGK pace=488 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=36 maxload=54
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=504 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=512 state=2 mission=0 x=333 y=136 face=2 landed=0 cam=221 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=520 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK pace=536 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=39 maxload=54
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=544 state=2 mission=0 x=429 y=136 face=2 landed=0 cam=325 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=552 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK pace=568 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK hint=bomb
+AGK frame=576 state=2 mission=0 x=525 y=136 face=2 landed=0 cam=421 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=584 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=41 maxload=61
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=600 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=608 state=2 mission=0 x=621 y=136 face=2 landed=0 cam=517 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=616 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK pace=632 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=57 maxload=75
+AGK mem chip=179 chipmax=139 fast=16
+AGK frame=640 state=2 mission=0 x=717 y=136 face=2 landed=0 cam=613 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=648 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK pace=664 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=672 state=2 mission=0 x=813 y=136 face=2 landed=0 cam=709 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=680 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK perf frames=50 dropped=0 load=55 maxload=80
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=696 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=704 state=2 mission=0 x=909 y=136 face=2 landed=0 cam=805 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK pace=712 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK hint=none
+AGK pace=728 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0
+AGK frame=736 state=2 mission=0 x=1005 y=136 face=2 landed=0 cam=901 aboard=0 saved=0 killed=0 lives=3 trip=0 score=0 rotorPer=456 rotorHw=228 rotorVol=44 bspread=0
+AGK perf frames=50 dropped=0 load=57 maxload=74
+AGK mem chip=179 chipmax=139 fast=16
+AGK pace=744 pskill=2 pghost=0 pmission=0 ptrip=0 jets=0 tells=0 jatk=0 eshots=0 jshots=0 pland=0

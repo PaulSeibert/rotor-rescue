@@ -1,0 +1,42 @@
+# SPIKE (throwaway): the beam level at night with the storm's rain on sprite channels 4-5 (colours 25-27 shared with the chopper), then a lightning flash
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x0A
+wait-serial "AGK world 3 loaded" 400
+wait 150
+key 0x63
+key 0x28
+wait 5
+key 0x02
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x16
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x16
+wait 40
+press up 40
+hold right
+wait 100
+screenshot rain1
+wait 40
+release
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x32
+wait 6
+screenshot flash1
+wait 10
+screenshot flash2
+wait 60
+screenshot rain2
