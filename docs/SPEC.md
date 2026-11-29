@@ -1450,7 +1450,7 @@ art pass's planner (round 4, `w3-style` 24fbd28); the converter writes `src/worl
 - **Budgets.** No new chip beyond the lodge, nest, pad and shadow BOBs already loaded; frame load is the pilot's (26-47 % average on the
   a500), the worst picture is the first after the card's world load. Chip floors unchanged (13.4).
 
-## 14. World 4 Harbour City: the converter and its data (v1.48)
+## 14. World 4 Harbour City: the converter and its data (v1.48, per-mission files v1.49)
 
 Added by the `w4-converter` branch. A new section on purpose (it does not touch sections 1-13). Status: the **art is approved** (Paul, round 3b,
 2026-11-25: `docs/STYLE-world4.md`, branch `w4-style`) and the **converter is built**; **no game code or logic for World 4 exists**: nothing in `src/*.c`
@@ -1465,12 +1465,21 @@ fallback**; the gunship 80 x 40 with a 96 px rotor; no second vessel; no perspec
 ### 14.2 Files and the converter
 `art/tools/make_world4_disk.py` (Windows Python with Pillow and numpy; same shape and options as `make_world3_disk.py`) reads the style pass's own code in
 `art/world4/tools` (palettes `w4lib.MISSIONS`, bank and fills `w4bank`, the column planner `w4city.City` with the style pass's three 224-column maps
-`w4maps.MAPS`, the far skyline, the BOBs, the wisp shapes) and writes `disk/world4.bin`, `src/world4_art.h`, `src/world4_map.h`. It rebuilds each strip from its own
+`w4maps.MAPS`, the far skyline, the BOBs, the wisp shapes) and writes **one file per mission** (v1.49): `disk/world4_m10.bin`, `world4_m11.bin`, `world4_m12.bin`,
+`src/world4_art.h` (shared layout, and per mission its file name, size, offsets), `src/world4_map.h` (shared map constants) and `src/world4_m10_map.h`, `world4_m11_map.h`,
+`world4_m12_map.h` (a mission's heights, flags, pads, buildings; the engine includes only the missions it has, so the pilot's program carries M10's map alone). It rebuilds each strip from its own
 column plan (tile, fill, ring row) as the engine's three blits (clear above, tile, fill below) and **refuses to write** if that is not the art's raster, or if a
-column's fill would start above that fill's stored rows. `--check` (stale outputs: exit 1), `--art DIR`, `--report` (the arena bytes), `--full-bank` (every
+column's fill would start above that fill's stored rows. `--check` (stale outputs: exit 1; a leftover `disk/world4.bin` is stale, and is removed when writing), `--art DIR`, `--report` (the arena bytes and each file's raw and packed size), `--full-bank` (every
 mission stores the whole 34-tile / 21-fill bank, the STYLE formula). `tools/check_w4disk.py` is the unit-style proof (14.6).
 
-`disk/world4.bin` is **three self-contained mission blocks** (M10, M11, M12; offsets and sizes in `world4_art.h`), each loaded into the shared world arena at its
+**Why one file a mission (v1.49):** the v1.48 `disk/world4.bin` held the three blocks one after another (114,880 B), but `agkLoadFile("world3.bin.pk", pArena, BYTES)` unpacks a **whole** file
+into the arena, and the arena is 69,832 B (section 13.4): the file could not be loaded. Each mission's block is now its own file, `world4_m10.bin` (38,656 B), `world4_m11.bin` (36,968 B) and
+`world4_m12.bin` (39,256 B; 8-byte alignment pads included), packed by `agk build` as every file in `disk/` to `world4_m10.bin.pk` (16,771 B), `world4_m11.bin.pk` (16,588 B) and
+`world4_m12.bin.pk` (16,156 B), 49,515 B together (the single file packed to 49,488 B: the same data, 27 B of extra pack headers and padding). The engine loads one at the mission card, as World 3 loads
+`world3.bin.pk`: `agkLoadFile(WORLD4_M10_FILE, pArena, WORLD4_M10_BYTES)`, then `agkPerfSkip()`. Every part offset is relative to the start of its file, which is the start of the arena; the
+header has `WORLD4_Mxx_FILE`, `WORLD4_Mxx_BYTES`, `WORLD4_MAX_BYTES` and `WORLD4_ARENA_BYTES` (the converter refuses a file above it) and no longer has `WORLD4_Mxx_START` or `WORLD4_BYTES`. A file name is
+17 characters with `.pk` (AmigaDOS limit 27 plus `.pk`, `pack.py`). The block is unchanged from v1.48 (same parts, same order, same bytes inside), so the proofs of 14.6 carry over.
+Each file is a **self-contained mission block** (M10, M11, M12; offsets and sizes in `world4_art.h`), loaded into the shared world arena at its
 mission card, replacing the previous art, never adding. A block, every part 8-byte aligned:
 `far` (the skyline, 42 rows, a 320 px loop stored twice = 640 px, as World 3's renderer wants), `tiletab`/`tiles` (the top tiles this mission's map uses, 16 x 24, 6 B a
 row, the art's own order), `filltab`/`fills` (the fills it uses, each from its **stored row**: WATER 118-125, SHIP 40-125, every other 21-125; the table says each
@@ -1501,10 +1510,10 @@ the gradients (1,392 B a block) were not in STYLE's table and are left out of th
 **Not taken** (M10's margin is 2 B, which is nothing next to the formula's own constants): a body variant dropped (-630 B and an art change); fills stored from row 30 instead of 21 (every parapet is at row 18 or lower,
 so rows 21-29 are never read: -918 B in M10, -972 in M11, -810 in M12; the converter would refuse a taller tower); halo off (-3,584, not preferred).
 **What the engine really allocates beside the file** (World 3's measured ring 18,306 B and gradients 2,784 B, section 13.4): M10 66,654 B, M11 61,204 B, M12 61,282 B: all under the arena as it is (69,832 B, section 13.4)
-and under the 72,704 B WinUAE cap by 6,050 B or more; so **World 4 needs no arena growth** whatever the 62 KB target says. `disk/world4.bin` is 114,880 B (M10 38,622, M11 36,948, M12 39,234 plus alignment), **49,488 B
+and under the 72,704 B WinUAE cap by 6,050 B or more; so **World 4 needs no arena growth** whatever the 62 KB target says. The three mission files are 38,656 + 36,968 + 39,256 B (blocks of 38,622, 36,948 and 39,234 B plus alignment), **49,515 B
 packed** (World 3: 30,304 -> 16,293); disk 1 is at 543,744 of 901,120 B used (60.3 %, 357,376 B free) with it, so the art needs no second disk (the plan's second disk is not built).
 
-### 14.4 The maps (`src/world4_map.h`)
+### 14.4 The maps (`src/world4_m10_map.h`, `world4_m11_map.h`, `world4_m12_map.h`; shared constants in `src/world4_map.h`)
 Per mission, from the style pass's 224-column maps (3584 px; seeds 40, 41, 42): the walkable top of each column (px above `GROUND_Y`, 0-100, **flat across the column's 16 px**: the art draws
 vertical walls, so a step between neighbours is a wall at the joint; World 3's map is a height at the left joint with straight lines between, so `floorAt` needs its own reading for World 4), a flag byte
 a column (pad bed, water soft stop as World 2's sea, pier, winch roof rail, burnt roof, ship hull, barge, street or quay), the buildings (first and last column, parapet row, setback) and the pad and
@@ -1516,7 +1525,8 @@ angle rule 20-70 degrees from vertical), the haze wisps (sprite channels 4-7, be
 lit-chopper flash and the flare. The tile bank is 34 tiles of 40 and 21 fills; per-mission indices are in `plan`, so a block is only meaningful with its own `tiletab` and `filltab`.
 
 ### 14.6 Proof, and what is not proven
-`tools/check_w4disk.py` reads only `disk/world4.bin` and the header offsets, rebuilds each mission's strip through a 22-column ring and compares it with the art's raster: **0 differing pixels of 126 x 320 at 15 camera
+`tools/check_w4disk.py` reads only the three `disk/world4_mNN.bin` files and the header offsets (v1.49: it also fails when a file is missing, bigger than the 69,832 B arena or than 20,000 B packed, when
+the header does not name it or give its size, when the header still has `WORLD4_Mxx_START` or `WORLD4_BYTES`, or when `disk/world4.bin` exists; it was red on v1.48's single file before the converter change), rebuilds each mission's strip through a 22-column ring and compares it with the art's raster: **0 differing pixels of 126 x 320 at 15 camera
 offsets per mission (ring refilled each time) and over one streamed sweep (100 windows)**, the far ring's fetch window at a quarter of the camera, the gradients, the wisp sprites, every BOB (pens and masks), the maps
 against the art's surface rows. Red check: flipping one tile bit or shifting one plan row in M11 or M12 fails it. `make_world4_disk.py --check` is the staleness gate.
 **Prove It (WinUAE or a real A500; Paul or anyone running the pilot; vAmiga passing is not proof):** STYLE-world4 section 13b's list: (1) the beams on the copper's 4 px grid, the stagger, the WAIT positions in the right half of the line;
@@ -1588,3 +1598,4 @@ both playfields with the chopper in front (else the 32 px fallback); (4) the per
 | v1.46 | 2026-11-26 | frame notes only (section 11, "Cost note, 2026-11-26"): the world 2 scenes' +2-3 points on the a500 traced to `drawAdd` no longer being inlined (`always_inline` restores it); the measured worst frames and the headroom (0-3 points; mission 6's flight none). No design change, no golden change, no limit moved |
 | v1.47 | 2026-11-26 | World 4 searchlight beams, hardware phase 2 (section 11, "World 4 searchlight beams"; branch `w4-beam-spike`, not merged): 68000 chain writer, chains of 5 entries, the beam level's copper lists made at the world load, the stipple through a line queue, the fan 20-70 degrees and the 100-line cap; new scenarios `beamquiet` (`expect-max-load 85`), `beamlock`, `beamload`, `beamdiag`, `beamauto`, `beamchip` with goldens; the six World 2 load waits 400 -> 525 as on main; the beam test level stripped of mission 7's buildings, radar and nests (`logicBeamLevel`, `tGame.beamTest`), limits kept at 85 and no drops; not a design change otherwise (v1.43 is the base ocean, on main) Numbered v1.47 on purpose: v1.45 and v1.46 are reserved for branch `w3-m7` (not yet merged); this row sits after v1.44 until then (rebase onto main afd2332). |
 | v1.48 | 2026-11-29 | World 4 data, branch `w4-converter` (section 14; first written as v1.43, renumbered at the rebase onto main 45d9a42 because v1.43-v1.47 were taken): `art/tools/make_world4_disk.py` writes `disk/world4.bin` (three mission blocks, 114,880 B, 49,488 B packed), `src/world4_art.h` and `src/world4_map.h` from the approved round 3b art, refusing to write unless its column plan reproduces the art's strip; `tools/check_w4disk.py` proves 0 differing strip pixels from the file alone. The real arena per mission (M10 63,486 B with the beams capped at 100 lines, M11 58,036, M12 58,114), the differences from STYLE-world4's table (far ring 640 px, 3 B plan, per-mission banks) and the levers taken or not. No game code, no program growth (the headers are not included yet), no golden affected; unproven on WinUAE or real hardware (section 14.6) |
+| v1.49 | 2026-11-29 | World 4 data, one file per mission (branch `w4-mission-files`, section 14.2): `art/tools/make_world4_disk.py` writes `disk/world4_m10.bin`, `world4_m11.bin`, `world4_m12.bin` (38,656 / 36,968 / 39,256 B; 16,771 / 16,588 / 16,156 B packed) instead of the single `disk/world4.bin` (114,880 B), which cannot load into the 69,832 B arena; offsets are relative to each file; the header names each file (`WORLD4_Mxx_FILE`) and drops `WORLD4_Mxx_START` / `WORLD4_BYTES`; the maps split into `world4_m10_map.h`, `_m11_`, `_m12_` plus the shared `world4_map.h`; `tools/check_w4disk.py` demands the layout (red first) and keeps every v1.48 proof; the converter's `--check` and `--report` handle the files (and the leftover single file). Same bytes inside a block, no game code, program unchanged (310,776 B), no golden affected; unproven on WinUAE or real hardware (14.6) |

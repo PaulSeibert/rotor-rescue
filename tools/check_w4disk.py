@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Does disk/world4.bin hold the art? (SPEC 14; the unit-style proof, no emulator.)
+"""Do disk/world4_m10.bin, _m11, _m12 hold the art? (SPEC 14; the unit-style proof, no emulator.)
 
-Reads ONLY disk/world4.bin and the offsets in src/world4_art.h / src/world4_map.h, rebuilds each mission's terrain strip the way the engine will
+Reads ONLY the per-mission files disk/world4_m10.bin, world4_m11.bin, world4_m12.bin (one block each, the whole file loads into the world
+arena at the mission card; SPEC 14.2, v1.49) and the offsets in src/world4_art.h / src/world4_mNN_map.h, rebuilds each mission's terrain strip the way the engine will
 (a ring of 22 columns of 16 px; a column is three blits: clear above the tile, the tile, the fill below), and compares it with the art pass's own
 raster (`art/world4/tools/w4city.City`, the style pass's maps), pixel for pixel:
   * the strip at 15 camera offsets per mission (the ring refilled for each, and one streamed sweep from 0 to the end, a column a step, checked at
@@ -9,6 +10,9 @@ raster (`art/world4/tools/w4city.City`, the style pass's maps), pixel for pixel:
   * the far skyline's 640 px ring at the camera's quarter speed (the window the copper fetches);
   * the gradients (OCS lines against the copper model `w4city.color00`; AGA against logicGrad24's rule and the header's ends);
   * the wisp sprites, every BOB (pens and masks), the maps' heights and flags against the art's own surface rows, offsets and alignment.
+
+Also demands the file layout itself: one file per mission, none bigger than the arena (69,832 B), the header naming each file and its size,
+no WORLD4_Mxx_START offsets, no leftover disk/world4.bin, and (when the kit's packer is reachable) each file's packed size.
 
     python tools/check_w4disk.py [--art DIR]      (Windows Python: Pillow and numpy; exit 1 on any FAIL)
 """
@@ -25,6 +29,8 @@ sys.path.insert(0, os.path.join(root, "art", "tools"))
 import make_world4_disk as M   # noqa: E402
 
 fails = 0
+ARENA = 69832          # the world arena, src/main.c (SPEC 13.4); every mission file loads into it whole
+PACKED_MAX = 20000     # one mission's packed file: three of them fit disk 1 with room (SPEC 14.3; measured about 16-17 KB)
 
 
 def ok(cond, msg, info=""):
@@ -48,16 +54,15 @@ def unplanar(blob, off, rows, w):
 
 
 class Mission:
-    """one mission block read back from the file with the header's offsets"""
+    """one mission block read back from its own file with the header's offsets (offsets are relative to the start of the file)"""
 
     def __init__(self, blob, D, K):
         self.K = K
-        self.base = D["WORLD4_%s_START" % K]
         self.size = D["WORLD4_%s_BYTES" % K]
         self.ntiles = D["W4_%s_TILE_COUNT" % K]
         self.nfills = D["W4_%s_FILL_COUNT" % K]
         self.D = D
-        self.blob = blob[self.base:self.base + self.size]
+        self.blob = blob
 
     def off(self, part):
         return self.D["WORLD4_%s_%s_OFFS" % (self.K, part.upper())]
@@ -122,22 +127,74 @@ class Ring:
         return out
 
 
+def strings(path):
+    d = {}
+    for line in open(path, encoding="utf8"):
+        m = re.match(r'#define (\w+) "([^"]*)"', line)
+        if m:
+            d[m.group(1)] = m.group(2)
+    return d
+
+
+def packed_size(data):
+    """the kit's own packer (what agk build writes to the ADF), or None when it is not reachable from this Python"""
+    for kit in (os.path.join(os.path.expanduser("~"), "amiga-game-kit"), "//wsl.localhost/Ubuntu-24.04/home/amiga/amiga-game-kit"):
+        pk = os.path.join(kit, "harness", "agk", "pack.py")
+        if os.path.exists(pk):
+            ns = {"__name__": "agkpack"}
+            exec(compile(open(pk, encoding="utf8").read(), pk, "exec"), ns)
+            return len(ns["pack"](data))
+    return None
+
+
+def file_layout(D, S):
+    """-> {K: file bytes} and the layout checks that do not need the art: red until the converter writes one file a mission"""
+    blobs = {}
+    ok(not os.path.exists(os.path.join(root, "disk", "world4.bin")), "no disk/world4.bin (114,880 B cannot load into the 69,832 B arena as one file)")
+    ok(not any(k.endswith("_START") and k.startswith("WORLD4_") for k in D) and "WORLD4_BYTES" not in D, "the header has no whole-world offsets (WORLD4_Mxx_START, WORLD4_BYTES)")
+    ok(D.get("WORLD4_ARENA_BYTES") == ARENA, "header states the arena it was sized for", "(%s)" % D.get("WORLD4_ARENA_BYTES"))
+    for spec in M.MISSION_SPECS:
+        key = spec[0]
+        K = key.upper()
+        name = "world4_%s.bin" % key
+        path = os.path.join(root, "disk", name)
+        ok(os.path.exists(path), "%s exists" % name)
+        if not os.path.exists(path):
+            continue
+        blob = open(path, "rb").read()
+        blobs[K] = blob
+        ok(S.get("WORLD4_%s_FILE" % K) == name + ".pk", "%s: the header names the packed file the engine loads" % key, "(%s)" % S.get("WORLD4_%s_FILE" % K))
+        ok(len(blob) == D.get("WORLD4_%s_BYTES" % K), "%s: file size matches the header" % key, "(%d bytes)" % len(blob))
+        ok(len(blob) <= ARENA, "%s: the file fits the world arena (%d B)" % (key, ARENA), "(%d bytes)" % len(blob))
+        ok(len(blob) % 8 == 0, "%s: file is a multiple of 8 bytes" % key)
+        pk = packed_size(blob)
+        if pk is not None:
+            print("INFO %s packs to %d bytes (the .pk the engine loads)" % (key, pk))
+            ok(pk <= PACKED_MAX, "%s: packed size is under %d B (the disk budget, SPEC 14.3)" % (key, PACKED_MAX), "(%d)" % pk)
+        mp = os.path.join(root, "src", "world4_%s_map.h" % key)
+        ok(os.path.exists(mp), "src/world4_%s_map.h exists (this mission's map only: the engine includes the maps it loads)" % key)
+    return blobs
+
+
 def main(argv):
     art = M.find_art(argv)
     A = M.Art(art)
-    blob = open(os.path.join(root, "disk", "world4.bin"), "rb").read()
     D = defines(os.path.join(root, "src", "world4_art.h"))
-    ok(len(blob) == D["WORLD4_BYTES"], "file size matches the header", "(%d bytes)" % len(blob))
+    S = strings(os.path.join(root, "src", "world4_art.h"))
+    blobs = file_layout(D, S)
+    if len(blobs) != len(M.MISSION_SPECS):
+        print("FAILS", fails, "(per-mission files missing: nothing more to check)")
+        return 1
     cam_max = M.STRIP_COLS * 16 - 320
     offsets = sorted(set([0, 1, 15, 16, 17, 100, 777, 1234, 1500, 2000, 2345, 2999, 3000, cam_max - 1, cam_max]))
     for spec in M.MISSION_SPECS:
         key, idx, rawfar, shift, seed = spec
         K = key.upper()
         Mi = A.L.MISSIONS[idx]
-        ms = Mission(blob, D, K)
+        ms = Mission(blobs[K], D, K)
         city = M.plan_city(A, key, idx, seed)
         art_strip = city.strip
-        ok(ms.base % 8 == 0 and all(ms.off(p) % 8 == 0 for p in ("far", "tiles", "fills", "plan", "wisps")), "%s block and parts 8-byte aligned" % key)
+        ok(all(ms.off(p) % 8 == 0 for p in ("far", "tiles", "fills", "plan", "wisps")), "%s block and parts 8-byte aligned" % key)
         # ---- the strip, from the file only
         bad_total = 0
         for cam in offsets:
@@ -212,7 +269,7 @@ def main(argv):
                     okb &= np.array_equal(gm > 0, a > 0) and np.array_equal(gm, (a > 0).astype(np.uint8) * 7)
         ok(okb, "%s BOBs (%d sets) decode to the art's frames, masks equal the pens" % (key, len(names)))
         # ---- maps
-        mp = open(os.path.join(root, "src", "world4_map.h"), encoding="utf8").read()
+        mp = open(os.path.join(root, "src", "world4_%s_map.h" % key), encoding="utf8").read()
 
         def arr(name):
             m = re.search(r"%s\[\d+\] = \{(.*?)\};" % name, mp, re.S)
