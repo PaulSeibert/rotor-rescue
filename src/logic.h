@@ -1035,6 +1035,10 @@ int16_t logicSkyDotX(const tGame *g, uint8_t i);  // screen x of the left edge, 
 extern const uint16_t g_pMissionSkyDotPal[MISSION_COUNT][3];   // colours 29-31
 uint8_t logicSkyDotsAreStars(uint8_t ubMission);
 uint16_t logicStarTwinkle(const tGame *g);        // colour 31 at night this frame
+// World 4's haze wisps (SPEC 14.9): four 16 px x 8 row items on the same channel, one shape each (the block's wisp part, item = .shape), 1/8 of the camera, a 384 px loop
+#define W4_WISP_COUNT 4
+extern const tSkyItem g_pW4Wisp[W4_WISP_COUNT];   // y ascending, gaps >= 2 lines past an item's rows; .x = the base x at camera 0
+int16_t logicW4WispX(const tGame *g, uint8_t i);  // screen x of the left edge, or SKY_HIDDEN (less than 16 px past the left edge, or off the right one)
 
 // Weather, close to the camera (it scrolls 1:1 with the ground) on sprite
 // channels 4-5, in front of everything: dust motes at dusk, rain at night, sea

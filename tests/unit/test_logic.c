@@ -7345,6 +7345,44 @@ static void testW4ColumnPlanCoversTheRing(void) {
 	CHECK(c.clear == W4_STRIP_ROWS && c.tileRows == 0 && c.fillFrom == W4_STRIP_ROWS);   // refused: nothing is drawn from it
 }
 
+// World 4's haze wisps (SPEC 14.9): four, on game lines 100, 118, 140 and 160, drifting at 1/8 of the camera in a 384 px loop, hidden when they would show less
+// than 16 px of the left edge or lie past the right one
+static void testW4WispsDriftAtAnEighthAndLoop(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	static const int line[4] = {100, 118, 140, 160};
+	for(int i = 0; i < 4; ++i) {
+		CHECK(g_pW4Wisp[i].y == line[i] && g_pW4Wisp[i].h == 8);
+		if(i) CHECK(g_pW4Wisp[i].y - g_pW4Wisp[i - 1].y >= 2 + g_pW4Wisp[i - 1].h);       // the DMA list reads the next control words after an item ends
+	}
+	static const struct { int cam; int x[4]; } at[] = {   // worked by hand from x = (base - cam / 8 + 64) mod 384 - 64, bases 60 215 10 150
+		{0, {60, 215, 10, 150}},
+		{320, {20, 175, SKY_HIDDEN, 110}},                 // 10 - 40 = -30: 30 px off the left edge, hidden
+		{1280, {284, 55, 234, -10}},                       // 160 px of drift: the first and third have looped (-100 -> 284, -150 -> 234); -10 shows 6 px
+		{3584, {-4, 151, SKY_HIDDEN, 86}},                // the map's east end: 448 px of drift, one loop (384) back
+	};
+	for(unsigned k = 0; k < sizeof(at) / sizeof(at[0]); ++k) {
+		g.cam = (int16_t)at[k].cam;
+		for(int i = 0; i < 4; ++i) {
+			int16_t x = logicW4WispX(&g, (uint8_t)i);
+			CHECK(x == at[k].x[i]);
+		}
+	}
+	// a pixel of camera in eight moves it one pixel; never in [320, ...) or below -16
+	for(int cam = 0; cam < 3584; cam += 8) {
+		g.cam = (int16_t)cam;
+		for(int i = 0; i < 4; ++i) {
+			int16_t a = logicW4WispX(&g, (uint8_t)i);
+			CHECK(a == SKY_HIDDEN || (a >= -16 && a < SCREEN_W));
+			g.cam = (int16_t)(cam + 8);
+			int16_t b = logicW4WispX(&g, (uint8_t)i);
+			g.cam = (int16_t)cam;
+			if(a != SKY_HIDDEN && b != SKY_HIDDEN) CHECK(b == a - 1 || (a == -16 && b >= 0));
+		}
+	}
+	g.cam = 0;
+}
+
 int main(void) {
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
@@ -7372,6 +7410,7 @@ int main(void) {
 	testW4WallStopsTheChopper();
 	testW4LeavingPutsWorld3Back();
 	testW4ColumnPlanCoversTheRing();
+	testW4WispsDriftAtAnEighthAndLoop();
 
 	testRotorRateFollowsSpeedAndClimb();
 	testRotorIdlesSlowAndSoftOnTheGround();

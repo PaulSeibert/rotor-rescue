@@ -151,6 +151,16 @@ int16_t logicSkyDotX(const tGame *g, uint8_t i) {
 	return skyX(g_pSkyDots[i].x, g->cam, 4, 0);   // further away: 1/16
 }
 
+// World 4's wisps (SPEC 14.9; the same numbers as the converter's g_pW4WispPos, which tools/check_w4disk.py compares): game line, rows, block item, base x
+const tSkyItem g_pW4Wisp[W4_WISP_COUNT] = {{100, 8, 0, 60}, {118, 8, 1, 215}, {140, 8, 2, 10}, {160, 8, 3, 150}};
+__attribute__((noinline, optimize("Os"))) int16_t logicW4WispX(const tGame *g, uint8_t i) {
+	int16_t x = (int16_t)(g_pW4Wisp[i].x - (g->cam >> 3) + 64);   // (x - cam / 8 + 64) mod 384 - 64
+	while(x < 0) x = (int16_t)(x + 384);
+	while(x >= 384) x = (int16_t)(x - 384);
+	x = (int16_t)(x - 64);
+	return x < -16 || x >= SCREEN_W ? SKY_HIDDEN : x;
+}
+
 uint8_t logicSkyDotsAreStars(uint8_t ubMission) {
 	return ubMission == 1;
 }
