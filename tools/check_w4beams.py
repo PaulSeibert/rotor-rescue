@@ -1,0 +1,482 @@
+#!/usr/bin/env python3
+"""Do World 4's searchlight beams show what the engine's chain writer makes, over the block's own sky, and nothing else? (SPEC 14.11)
+
+Takes the screenshots of tests/w4beams.agk (`agk test -p a500 --only w4beams` leaves build/agk/<profile>/w4beams/<shot>.screen.png, 320 x 256 game coordinates; or
+`--dir DIR` for an `agk run -o DIR`) and checks, per shot and profile (a500, a500-ks31, a500-aros, a1200):
+  1. the model: the engine's beam geometry and writer ported from src/logic.c and src/main.c (logicBeamSlope, logicBeamAcc0 / AccStep, the start table of
+     logicBeamStartTab, beamWriteChainC, the five-entry chain: WAIT, halo, core, halo, the line's own colour; a MOVE lands 3 px after its WAIT's x and a chained MOVE
+     lasts 8 px in 3 planes (lines 24-87) and 16 px in 6 planes (88-123)). The frozen shots (still1, caught, locked, freed) are the sweep at frame 0; in the others
+     the sweep's frame (0-511) and the lock state are FOUND from the picture, as the pair with the fewest differing pixels in lines 24-87, and then every pixel must match;
+  2. lines 24-87 (nothing there but the backdrop): every pixel is the line's block gradient colour or, inside a chain, exactly the halo / core colour the engine blends
+     from that line's colour (12 bits: the OCS words as nibbles x 17; on the A1200 the 24-bit line left of the first chain, the 12-bit colours inside the chains and the
+     line's high nibbles x 17 after a chain: a MOVE with LOCT clear writes both nibbles), except the chopper's colours; lines where two chains collide are not judged
+     around the collision;
+  3. lines 88-123 (the far skyline is in front of the backdrop): the same where the far skyline (the block's far raster, with the picture's lag) leaves the backdrop
+     bare, and no pixel anywhere of a beam colour outside a chain; lines 124-129 and the haze (130-255, where the terrain strip is empty): the line's own colour, so no
+     beam leaks below its last line or drops its restore;
+  4. the sky's wisps are not lost to the beam list (SPEC 14.11 point 7): on a500-ks31 and the A1200 the pixels in the wisp colours are the four wisps where
+     logicW4WispX puts them (as tools/check_w4sky.py), on a500 and a500-aros (OCS Agnus: channel 6 is the null sprite) there is none;
+  5. `stip` (Ctrl+L, V once): no beam colour at all, the dotted PF1 lines in pen 4 (0xFEC) only on the beams' three lines; `off` (twice): the plain sky, job 3's picture.
+
+    python tools/check_w4beams.py [--dir DIR] [PROFILE] [SHOT ...]       (Windows Python: Pillow and numpy; exit 1 on a failed check)
+    python tools/check_w4beams.py --model PROFILE FRAME LOCK SHOT       (writes the model's picture as build/model-*.png, for looking at a failed shot)
+"""
+import os
+import re
+import struct
+import sys
+
+import numpy as np
+from PIL import Image
+
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.normpath(os.path.join(here, ".."))
+sys.path.insert(0, os.path.join(root, "art", "tools"))
+import make_world4_disk as M   # noqa: E402
+
+# ---- the engine's constants (src/logic.h, src/main.c) ----
+BEAM_TOP = 24
+A_LINES, B_LINES, SIX_AT = 100, 87, 64
+HP0, PX_OFF, HP_MIN, HP_MAX, HP_SWITCH = 0x40, 3, 0x30, 0xDA, 0xCC
+Q3, Q6 = 8, 16
+AGA_MIN_PX = -8                                     # px: the earliest an A1200 chain lands on the first beam line (line 24: the HUD's switch and the four sky MOVEs come first; measured)
+AGA_PX = 1                                          # px: on the A1200 every chain lands one pixel later (measured on vAmiga, 3 planes)
+CELL_MIN, TAB_CELLS = -96, 288
+FAR_Y = 88
+STRIP_Y, ROWS = 130, 126
+BEAMS = [(64, A_LINES), (232, B_LINES)]            # (x0, lines); yBase = BEAM_TOP + lines - 1
+SWITCH_I = (FAR_Y - 3 - BEAM_TOP, FAR_Y - 1 - BEAM_TOP)   # the lines (61, 63) whose chain must end before a plane switch
+CORE, HALO, CORE_LOCK, HALO_LOCK = 0xBDF, 0x7AD, 0xFFD, 0xFC8
+CHOPPER = {0x111, 0x445, 0x778, 0xAAB, 0xEEE, 0xD22, 0x811, 0x38D, 0xBEF, 0xF70, 0xFE4, 0xFEC}   # the chopper's colours 17-27 (art/chopper.txt) and the cream of its rotor dots
+FROZEN = {"still1": 0, "caught": 0, "locked": 0, "freed": 0}
+LOCKED = {"caught": 1, "locked": 1}
+FREE = ["fly1", "fly2", "fly3", "back"]            # the sweep is free: the frame is found from the picture
+SHOTS = ["still1", "caught", "locked", "freed", "fly1", "fly2", "fly3", "stip", "off", "back"]
+GAP = 6                                             # slots between the first chain's first MOVE and the second's, at least (3 MOVEs, the restore, the WAIT, then the MOVE): measured on vAmiga
+
+
+def defines(path):
+    d = {}
+    for line in open(path, encoding="utf8"):
+        m = re.match(r"#define (\w+) (-?\d+)", line)
+        if m:
+            d[m.group(1)] = int(m.group(2))
+    return d
+
+
+def rgb12(c):
+    return ((c >> 8) & 15) * 17, ((c >> 4) & 15) * 17, (c & 15) * 17
+
+
+def blend12(a, b, t):
+    """logicBeamBlend12: nibble-wise A toward B, t 0..255."""
+    out = 0
+    for s in (0, 4, 8):
+        na, nb = (a >> s) & 15, (b >> s) & 15
+        out |= (na + (((nb - na) * t + 128) >> 8)) << s
+    return out
+
+
+def falloff(dy, lines):
+    return 255 - (dy * 159) // lines
+
+
+def slope(frame, b):
+    lo, hi = (23, -176)[b], (176, -23)[b]
+    step, off = (1, 2)[b], (256, 128)[b]
+    ph = (((frame * step) & 0xFFFF) + off) & 511
+    tri = ph if ph < 256 else 511 - ph
+    return lo + ((tri * (hi - lo)) >> 8)
+
+
+def start_byte(cell, half, mx):
+    """logicBeamStartTab[cell - CELL_MIN]: the chain's first WAIT byte, bit 0 set."""
+    c = HP0 + 2 * cell
+    w = c - half
+    if w < HP_MIN:
+        w = HP_MIN
+    if w > mx - 2 * half:
+        w = mx - 2 * half
+    return w | 1
+
+
+def chains(frame):
+    """Per line i (0..99): the list of (hp byte) of the chains in the order the copper meets them (the leftmost first when two)."""
+    sl = [slope(frame, b) for b in range(2)]
+    acc = [((x0 + 2 - PX_OFF) << 14) + (((lines - 1) * sl[b]) << 8) for b, (x0, lines) in enumerate(BEAMS)]
+    st = [-(sl[b] << 8) for b in range(2)]
+    out = []
+    for i in range(A_LINES):
+        six = i >= SIX_AT
+        half = 12 if six else 6
+        mx = HP_SWITCH if i in SWITCH_I else HP_MAX
+        ba = start_byte(acc[0] >> 16, half, mx)
+        acc[0] += st[0]
+        if i < B_LINES:
+            bb = start_byte(acc[1] >> 16, half, mx)
+            acc[1] += st[1]
+            if bb < ba:
+                ba, bb = bb, ba
+            out.append([ba, bb])
+        else:
+            out.append([ba])
+    return out
+
+
+def land(p0, six):
+    """Where the chain's first MOVE lands for a WAIT whose x is p0 (screen px): 3 planes, 3 px after the WAIT (the engine's rule); 6 planes, the copper only gets some
+    slots there, so the MOVE lands on the first slot of the 8 px grid (x = 7 mod 8) at or after p0 + 5 (measured on vAmiga, every line 88-112 of the frozen picture)."""
+    if not six:
+        return p0
+    x = p0 + 5
+    return x + (7 - x) % 8
+
+
+def span_colours(i, lock, bg12):
+    t = falloff(A_LINES - 1 - i, A_LINES)
+    h = blend12(bg12, HALO_LOCK if lock else HALO, t)
+    c = blend12(bg12, CORE_LOCK if lock else CORE, t)
+    return h, c
+
+
+class Sky:
+    """The block's 232 gradient lines for a profile, and what a beam does to a line."""
+
+    def __init__(self, profile):
+        self.aga = profile == "a1200"
+        D = defines(os.path.join(root, "src", "world4_art.h"))
+        blob = open(os.path.join(root, "disk", "data", "w4_m10.bin"), "rb").read()
+        o = D["WORLD4_M10_SKYAGA_OFFS" if self.aga else "WORLD4_M10_SKYOCS_OFFS"]
+        n = M.SKY_LINES
+        if self.aga:
+            sky = [struct.unpack(">I", blob[o + 4 * i:o + 4 * i + 4])[0] for i in range(n)]
+            o = D["WORLD4_M10_HAZEAGA_OFFS"]
+            haze = [struct.unpack(">I", blob[o + 4 * i:o + 4 * i + 4])[0] for i in range(M.HAZE_LINES)]
+            self.c24 = sky + haze
+            self.lines = np.array([((c >> 16) & 255, (c >> 8) & 255, c & 255) for c in self.c24], np.uint8)
+            # the high nibbles of each channel: what the copper's 12-bit word for the line is (cwSky24: uwHi), and what a LOCT-clear MOVE leaves
+            self.hi12 = [(((c >> 20) & 15) << 8) | (((c >> 12) & 15) << 4) | ((c >> 4) & 15) for c in self.c24]
+        else:
+            sky = [struct.unpack(">H", blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(n)]
+            o = D["WORLD4_M10_HAZEOCS_OFFS"]
+            haze = [struct.unpack(">H", blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(M.HAZE_LINES)]
+            self.hi12 = sky + haze
+            self.lines = np.array([rgb12(c) for c in self.hi12], np.uint8)
+        self.blob, self.D = blob, D
+
+    def hi_img(self):
+        """The backdrop of lines 24-123 with every line in its high nibbles x 17 (what a LOCT-clear restore leaves)."""
+        return np.array([[rgb12(self.hi12[i])] * 320 for i in range(A_LINES)], np.uint8)
+
+    def predict(self, frame, lock, nrows=A_LINES):
+        """-> (img, judged): img[y - 24] for lines 24 .. 24 + 99 as a (100, 320, 3) array of the colours the backdrop shows, judged[y - 24, x] False where two chains
+        collide (not predicted)."""
+        ch = chains(frame) if frame is not None else [[] for _ in range(A_LINES)]
+        img = np.zeros((A_LINES, 320, 3), np.uint8)
+        judged = np.ones((A_LINES, 320), bool)
+        for i in range(nrows):
+            q = Q6 if i >= SIX_AT else Q3
+            base = self.lines[i].copy()
+            img[i, :] = base
+            hi_rgb = rgb12(self.hi12[i])
+            h, c = span_colours(i, lock, self.hi12[i])
+            ps = [land(((b & 0xFE) - HP0) * 2 + PX_OFF, i >= SIX_AT) + (AGA_PX if self.aga else 0) for b in ch[i]]
+            if self.aga and i == 0 and ps and ps[0] < AGA_MIN_PX:
+                ps[0] = AGA_MIN_PX   # the line's four sky MOVEs are still being made: a chain wanted left of the window lands here
+            if len(ps) == 2 and ps[1] < ps[0] + GAP * q:
+                ps[1] = ps[0] + GAP * q   # the copper is still busy with the first chain: restore MOVE, the second WAIT (met at once), then its first MOVE: 3 + 3 slots after the first's first
+            for k, p in enumerate(ps):
+                for j, col in enumerate((h, c, h)):
+                    x0, x1 = p + j * q, p + (j + 1) * q
+                    x0, x1 = max(0, x0), min(320, x1)
+                    if x0 < x1:
+                        img[i, x0:x1] = rgb12(col)
+                end = max(0, min(320, p + 3 * q))
+                if self.aga:   # the restore is a LOCT-clear write: both nibbles from the high ones, until the next line's own pair
+                    img[i, end:] = hi_rgb
+                # (OCS: the restore is the line's own colour, already there)
+        return img, judged
+
+
+def load_world(profile):
+    """The strip's raster (126 x 3584 pens), the far skyline (42 x 320), the wisp shapes and positions, as tools/check_w4sky.py reads them."""
+    art = M.find_art([])
+    A = M.Art(art)
+    L = A.L
+    key, idx, rawfar, shift, seed = M.MISSION_SPECS[0]
+    Mi = L.MISSIONS[idx]
+    strip = M.plan_city(A, key, idx, seed).strip
+    far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift)
+    spal = np.array([(0, 0, 0)] + [L.rgb12(c) for c in Mi["strip"]], np.uint8)
+    wpal = [None] + [L.rgb12(c) for c in Mi["wisp"]]
+    return strip, far, spal, wpal
+
+
+def main(argv):
+    argv = list(argv)
+    base = None
+    if "--dir" in argv:
+        i = argv.index("--dir")
+        base = argv[i + 1]
+        del argv[i:i + 2]
+    model_only = None
+    if "--model" in argv:
+        i = argv.index("--model")
+        model_only = argv[i + 1:i + 5]
+        del argv[i:i + 5]
+    profile = argv[0] if argv else "a500"
+    shots = argv[1:] or SHOTS
+    sky = Sky(profile)
+    if model_only:
+        prof, frame, lock, name = model_only[0], int(model_only[1]), int(model_only[2]), model_only[3]
+        img, _ = Sky(prof).predict(frame, lock)
+        Image.fromarray(img).save(os.path.join(root, "build", "model-%s.png" % name))
+        return 0
+    strip, far, spal, wpal = load_world(profile)
+    D = sky.D
+    blob = sky.blob
+    wisps_on = profile in ("a500-ks31", "a1200")
+    wcols = {wpal[p]: p for p in (1, 2, 3)}
+    wo = D["WORLD4_M10_WISPS_OFFS"]
+    shapes = []
+    for it in range(4):
+        sp = blob[wo + it * M.WISP_SPR_BYTES:wo + (it + 1) * M.WISP_SPR_BYTES]
+        a = np.zeros((8, 16), np.uint8)
+        for r in range(8):
+            lo, hi = struct.unpack(">HH", sp[4 + r * 4:8 + r * 4])
+            for x in range(16):
+                a[r, x] = ((lo >> (15 - x)) & 1) | (((hi >> (15 - x)) & 1) << 1)
+        shapes.append(a)
+    src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
+    mt = re.search(r"g_pW4Wisp\[W4_WISP_COUNT\] = \{(.*?)\};", src)
+    wisps = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (-?\d+)\}", mt.group(1))]   # (y, h, item, base x)
+    chop = {rgb12(c) for c in CHOPPER}
+    base = base or os.path.join(root, "build", "agk", profile, "w4beams")
+    fails = 0
+
+    def ok(cond, msg):
+        nonlocal fails
+        print(("PASS " if cond else "FAIL ") + msg)
+        if not cond:
+            fails += 1
+
+    def camera(im):
+        part = im[143:256]
+        best = None
+        sub = slice(0, 113, 4)
+        for cam in range(0, strip.shape[1] - 320 + 1):
+            w = strip[143 - STRIP_Y:, cam:cam + 320][sub]
+            cnt = int((((spal[w] != part[sub]).any(axis=2)) & (w > 0)).sum())
+            if best is None or cnt < best[0]:
+                best = (cnt, cam)
+        return best[1]
+
+    def far_cover(cam):
+        """far_cover[r, x]: the far skyline may hide the backdrop at line 88 + r (its offset may lag the strip's by a few px)."""
+        cov = np.zeros((far.shape[0], 320), bool)
+        for d in (0, -1, 1, -2, 2, -3, 3):
+            cols = (np.arange(320) + (cam >> 2) + d) % 320
+            cov |= far[:, cols] > 0
+        return cov
+
+    exempt_cols = np.array(sorted(chop | set(wcols)), np.uint8)   # the chopper's and the wisps' colours are not the backdrop's
+
+    def exempt_of(a):
+        m = np.zeros(a.shape[:2], bool)
+        for c in exempt_cols:
+            m |= (a == c).all(axis=2)
+        return m
+
+    def mismatch(im, img, judged, rows, cover=None, exempt=None):
+        """pixels in lines 24 + rows[0] ... that differ from the prediction (chopper and wisp colours and covered pixels excepted)."""
+        r0, r1 = rows
+        a = im[24 + r0:24 + r1]
+        e = img[r0:r1]
+        bad = (a != e).any(axis=2) & judged[r0:r1]
+        if cover is not None:
+            for r in range(r0, r1):
+                line = 24 + r
+                if line >= FAR_Y and line - FAR_Y < cover.shape[0]:
+                    bad[r - r0] &= ~cover[line - FAR_Y]
+        return bad & ~(exempt[r0:r1] if exempt is not None else exempt_of(a))
+
+    for name in shots:
+        im = np.array(Image.open(os.path.join(base, name + ".screen.png")).convert("RGB"))
+        cam = camera(im)
+        win = strip[:, cam:cam + 320]
+        cover = far_cover(cam)
+        ex = exempt_of(im[24:124])
+        if name == "stip":
+            # the stipple fallback: no beam colour, only pen 4 of PF1 (0xFEC, the cream of STYLE-world4) as dotted lines on the beams' own three lines, +-3 px
+            pen4 = rgb12(0xFEC)
+            # (the chopper's own cream rotor dots are pen 4's colour too: not counted inside the box of its other colours)
+            others = np.zeros((256, 320), bool)
+            for c in {rgb12(0xD22), rgb12(0x811), rgb12(0xF70), rgb12(0x38D), rgb12(0xFE4)}:   # (the chopper's red, orange, yellow and blue: no sky or skyline colour)
+                others |= (im == np.array(c, np.uint8)).all(axis=2)
+            ys, xs = np.nonzero(others[24:140])
+            box = (xs.min() - 6, xs.max() + 6, ys.min() + 24 - 6, ys.max() + 24 + 6) if len(xs) else (0, -1, 0, -1)
+            seen = [(y, x) for y in range(24, 124) for x in range(320) if tuple(int(v) for v in im[y, x]) == pen4 and not (y >= FAR_Y and cover[y - FAR_Y, x])
+                    and not (box[0] <= x <= box[1] and box[2] <= y <= box[3])]
+            best = None
+            for f in range(0, 512, 1):
+                sl = [slope(f, b) for b in range(2)]
+                lines = []
+                for b, (x0, n) in enumerate(BEAMS):
+                    yb = BEAM_TOP + n - 1
+                    for k in (-1, 0, 1):
+                        def e(dy, k=k, b=b, x0=x0):
+                            cx = x0 + ((dy * sl[b]) >> 6)
+                            hc = 2 + (dy >> 4)
+                            hh = hc + 6 + (dy >> 5)
+                            return (cx - hh, (cx - hc + cx + hc) // 2, cx + hh)[k + 1]
+                        lines.append((yb, n, e(0), e(n - 1)))
+                bad = 0
+                for y, x in seen:
+                    near = False
+                    for yb, n, e0, e1 in lines:
+                        if yb - n + 1 <= y <= yb:
+                            xx = e0 + (e1 - e0) * (yb - y) / (n - 1)
+                            if abs(x - xx) <= 3.5:
+                                near = True
+                                break
+                    bad += not near
+                if best is None or bad < best[0]:
+                    best = (bad, f)
+                if bad == 0:
+                    break
+            ok(len(seen) >= 40, "%s: the stipple draws its dotted pen-4 lines in lines 24-123 (%d pixels)" % (name, len(seen)))
+            ok(best[0] == 0, "%s: every pen-4 pixel lies on one of the beams' three lines (sweep frame %d, %d stray)" % (name, best[1], best[0]))
+            img0, judged0 = sky.predict(None, 0)
+            bad = mismatch(im, img0, judged0, (0, A_LINES), cover, ex)
+            if sky.aga:   # (the chains stay in the list with the line's own colour: right of one the sky is the line's high nibbles x 17: either is the sky)
+                bad &= mismatch(im, sky.hi_img(), judged0, (0, A_LINES), cover, ex)
+            pen4mask = np.array([[tuple(int(v) for v in im[24 + y, x]) == pen4 for x in range(320)] for y in range(A_LINES)])
+            bad &= ~pen4mask
+            ok(int(bad.sum()) == 0, "%s: lines 24-123 are the block's sky but for the stipple: no beam colour, %d pixels differ" % (name, int(bad.sum())))
+        else:
+            if name == "off":
+                cands = [(None, 0)]
+            elif name in FROZEN:
+                cands = [(0, LOCKED.get(name, 0))]
+            else:
+                cands = [(f, lk) for f in range(512) for lk in (0, 1)]
+            best = None
+            for f, lk in cands:
+                img, judged = sky.predict(f, lk, 64)
+                n = int(mismatch(im, img, judged, (0, 64), None, ex).sum())
+                if best is None or n < best[0]:
+                    best = (n, f, lk)
+                if n == 0 and len(cands) > 1 and False:
+                    break
+            n, f, lk = best
+            img, judged = sky.predict(f, lk)
+            what = "no beams" if f is None else "sweep frame %d, %s" % (f, "locked" if lk else "free")
+            bad = mismatch(im, img, judged, (0, 64), None, ex)
+            if sky.aga and f is None:
+                bad &= mismatch(im, sky.hi_img(), judged, (0, 64), None, ex)
+            ok(int(bad.sum()) == 0, "%s (camera %d, %s): lines 24-87 are the block's sky and the beams' chains, %d of %d pixels differ" % (name, cam, what, int(bad.sum()), 64 * 320))
+            bad = mismatch(im, img, judged, (64, A_LINES), cover, ex)
+            if sky.aga and f is None:
+                bad &= mismatch(im, sky.hi_img(), judged, (64, A_LINES), cover, ex)
+            if bad.any() and os.environ.get("W4B_VERBOSE"):
+                for yy, xx in list(zip(*np.nonzero(bad)))[:60]:
+                    print("   line %d x %d seen %s predicted %s" % (88 + yy, xx, tuple(int(v) for v in im[88 + yy, xx]), tuple(int(v) for v in img[64 + yy, xx])))
+            ok(int(bad.sum()) == 0, "%s: lines 88-123 (the beams over the far skyline's gaps) %d pixels differ" % (name, int(bad.sum())))
+            if f is not None:
+                # a chain really is there: in the lines where a beam is predicted the beam's core colour appears (a checker that predicts nothing proves nothing)
+                core_px = sum(int(((im[24 + i] == rgb12(span_colours(i, lk, sky.hi12[i])[1])).all(axis=1)).sum()) for i in range(A_LINES))
+                ok(core_px >= 200, "%s: %d core-coloured pixels in lines 24-123 (at least 200)" % (name, core_px))
+        # below the beams: lines 124-129 and the haze are the line's own colour (where the far skyline and the terrain are not)
+        lines = sky.lines
+        rows = im[124:130]
+        exp = np.broadcast_to(lines[100:106, None, :], rows.shape)
+        bad = (rows != exp).any(axis=2)
+        for r in range(6):
+            line = 124 + r
+            if line - FAR_Y < cover.shape[0]:
+                bad[r] &= ~cover[line - FAR_Y]
+        for yy, xx in zip(*np.nonzero(bad)):
+            c = tuple(int(v) for v in rows[yy, xx])
+            if c in chop or c in wcols:
+                bad[yy, xx] = False
+        ok(int(bad.sum()) == 0, "%s: lines 124-129 are the sky's own, no beam under its last line: %d pixels differ" % (name, int(bad.sum())))
+        hz = im[STRIP_Y:256]
+        hexp = np.broadcast_to(lines[M.SKY_LINES:, None, :], hz.shape)
+        empty = win == 0
+        bad = (hz != hexp).any(axis=2) & empty
+        for yy, xx in zip(*np.nonzero(bad)):
+            c = tuple(int(v) for v in hz[yy, xx])
+            if c in wcols or c in chop:
+                bad[yy, xx] = False
+        ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines: %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
+        # the wisps
+        img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0)
+        def bgp(line, x):
+            return tuple(int(v) for v in (img_for_wisp[line - 24, x] if line - 24 < A_LINES else lines[line - 24]))
+
+        if not wisps_on:
+            full = np.concatenate([img_for_wisp, np.broadcast_to(lines[A_LINES:, None, :], (232 - A_LINES, 320, 3))])   # the backdrop of lines 24-255
+            is_w = np.zeros((232, 320), bool)
+            for c in wcols:
+                is_w |= (im[24:256] == np.array(c, np.uint8)).all(axis=2)
+            stray = is_w & (im[24:256] != full).any(axis=2)
+            stray[STRIP_Y - 24:] &= ~(win > 0)
+            strays = int(stray.sum())
+            ok(strays == 0, "%s: OCS draws no wisp (channel 6 is the null sprite), and nothing else in the wisp colours: %d stray pixels" % (name, strays))
+            continue
+        far_alt = [(np.arange(320) + (cam >> 2) + d) % 320 for d in (0, -1, 1, -2, 2, -3, 3)]
+        still = name in ("still1", "freed", "off") or name in FROZEN
+        for i, (y0, h, item, bx) in enumerate(wisps):
+            def observed():
+                out = set()
+                for r in range(h):
+                    for x in range(320):
+                        c = tuple(int(v) for v in im[y0 + r, x])
+                        if c in wcols and c != tuple(int(v) for v in lines[y0 + r - 24]) and c != bgp(y0 + r, x):
+                            out.add((x, r, wcols[c]))
+                return out
+
+            def predicted(x0, far_cols):
+                out = set()
+                for r in range(h):
+                    for xx in range(16):
+                        sx = x0 + xx
+                        pen = int(shapes[item][r, xx])
+                        if not pen or not 0 <= sx < 320:
+                            continue
+                        line = y0 + r
+                        if line >= STRIP_Y and win[line - STRIP_Y, sx] > 0:
+                            continue
+                        if 88 <= line < 88 + far.shape[0] and far[line - 88, far_cols[sx]] > 0:
+                            continue
+                        if tuple(int(v) for v in im[y0 + r, sx]) in chop:
+                            continue   # (the chopper is in front of the wisps)
+                        pc = tuple(int(v) for v in wpal[pen])
+                        if pc == tuple(int(v) for v in lines[line - 24]) or pc == bgp(line, sx):
+                            continue
+                        out.add((sx, r, pen))
+                return out
+            obs = observed()
+            got = None
+            for c8 in ((cam >> 3,) if still else (cam >> 3, (cam >> 3) - 1, (cam >> 3) + 1)):
+                x = (bx - c8 + 64) % 384 - 64
+                x0 = x if -16 <= x < 320 else None
+                for fc in (far_alt[:1] if still else far_alt):
+                    pred = predicted(x0, fc) if x0 is not None else set()
+                    if pred == obs:
+                        got = (c8, x0)
+                        break
+                if got:
+                    break
+            if got is None and os.environ.get("W4B_VERBOSE"):
+                x = (bx - (cam >> 3) + 64) % 384 - 64
+                pr = predicted(x, far_alt[0]) if -16 <= x < 320 else set()
+                print("   wisp %d: seen-only %s  predicted-only %s" % (i, sorted(obs - pr)[:12], sorted(pr - obs)[:12]))
+            ok(got is not None, "%s wisp %d (line %d): %s" % (name, i, y0, ("x %s, %d pixels = the prediction of logicW4WispX for camera/8 %d (behind the terrain, the skyline and the beams)" % (got[1], len(obs), got[0])) if got else
+                                                         "the picture is not what logicW4WispX predicts (camera/8 %d): %d pixels seen" % (cam >> 3, len(obs))))
+    print("check_w4beams:", "FAIL" if fails else "ok")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

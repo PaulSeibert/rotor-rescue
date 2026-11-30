@@ -1,0 +1,83 @@
+# World 4, Harbour City, mission 10: the searchlight beams (SPEC 14.11; docs/W4-BEAM-SPIKE.md, the World 3 engine). Ctrl+L, W, B starts the stripped level with the beams on
+# (Ctrl+L, W, H is the same level without them: tests/w4strip.agk and tests/w4sky.agk). Two copper beams in lines 24-123 over the BLOCK's own sky and haze, on the A500
+# and the A1200 alike; the sky's wisps (sprite channel 6) behind them, as in tests/w4sky.agk. What it shows:
+#   still1            the sweep frozen at its first angle (Ctrl+L, F): the exact pictures tools/check_w4beams.py predicts pixel for pixel;
+#   caught..freed     the chopper climbs into a beam: warm beams, dead sticks for 90 frames, the beams cool again (the engine's lock);
+#   fly1..fly3, back  the sweep free, the chopper flying west: the checker finds the sweep's frame from the picture and checks every pixel for it;
+#   stip, off         Ctrl+L, V: the stipple fallback (dotted PF1 lines, no copper), then the beams off (the plain sky: job 3's picture), then copper again.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x35
+wait-serial "AGK world 4 loaded" 525
+wait 60
+screenshot card
+key 0x63
+key 0x28
+wait 5
+key 0x23
+press fire 2
+wait 100
+screenshot still1
+hold up
+wait-serial "AGK beam caught" 300
+release
+wait 2
+screenshot caught
+wait 40
+screenshot locked
+wait-serial "AGK beam released" 200
+wait 20
+screenshot freed
+key 0x63
+key 0x28
+wait 5
+key 0x23
+wait 5
+press up 40
+hold left
+wait 100
+screenshot fly1
+wait 100
+screenshot fly2
+wait 100
+screenshot fly3
+release
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait 20
+screenshot stip
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait 20
+screenshot off
+key 0x63
+key 0x28
+wait 5
+key 0x34
+wait 20
+screenshot back
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK world=4 mission=10"
+expect-serial "AGK beam mode=copper"
+expect-serial "AGK w4 wisps=[01]"
+expect-serial "world4 copper_used=(1566|2268) copper_max=(1596|2275)"
+expect-serial "AGK beam freeze=1"
+expect-serial "AGK beam caught"
+expect-serial "beam lock=90"
+expect-serial "AGK beam released"
+expect-serial "AGK beam mode=stipple"
+expect-serial "AGK beam mode=off"
+expect-no-serial "ERR|missing|not built|overflow"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-color still1 140 50 0x68A
+expect-max-load 94
