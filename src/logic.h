@@ -1128,6 +1128,14 @@ typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 void logicBeamEdges(const tBeam *pBeam, uint8_t ubDy, int16_t *pEdge);   // screen px
 uint8_t logicBeamHit(const tBeam *pBeam, int16_t wX, int16_t wY);        // (wX, wY) in the core or its rim
 int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam);               // 1/64 px a line: beam 0 leans right, beam 1 left; 32767 for a beam that doesn't exist
+#define BEAM_CORE 0xBDF        // M10's beam colours (docs/STYLE-world4.md section 3: g_pW4BeamPal[0]); World 3's night level has the same
+#define BEAM_HALO 0x7AD
+#define BEAM_CORE_LOCK 0xFFD   // the lock: warmer white (the same MOVEs, other values)
+#define BEAM_HALO_LOCK 0xFC8
+static inline uint8_t logicBeamsWorld(uint8_t ubWorld) { return ubWorld >= W3_WORLD; }   // (SPEC 14.11: the beam engine runs in world 3's night level and in world 4)
+// The beam lines' colours from the world's own gradient: per line i (0 = the tip, BEAM_A_LINES - 1 = the base) the line's 12-bit colour blended toward the
+// halo and the core with the engine's falloff, for the two states [0] free and [1] locked: pHalo and pCore are [2][BEAM_A_LINES]
+void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint16_t *pHalo, uint16_t *pCore);
 uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT);     // A toward B, ubT 0..255 (12-bit colours)
 uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines);                // 255 at the base, 96 at the tip
 // The centre walks down the beam as a 16.16 number of 4 px cells (x0 and the lean folded in, so a line is one add and a swap)

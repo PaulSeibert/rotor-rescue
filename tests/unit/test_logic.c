@@ -7383,6 +7383,41 @@ static void testW4WispsDriftAtAnEighthAndLoop(void) {
 	g.cam = 0;
 }
 
+// ---------------------------------------------------------------------------------------------------------- World 4 beams (SPEC 14.11)
+// The World 3 beam engine in World 4: which worlds have beams, that World 4's far skyline is on World 3's line (the writer's tables are one set), and the
+// halo and core colours of each beam line blended from the BLOCK's own gradient line (not World 3's night).
+static void testW4BeamsWorld(void) {
+	CHECK(!logicBeamsWorld(0) && !logicBeamsWorld(1));
+	CHECK(logicBeamsWorld(W3_WORLD) && logicBeamsWorld(W4_WORLD));
+}
+
+static void testW4BeamsFarLineIsWorld3s(void) {
+	const tBandLayout *p3 = logicBands(W3_WORLD), *p4 = logicBands(W4_WORLD);
+	CHECK(p3->b[BK_FAR].y == p4->b[BK_FAR].y && p3->b[BK_FAR].rows == p4->b[BK_FAR].rows);
+	CHECK(p3->skyEnd == p4->skyEnd);
+	CHECK(p4->b[BK_FAR].y - 3 - PLAY_TOP < BEAM_A_LINES && p4->b[BK_FAR].y - PLAY_TOP == 64);   // the writer's six-plane lines start at line 64 of the beam (BEAM_SIX_AT)
+}
+
+static void testW4BeamTintsBlendTheBlocksSky(void) {
+	CHECK(loadW4Block());
+	uint16_t pBg[BEAM_A_LINES], pHalo[2][BEAM_A_LINES], pCore[2][BEAM_A_LINES];
+	for(int i = 0; i < BEAM_A_LINES; ++i)   // the block's OCS sky words, big endian
+		pBg[i] = (uint16_t)((s_pW4Blk[WORLD4_M10_SKYOCS_OFFS + 2 * i] << 8) | s_pW4Blk[WORLD4_M10_SKYOCS_OFFS + 2 * i + 1]);
+	logicBeamTints(pBg, BEAM_CORE, BEAM_HALO, &pHalo[0][0], &pCore[0][0]);
+	for(int i = 0; i < BEAM_A_LINES; ++i) {
+		uint8_t t = logicBeamFalloff((uint8_t)(BEAM_A_LINES - 1 - i), BEAM_A_LINES);
+		CHECK(pHalo[0][i] == logicBeamBlend12(pBg[i], BEAM_HALO, t));
+		CHECK(pCore[0][i] == logicBeamBlend12(pBg[i], BEAM_CORE, t));
+		CHECK(pHalo[1][i] == logicBeamBlend12(pBg[i], BEAM_HALO_LOCK, t));
+		CHECK(pCore[1][i] == logicBeamBlend12(pBg[i], BEAM_CORE_LOCK, t));
+		CHECK(pCore[0][i] != pBg[i] && pHalo[0][i] != pBg[i]);   // a beam shows on every line, tip included
+	}
+	CHECK(pCore[0][BEAM_A_LINES - 1] == BEAM_CORE);   // the base: the beam's own colour
+	// the block's sky, not World 3's night: the tint of line 0 follows the block's line 0 (the night gradient's top is 002 too, so the mid lines tell them apart)
+	CHECK(pBg[50] != 0x113 && pBg[50] != 0x114);   // (World 3's night at line 50 was a linear run 002 -> 225: 113 or 114)
+	CHECK(pHalo[0][0] == logicBeamBlend12(pBg[0], BEAM_HALO, logicBeamFalloff(BEAM_A_LINES - 1, BEAM_A_LINES)));
+}
+
 int main(void) {
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
@@ -7411,6 +7446,9 @@ int main(void) {
 	testW4LeavingPutsWorld3Back();
 	testW4ColumnPlanCoversTheRing();
 	testW4WispsDriftAtAnEighthAndLoop();
+	testW4BeamsWorld();
+	testW4BeamsFarLineIsWorld3s();
+	testW4BeamTintsBlendTheBlocksSky();
 
 	testRotorRateFollowsSpeedAndClimb();
 	testRotorIdlesSlowAndSoftOnTheGround();

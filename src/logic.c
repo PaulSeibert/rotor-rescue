@@ -4229,6 +4229,16 @@ COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
 	return uwOut;
 }
 
+COLD void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint16_t *pHalo, uint16_t *pCore) {
+	for(uint16_t i = 0; i < BEAM_A_LINES; ++i) {
+		uint8_t t = logicBeamFalloff((uint8_t)(BEAM_A_LINES - 1 - i), BEAM_A_LINES);
+		pHalo[i] = logicBeamBlend12(pBg[i], uwHalo, t);
+		pCore[i] = logicBeamBlend12(pBg[i], uwCore, t);
+		pHalo[BEAM_A_LINES + i] = logicBeamBlend12(pBg[i], BEAM_HALO_LOCK, t);
+		pCore[BEAM_A_LINES + i] = logicBeamBlend12(pBg[i], BEAM_CORE_LOCK, t);
+	}
+}
+
 COLD uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines) {
 	if(!ubLines) return 255;
 	return (uint8_t)(255 - (uint16_t)((uint16_t)ubDy * 159u / ubLines));
