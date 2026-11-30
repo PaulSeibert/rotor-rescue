@@ -27,6 +27,8 @@ import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.normpath(os.path.join(here, "..", ".."))
+sys.path.insert(0, here)
+import w4sky as SKY   # noqa: E402  (SPEC 14.9)
 os.environ.setdefault("W4_ROOT", root)      # the style tools read art/chopper.txt and art/world2 from here (before w4lib is imported)
 STYLE_WTS = [os.path.join(os.path.expanduser("~"), "games", "first-w4style", "art", "world4"),
              "//wsl.localhost/Ubuntu-24.04/home/amiga/games/first-w4style/art/world4"]
@@ -158,64 +160,54 @@ def plan_city(A, key, idx, seed):
 
 
 # ------------------------------------------------------------------------------------------------ gradients and wisps
-def grad24(a, b, lines):
-    """logicGrad24 (src/logic.c): per 8-bit channel a + (b - a) * line / (lines - 1), rounded to nearest, halves away from zero"""
-    out = []
-    n = lines - 1
-    for line in range(lines):
-        c = 0
-        for s in (16, 8, 0):
-            x, y = (a >> s) & 255, (b >> s) & 255
-            num = (y - x) * line
-            d = (num + n // 2) // n if num >= 0 else -((-num + n // 2) // n)
-            c |= (x + d) << s
-        out.append(c)
-    return out
-
-
 def gradients(A, M):
-    """-> (sky OCS 106 words, haze OCS 126 words, sky AGA 106 x 0x00RRGGBB, haze AGA 126): the style pass's copper model (w4city.color00)"""
-    L = A.L
-    sky = L.grad3(M["sky_top"], M["sky_mid"], M["H"], SKY_LINES)
-    haze = L.grad12(M["H"], M["V"], HAZE_LINES)
-    top, h, v = [int(x, 16) for x in M["aga"]]
-    return sky, haze, grad24(top, h, SKY_LINES), grad24(h, v, HAZE_LINES)
+    """-> (sky OCS 106 words, haze OCS 126 words, sky AGA 106 x 0x00RRGGBB, haze AGA 126): SPEC 14.9, `w4sky.gradients` (one monotone cubic through the stops of
+    the whole 232 lines, OCS by vector error diffusion, AGA in 24 bits with the OCS mid stop); the style pass's per-segment model (w4city.color00) is the old one"""
+    return SKY.gradients(M)
 
 
-def wisp_pens(A, wl, seed):
-    """a wisp shape as 8 x 64 pens 0-3 (1 light top, 2 body, 3 dark underside); ragged ends from the blue noise map, in the shape's own coordinates"""
+# SPEC 14.9: four 16 px wisps, each its own lens (the style pass's lens profile and pens, drawn for the one 16 px sprite channel 6 can show): per row the pixel span
+# [x0, x1); pens by row: 1-3 light top, 4-6 body, 7-8 dark underside; the outermost pixel of a row is dropped where the blue noise map says (a ragged tip)
+WISP_SPANS = [
+    [(5, 11), (2, 14), (0, 16), (0, 16), (1, 15), (2, 14), (4, 12), (6, 10)],
+    [(6, 11), (3, 13), (1, 15), (1, 14), (2, 14), (3, 13), (4, 11), (6, 9)],
+    [(4, 12), (0, 15), (1, 16), (0, 15), (2, 15), (3, 13), (5, 11), (6, 10)],
+    [(5, 10), (2, 13), (2, 14), (1, 13), (2, 13), (3, 11), (5, 10), (6, 9)],
+]
+WISP_PENS = (1, 1, 1, 2, 2, 2, 3, 3)
+
+
+def wisp_item(A, k):
+    """wisp k as 8 rows x 16 px of pens 0-3 (1 light top, 2 body, 3 dark underside)"""
     import numpy as np
     L = A.L
-    a = np.zeros((WISP_SPR_ROWS, 64), np.uint8)
-    for (r, x0, x1, pen) in A.C.wisp_shape(wl, seed):
+    a = np.zeros((WISP_SPR_ROWS, 16), np.uint8)
+    for r, (x0, x1) in enumerate(WISP_SPANS[k]):
         for x in range(x0, x1):
-            if (x < x0 + 4 or x > x1 - 5) and L.bn(x + 13 * seed, r + 7 * seed) < 0.55:
+            if (x == x0 or x == x1 - 1) and L.bn(x + 13 * (k + 1), r + 7 * (k + 1)) < 0.5:
                 continue
-            a[r, x] = pen
+            a[r, x] = WISP_PENS[r]
     return a
 
 
-def wisp_sprites(shape):
-    """8 x 64 pens -> four 16 px sprites (columns 0-3): control words (the engine fills them), 8 rows of DATA (pen bit 0) and DATB (bit 1), end words"""
-    out = bytearray()
-    for k in range(4):
-        out += struct.pack(">HH", 0, 0)
-        for r in range(WISP_SPR_ROWS):
-            lo = hi = 0
-            for x in range(16):
-                p = int(shape[r, k * 16 + x])
-                lo |= (p & 1) << (15 - x)
-                hi |= ((p >> 1) & 1) << (15 - x)
-            out += struct.pack(">HH", lo, hi)
-        out += struct.pack(">HH", 0, 0)
-    assert len(out) == 4 * WISP_SPR_BYTES
+def wisp_items(A):
+    """the four wisps' pens (8 x 16 each)"""
+    return [wisp_item(A, k) for k in range(4)]
+
+
+def wisp_sprite(item):
+    """8 x 16 pens -> one 16 px sprite: control words (the engine fills them), 8 rows of DATA (pen bit 0) and DATB (bit 1), end words"""
+    out = bytearray(struct.pack(">HH", 0, 0))
+    for r in range(WISP_SPR_ROWS):
+        lo = hi = 0
+        for x in range(16):
+            p = int(item[r, x])
+            lo |= (p & 1) << (15 - x)
+            hi |= ((p >> 1) & 1) << (15 - x)
+        out += struct.pack(">HH", lo, hi)
+    out += struct.pack(">HH", 0, 0)
+    assert len(out) == WISP_SPR_BYTES
     return bytes(out)
-
-
-def wisp_shapes(A):
-    """two shapes (the style pass's HAZE_WISPS 0 and 2: 56 and 64 px) reused at its four positions (shape = position index % 2)"""
-    spec = A.C.HAZE_WISPS
-    return [wisp_pens(A, spec[0][2], spec[0][3]), wisp_pens(A, spec[2][2], spec[2][3])], spec
 
 
 # ------------------------------------------------------------------------------------------------ the BOB sets per mission
@@ -338,9 +330,8 @@ def build_mission(A, spec, city, full_bank):
     blk.add("skyaga", b"".join(struct.pack(">I", v) for v in sky24))
     blk.add("hazeaga", b"".join(struct.pack(">I", v) for v in haze24))
 
-    # the haze wisps: two shapes of four 16 px sprites (sprite channels 4-7), reused at four positions
-    shapes, _ = wisp_shapes(A)
-    blk.add("wisps", b"".join(wisp_sprites(s) for s in shapes))
+    # the haze wisps (SPEC 14.9): four 16 px sprites of sprite channel 6, stacked in its DMA list, each its own shape
+    blk.add("wisps", b"".join(wisp_sprite(w) for w in wisp_items(A)))
 
     # the mission's BOBs
     sets = bob_sets(A)
@@ -464,7 +455,7 @@ def palettes_header(A):
     out.append("static const uint32_t g_pW4SkyTop24[3] = {" + ", ".join("0x" + m["aga"][0] for m in ms) + "};")
     out.append("static const uint32_t g_pW4SkyH24[3] = {" + ", ".join("0x" + m["aga"][1] for m in ms) + "};")
     out.append("static const uint32_t g_pW4SkyV24[3] = {" + ", ".join("0x" + m["aga"][2] for m in ms) + "};")
-    out.append("// the haze wisps' four positions (the style pass's HAZE_WISPS: base x, line; shape = index %% 2; they drift at 1/8 of the camera)")
+    out.append("// the haze wisps' four positions (the style pass's HAZE_WISPS: base x, line; wisp i is the file's item i; they drift at 1/8 of the camera; src/logic.c's g_pW4Wisp holds the same numbers, tools/check_w4disk.py compares them)")
     out.append("static const int16_t g_pW4WispPos[4][2] = {" + ", ".join("{%d, %d}" % (x, y) for (x, y, _, _) in A.C.HAZE_WISPS) + "};")
     return "\n".join(out)
 
@@ -478,8 +469,8 @@ def world_header(A, blocks, facts, full_bank):
          "#define W4_FILL_ROW0 %d           // stored from this row, except W4_FILL_WATER_ROW0 / W4_FILL_SHIP_ROW0 (the fill table says each one's row)" % FILL_ROW0,
          "#define W4_FILL_WATER_ROW0 %d" % FILL_ROW0_OF["WATER"], "#define W4_FILL_SHIP_ROW0 %d" % FILL_ROW0_OF["SHIP"],
          "#define W4_SKY_LINES %d" % SKY_LINES, "#define W4_HAZE_LINES %d" % HAZE_LINES,
-         "#define W4_WISP_SPR_BYTES %d        // one 16 px sprite: control words, 8 rows of DATA/DATB, end words; a shape is 4 of them (columns 0-3)" % WISP_SPR_BYTES,
-         "#define W4_WISP_SHAPES 2", "#define W4_WISPS 4",
+         "#define W4_WISP_SPR_BYTES %d        // one 16 px sprite: control words, 8 rows of DATA/DATB, end words; the file's wisp part is W4_WISPS of them, one shape each (SPEC 14.9)" % WISP_SPR_BYTES,
+         "#define W4_WISPS 4",
          "#define W4_BEAM_MAX_LINES %d       // two beams on screen, each at most this many lines of copper (32 B a line): STYLE's 140 capped at 100 (the arena lever, SPEC 14.3)" % BEAM_CAP,
          "#define W4_FULL_BANK %d" % (1 if full_bank else 0),
          "#define WORLD4_ARENA_BYTES %d      // the world arena every mission file loads into whole (src/main.c); the converter refuses a file above it" % ARENA_BYTES,

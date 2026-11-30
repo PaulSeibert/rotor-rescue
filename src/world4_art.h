@@ -20,17 +20,16 @@
 #define W4_FILL_SHIP_ROW0 40
 #define W4_SKY_LINES 106
 #define W4_HAZE_LINES 126
-#define W4_WISP_SPR_BYTES 40        // one 16 px sprite: control words, 8 rows of DATA/DATB, end words; a shape is 4 of them (columns 0-3)
-#define W4_WISP_SHAPES 2
+#define W4_WISP_SPR_BYTES 40        // one 16 px sprite: control words, 8 rows of DATA/DATB, end words; the file's wisp part is W4_WISPS of them, one shape each (SPEC 14.9)
 #define W4_WISPS 4
 #define W4_BEAM_MAX_LINES 100       // two beams on screen, each at most this many lines of copper (32 B a line): STYLE's 140 capped at 100 (the arena lever, SPEC 14.3)
 #define W4_FULL_BANK 0
 #define WORLD4_ARENA_BYTES 69832      // the world arena every mission file loads into whole (src/main.c); the converter refuses a file above it
-#define WORLD4_MAX_BYTES 39256        // the largest mission file
+#define WORLD4_MAX_BYTES 39096        // the largest mission file
 
-// ---- M10: its own file, 38656 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
+// ---- M10: its own file, 38496 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
 #define WORLD4_M10_FILE "data/w4_m10.bin.pk"       // agkLoadFile(WORLD4_M10_FILE, pArena, WORLD4_M10_BYTES)
-#define WORLD4_M10_BYTES 38656
+#define WORLD4_M10_BYTES 38496
 #define W4_M10_TILE_COUNT 27
 #define W4_M10_FILL_COUNT 19
 #define WORLD4_M10_FAR_OFFS 0
@@ -48,21 +47,21 @@
 #define WORLD4_M10_SKYAGA_OFFS 26584
 #define WORLD4_M10_HAZEAGA_OFFS 27008
 #define WORLD4_M10_WISPS_OFFS 27512
-#define WORLD4_M10_WISPS_BYTES 320
-#define WORLD4_M10_PENTHOUSE_OFFS 27832
-#define WORLD4_M10_SLBASE_OFFS 29456
-#define WORLD4_M10_SLBASEMASK_OFFS 29816
-#define WORLD4_M10_SLHEAD_OFFS 30176
-#define WORLD4_M10_SLHEADMASK_OFFS 30600
-#define WORLD4_M10_CRANE_OFFS 31024
-#define WORLD4_M10_CRANEMASK_OFFS 33040
-#define WORLD4_M10_POOL_OFFS 35056
-#define WORLD4_M10_POOLMASK_OFFS 35344
-#define WORLD4_M10_FLARE_OFFS 35632
-#define WORLD4_M10_FLAREMASK_OFFS 35728
-#define WORLD4_M10_NEST_OFFS 35824
-#define WORLD4_M10_NESTMASK_OFFS 36688
-#define WORLD4_M10_PAD64_OFFS 37552
+#define WORLD4_M10_WISPS_BYTES 160
+#define WORLD4_M10_PENTHOUSE_OFFS 27672
+#define WORLD4_M10_SLBASE_OFFS 29296
+#define WORLD4_M10_SLBASEMASK_OFFS 29656
+#define WORLD4_M10_SLHEAD_OFFS 30016
+#define WORLD4_M10_SLHEADMASK_OFFS 30440
+#define WORLD4_M10_CRANE_OFFS 30864
+#define WORLD4_M10_CRANEMASK_OFFS 32880
+#define WORLD4_M10_POOL_OFFS 34896
+#define WORLD4_M10_POOLMASK_OFFS 35184
+#define WORLD4_M10_FLARE_OFFS 35472
+#define WORLD4_M10_FLAREMASK_OFFS 35568
+#define WORLD4_M10_NEST_OFFS 35664
+#define WORLD4_M10_NESTMASK_OFFS 36528
+#define WORLD4_M10_PAD64_OFFS 37392
 #define ART_W4_M10_PENTHOUSE_W 48
 #define ART_W4_M10_PENTHOUSE_H 30
 #define ART_W4_M10_PENTHOUSE_FRAMES 3
@@ -96,9 +95,9 @@
 #define ART_W4_M10_PAD64_FRAMES 1
 #define ART_W4_M10_PAD64_BITMAP_W 64
 
-// ---- M11: its own file, 36968 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
+// ---- M11: its own file, 36808 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
 #define WORLD4_M11_FILE "data/w4_m11.bin.pk"       // agkLoadFile(WORLD4_M11_FILE, pArena, WORLD4_M11_BYTES)
-#define WORLD4_M11_BYTES 36968
+#define WORLD4_M11_BYTES 36808
 #define W4_M11_TILE_COUNT 18
 #define W4_M11_FILL_COUNT 19
 #define WORLD4_M11_FAR_OFFS 0
@@ -116,17 +115,17 @@
 #define WORLD4_M11_SKYAGA_OFFS 25360
 #define WORLD4_M11_HAZEAGA_OFFS 25784
 #define WORLD4_M11_WISPS_OFFS 26288
-#define WORLD4_M11_WISPS_BYTES 320
-#define WORLD4_M11_PENTHOUSE_OFFS 26608
-#define WORLD4_M11_FIRE_OFFS 28232
-#define WORLD4_M11_FIREMASK_OFFS 29672
-#define WORLD4_M11_SMOKE_OFFS 31112
-#define WORLD4_M11_SMOKEMASK_OFFS 31688
-#define WORLD4_M11_BEACON_OFFS 32264
-#define WORLD4_M11_BEACONMASK_OFFS 32480
-#define WORLD4_M11_HELI_OFFS 32696
-#define WORLD4_M11_HELIMASK_OFFS 34280
-#define WORLD4_M11_PAD64_OFFS 35864
+#define WORLD4_M11_WISPS_BYTES 160
+#define WORLD4_M11_PENTHOUSE_OFFS 26448
+#define WORLD4_M11_FIRE_OFFS 28072
+#define WORLD4_M11_FIREMASK_OFFS 29512
+#define WORLD4_M11_SMOKE_OFFS 30952
+#define WORLD4_M11_SMOKEMASK_OFFS 31528
+#define WORLD4_M11_BEACON_OFFS 32104
+#define WORLD4_M11_BEACONMASK_OFFS 32320
+#define WORLD4_M11_HELI_OFFS 32536
+#define WORLD4_M11_HELIMASK_OFFS 34120
+#define WORLD4_M11_PAD64_OFFS 35704
 #define ART_W4_M11_PENTHOUSE_W 48
 #define ART_W4_M11_PENTHOUSE_H 30
 #define ART_W4_M11_PENTHOUSE_FRAMES 3
@@ -152,9 +151,9 @@
 #define ART_W4_M11_PAD64_FRAMES 1
 #define ART_W4_M11_PAD64_BITMAP_W 64
 
-// ---- M12: its own file, 39256 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
+// ---- M12: its own file, 39096 bytes, loaded whole into the arena; part offsets are relative to the start of the file (= the arena)
 #define WORLD4_M12_FILE "data/w4_m12.bin.pk"       // agkLoadFile(WORLD4_M12_FILE, pArena, WORLD4_M12_BYTES)
-#define WORLD4_M12_BYTES 39256
+#define WORLD4_M12_BYTES 39096
 #define W4_M12_TILE_COUNT 10
 #define W4_M12_FILL_COUNT 15
 #define WORLD4_M12_FAR_OFFS 0
@@ -172,17 +171,17 @@
 #define WORLD4_M12_SKYAGA_OFFS 22224
 #define WORLD4_M12_HAZEAGA_OFFS 22648
 #define WORLD4_M12_WISPS_OFFS 23152
-#define WORLD4_M12_WISPS_BYTES 320
-#define WORLD4_M12_PENTHOUSE_OFFS 23472
-#define WORLD4_M12_NEST_OFFS 25096
-#define WORLD4_M12_NESTMASK_OFFS 25960
-#define WORLD4_M12_POOL_OFFS 26824
-#define WORLD4_M12_POOLMASK_OFFS 27112
-#define WORLD4_M12_PAD64_OFFS 27400
-#define WORLD4_M12_GUNSHIP_OFFS 28504
-#define WORLD4_M12_GUNSHIPMASK_OFFS 33304
-#define WORLD4_M12_ROTOR_OFFS 38104
-#define WORLD4_M12_ROTORMASK_OFFS 38680
+#define WORLD4_M12_WISPS_BYTES 160
+#define WORLD4_M12_PENTHOUSE_OFFS 23312
+#define WORLD4_M12_NEST_OFFS 24936
+#define WORLD4_M12_NESTMASK_OFFS 25800
+#define WORLD4_M12_POOL_OFFS 26664
+#define WORLD4_M12_POOLMASK_OFFS 26952
+#define WORLD4_M12_PAD64_OFFS 27240
+#define WORLD4_M12_GUNSHIP_OFFS 28344
+#define WORLD4_M12_GUNSHIPMASK_OFFS 33144
+#define WORLD4_M12_ROTOR_OFFS 37944
+#define WORLD4_M12_ROTORMASK_OFFS 38520
 #define ART_W4_M12_PENTHOUSE_W 48
 #define ART_W4_M12_PENTHOUSE_H 30
 #define ART_W4_M12_PENTHOUSE_FRAMES 3
@@ -228,7 +227,7 @@ static const uint16_t g_pW4SkyV[3] = {0x321, 0x532, 0x634};
 static const uint32_t g_pW4SkyTop24[3] = {0x001122, 0x002244, 0x442266};
 static const uint32_t g_pW4SkyH24[3] = {0xBB7755, 0xDD8866, 0xFFAA77};
 static const uint32_t g_pW4SkyV24[3] = {0x332211, 0x553322, 0x663344};
-// the haze wisps' four positions (the style pass's HAZE_WISPS: base x, line; shape = index %% 2; they drift at 1/8 of the camera)
+// the haze wisps' four positions (the style pass's HAZE_WISPS: base x, line; wisp i is the file's item i; they drift at 1/8 of the camera; src/logic.c's g_pW4Wisp holds the same numbers, tools/check_w4disk.py compares them)
 static const int16_t g_pW4WispPos[4][2] = {{60, 100}, {215, 118}, {10, 140}, {150, 160}};
 
 #endif // _WORLD4_ART_H_

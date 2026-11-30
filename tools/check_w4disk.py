@@ -27,9 +27,12 @@ here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.normpath(os.path.join(here, ".."))
 sys.path.insert(0, os.path.join(root, "art", "tools"))
 import make_world4_disk as M   # noqa: E402
+import w4sky as SK   # noqa: E402
 
 fails = 0
 ARENA = 69832          # the world arena, src/main.c (SPEC 13.4); every mission file loads into it whole
+ERR_MAX, ERR_MEAN = 1.1, 0.26      # the sky model's weighted colour error per line against the ideal curve (SPEC 14.9: measured worst 0.99, mean 0.23; the old model 3.4 and 0.58)
+CHROMA_MAX, CHROMA_MEAN = 0.9, 0.22   # the hue error alone, per line (measured worst 0.82, mean 0.19; the old model 3.6 and 0.74: the coloured lines in a navy sky)
 PACKED_MAX = 20000     # one mission's packed file: three of them fit disk 1 with room (SPEC 14.3; measured about 16-17 KB)
 
 
@@ -235,37 +238,68 @@ def main(argv):
             x0 = (cam // 4) % 320
             badf += int((far640[:, x0:x0 + 320] != far_art[:, (np.arange(320) + cam // 4) % 320]).sum())
         ok(badf == 0, "%s far: the 320 px fetch window from the 640 px ring at 1/4 speed, %d offsets: 0 differing" % (key, len(offsets)), "(%d differ)" % badf)
-        # ---- gradients and palettes
-        c00 = A.C.color00(Mi)
+        # ---- gradients and palettes (SPEC 14.9: one curve for the 232 lines, OCS by vector error diffusion, AGA in 24 bits with the OCS mid stop)
         o = ms.off("skyocs")
         sky = [struct.unpack(">H", ms.blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(M.SKY_LINES)]
         o = ms.off("hazeocs")
         haze = [struct.unpack(">H", ms.blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(M.HAZE_LINES)]
-        ok(sky == c00[24:130] and haze == c00[130:256], "%s OCS gradient lines equal the copper model (COLOR00, lines 24-255)" % key)
         o = ms.off("skyaga")
         sky24 = [struct.unpack(">I", ms.blob[o + 4 * i:o + 4 * i + 4])[0] for i in range(M.SKY_LINES)]
         o = ms.off("hazeaga")
         haze24 = [struct.unpack(">I", ms.blob[o + 4 * i:o + 4 * i + 4])[0] for i in range(M.HAZE_LINES)]
+        msky, mhaze, msky24, mhaze24 = SK.gradients(Mi)
+        ok(sky == msky and haze == mhaze, "%s OCS gradient lines equal the sky model (w4sky.ocs12: one monotone cubic through the stops, vector error diffusion)" % key)
+        errs = SK.line_error(Mi, sky + haze)
+        ok(max(errs) <= ERR_MAX and sum(errs) / len(errs) <= ERR_MEAN,
+           "%s OCS lines: weighted colour error against the ideal curve worst %.2f (limit %.2f), mean %.3f (limit %.2f)" % (key, max(errs), ERR_MAX, sum(errs) / len(errs), ERR_MEAN))
+        def nib(c): return [(c >> s) & 15 for s in (8, 4, 0)]
+        top12, h12, v12 = Mi["sky_top"], Mi["H"], Mi["V"]
+        chro = SK.line_error(Mi, sky + haze, True)
+        ok(max(chro) <= CHROMA_MAX and sum(chro) / len(chro) <= CHROMA_MEAN,
+           "%s OCS lines: hue error alone worst %.2f (limit %.2f), mean %.3f (limit %.2f)" % (key, max(chro), CHROMA_MAX, sum(chro) / len(chro), CHROMA_MEAN))
+        ok(sky[0] == top12 and all(abs(a - b) <= 1 for a, b in zip(nib(sky[-1]), nib(h12))) and all(abs(a - b) <= 1 for a, b in zip(nib(haze[-1]), nib(v12))),
+           "%s OCS ends: first line %03X, the horizon line within a level of H %03X, the last line within a level of V %03X" % (key, top12, h12, v12))
         top, h, v = [int(x, 16) for x in Mi["aga"]]
-        ok(sky24[0] == top and sky24[-1] == h and haze24[0] == h and haze24[-1] == v and sky24 == M.grad24(top, h, M.SKY_LINES) and haze24 == M.grad24(h, v, M.HAZE_LINES),
-           "%s AGA gradients: ends %06X / %06X / %06X, logicGrad24's rule, 24-bit" % (key, top, h, v))
-        # ---- wisps
-        shapes, _ = M.wisp_shapes(A)
+        ok(sky24 == msky24 and haze24 == mhaze24 and sky24[0] == top and sky24[-1] == h and haze24[-1] == v,
+           "%s AGA gradients equal the model, ends %06X / %06X / %06X, 24-bit" % (key, top, h, v))
+        kx = int(round(M.SKY_LINES * SK.KNEE)) - 1
+        mid = SK.aga_mid(Mi)
+        got = [(sky24[kx] >> s) & 255 for s in (16, 8, 0)]
+        ok(all(abs(got[i] - mid[i]) <= 1 for i in range(3)), "%s AGA ramp passes through the mid stop (line %d: %06X, wanted %02X%02X%02X)" % (key, kx, sky24[kx], round(mid[0]), round(mid[1]), round(mid[2])))
+        # ---- wisps (SPEC 14.9): four 16 px x 8 row items, four different shapes, pens 1-3, a ragged lens
         o = ms.off("wisps")
-        okw = True
-        for si, shape in enumerate(shapes):
-            for k in range(4):
-                sp = ms.blob[o + (si * 4 + k) * M.WISP_SPR_BYTES:o + (si * 4 + k + 1) * M.WISP_SPR_BYTES]
-                okw &= sp[:4] == b"\0\0\0\0" and sp[-4:] == b"\0\0\0\0"
-                for rr in range(M.WISP_SPR_ROWS):
-                    lo, hi = struct.unpack(">HH", sp[4 + rr * 4:8 + rr * 4])
-                    for x in range(16):
-                        pen = ((lo >> (15 - x)) & 1) | (((hi >> (15 - x)) & 1) << 1)
-                        okw &= pen == int(shape[rr, k * 16 + x])
-        ok(okw, "%s wisp sprites: two shapes x four 16 px sprites decode to the art's wisp pens" % key)
-        spec_w = A.C.wisp_shape(A.C.HAZE_WISPS[0][2], A.C.HAZE_WISPS[0][3])
-        inside = all(shapes[0][r, x] == 0 or any(rr == r and x0 <= x < x1 and p == shapes[0][r, x] for (rr, x0, x1, p) in spec_w) for r in range(8) for x in range(64))
-        ok(inside, "%s wisp shape 0 lies inside the style pass's wisp_shape spans" % key)
+        nitems = ms.D["WORLD4_%s_WISPS_BYTES" % key.upper()] // M.WISP_SPR_BYTES
+        pens = []
+        okw = nitems == 4
+        for it in range(min(nitems, 4)):
+            sp = ms.blob[o + it * M.WISP_SPR_BYTES:o + (it + 1) * M.WISP_SPR_BYTES]
+            okw &= sp[:4] == b"\x00\x00\x00\x00" and sp[-4:] == b"\x00\x00\x00\x00"
+            a = np.zeros((M.WISP_SPR_ROWS, 16), np.uint8)
+            for rr in range(M.WISP_SPR_ROWS):
+                lo, hi = struct.unpack(">HH", sp[4 + rr * 4:8 + rr * 4])
+                for x in range(16):
+                    a[rr, x] = ((lo >> (15 - x)) & 1) | (((hi >> (15 - x)) & 1) << 1)
+            pens.append(a)
+        ok(okw, "%s wisp part: four 16 px items of %d B (control and end words zero), %d B" % (key, M.WISP_SPR_BYTES, nitems * M.WISP_SPR_BYTES))
+        if okw:
+            shapes_ok = all(p.any() and set(np.unique(p)) <= {0, 1, 2, 3} and int((p > 0).sum(axis=1).max()) >= 12 and int((p > 0).sum(axis=1).max()) <= 16 for p in pens)
+            ok(shapes_ok and len({p.tobytes() for p in pens}) == 4, "%s wisp shapes: four different lenses of pens 1-3, the widest row 12-16 px" % key)
+            rows = [(p > 0).sum(axis=1) for p in pens]
+            ok(all(r[0] < r.max() and r[7] < r.max() and (r[2] == r.max() or r[3] == r.max() or r[4] == r.max()) for r in rows) and all((p[0][p[0] > 0] == 1).all() and (p[7][p[7] > 0] == 3).all() for p in pens),
+               "%s wisp shapes: lens profile (the first and last rows shorter than the middle), light top row, dark underside row" % key)
+            if key == "m10":
+                src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
+                mt = re.search(r"g_pW4Wisp\[W4_WISP_COUNT\] = \{(.*?)\};", src)
+                eng = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (-?\d+)\}", mt.group(1))] if mt else []
+                hdr = open(os.path.join(root, "src", "world4_art.h"), encoding="utf8").read()
+                mh = re.search(r"g_pW4WispPos\[4\]\[2\] = \{(.*?)\};", hdr)
+                pos = [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+)\}", mh.group(1))] if mh else []
+                ok(len(eng) == 4 and len(pos) == 4 and all(e[3] == p_[0] and e[0] == p_[1] and e[1] == 8 and e[2] == i for i, (e, p_) in enumerate(zip(eng, pos))),
+                   "wisp positions: src/logic.c's g_pW4Wisp equals the header's g_pW4WispPos (x, line), one block item each", "(%s vs %s)" % (eng, pos))
+            if hasattr(M, "wisp_items"):
+                ok(all(np.array_equal(a, b) for a, b in zip(pens, M.wisp_items(A))), "%s wisp sprites decode to the converter's wisp shapes" % key)
+            else:
+                ok(False, "%s converter has wisp_items" % key)
         # ---- BOBs
         sets = M.bob_sets(A)
         okb = True
