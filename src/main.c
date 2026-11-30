@@ -4010,6 +4010,7 @@ __attribute__((noinline, optimize("Os"))) static void missionSetLoad(void) {
 static void world3Gradients(void);
 static ULONG world4Load(UBYTE *pArena);
 static void world3Ptrs(void);
+static void world4WispLists(const UBYTE *pArena);
 __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	systemSetDmaMask(DMAF_RASTER | DMAF_SPRITE, 0);
 	UBYTE *pArena = s_pDiskArt + ARENA_OFFS;
@@ -4156,6 +4157,7 @@ __attribute__((noinline, optimize("Os"))) static ULONG world4Load(UBYTE *pArena)
 	s_pW3Plan = pArena + WORLD4_M10_PLAN_OFFS;
 	s_pW3Grad = (UWORD *)(pArena + WORLD4_GRAD_OFFS);
 	world4Gradients(pArena);
+	world4WispLists(pArena);
 	return WORLD4_RING_OFFS;
 }
 
@@ -4324,8 +4326,66 @@ static void skyPointer(tCopCmd *pList, UBYTE ubCh, const void *pData) {
 	copSetMoveVal(&pList[COP_SPRITES_POS + 2 * ubCh + 1].sMove, ulPtr & 0xFFFF);
 }
 
+// World 4's haze wisps (SPEC 14.9): four 16 px x 8 row items stacked in channel 6's DMA list, the block's wisp part copied into two chip lists made at the
+// first World 4 load (worlds 1-3 keep their chip); the CPU rewrites the control words, positions only, one pixel for 8 of camera
+#define W4_WISP_ITEM_WORDS (2 + 2 * 8)
+static UWORD *s_pW4WispList[2];
+static UBYTE s_ubW4Wisps;                    // the wisps are shown: ECS Denise or AGA (OCS: see world4WispLists)
+static WORD s_pShownKey[2] = {-1, -1};       // what each buffer's sprite list holds (skyUpdate: cam, mission; the wisps' key has bit 14 set)
+
+// The wisps need the second sprite DMA slot of channel 6, which an OCS Agnus gives to the bitplanes at DDFSTRT $30 (measured on vAmiga, SPEC 14.9: the sprite
+// gets one word a line, DATB stays stale, the next item's control words are misread; at DDFSTRT $38 the same list draws cleanly). An ECS Agnus (8372A, the
+// A500+ and later A500s; OCS Denise on some) and Alice keep it: VPOSR bit 13 is set from ECS on. On an OCS Agnus the sprite is pointed at the list's end (a
+// null sprite) and no wisp is drawn
+__attribute__((noinline, optimize("Os"))) static void world4WispLists(const UBYTE *pArena) {
+	s_ubW4Wisps = (UBYTE)((g_pCustom->vposr & 0x2000) != 0);
+	for(UBYTE b = 0; b < 2; ++b) {
+		if(!s_pW4WispList[b]) {
+			s_pW4WispList[b] = memAllocChipClear((W4_WISPS * W4_WISP_ITEM_WORDS + 2) * sizeof(UWORD));
+			CHIP_CHECK(s_pW4WispList[b], "world 4's wisp lists");
+		}
+		UWORD *pL = s_pW4WispList[b];
+		for(UBYTE i = 0; i < W4_WISPS; ++i) {
+			const UWORD *pSpr = (const UWORD *)(pArena + WORLD4_M10_WISPS_OFFS + (UWORD)i * W4_WISP_SPR_BYTES);
+			UWORD *pItem = pL + (UWORD)i * W4_WISP_ITEM_WORDS;
+			pItem[0] = pItem[1] = 0;   // (the control words: skyUpdate4)
+			for(UBYTE k = 0; k < 16; ++k) pItem[2 + k] = pSpr[2 + k];   // (8 rows of DATA, DATB)
+		}
+		pL[W4_WISPS * W4_WISP_ITEM_WORDS] = pL[W4_WISPS * W4_WISP_ITEM_WORDS + 1] = 0;   // end of the list
+	}
+	s_pShownKey[0] = s_pShownKey[1] = -1;   // (the list on screen is written again)
+	agkState("w4 wisps", s_ubW4Wisps);
+	agkEnd();
+}
+
+// The wisps' picture work: colours 29-31 (OCS: the CPU, once; AGA: the copper list already carries them) and the items' positions when the camera has moved 8 px
+__attribute__((noinline, optimize("Os"))) static void skyUpdate4(UBYTE ubBfr) {
+	const tGame *g = &s_sGame;
+	WORD wKey = (WORD)((((g->cam >> 3) << 2) | g->mission) ^ 0x4000);
+	if(wKey == s_pShownKey[ubBfr]) return;
+	s_pShownKey[ubBfr] = wKey;
+	UWORD uwX0 = (UWORD)(s_pView->ubPosX - 1), uwY0 = s_pView->ubPosY;
+	UWORD *pDots = s_pW4WispList[ubBfr];
+	if(!s_ubW4Wisps) {   // (OCS: the list's end words are the null sprite)
+		skyPointer(s_pView->pCopList->pBackBfr->pList, SKY_CH_DOT, pDots + W4_WISPS * W4_WISP_ITEM_WORDS);
+		return;
+	}
+	for(UBYTE i = 0; i < W4_WISPS; ++i) {
+		WORD wX = logicW4WispX(g, i);
+		UWORD uwV0 = (UWORD)(uwY0 + g_pW4Wisp[i].y);
+		sprCtl(pDots + (UWORD)i * W4_WISP_ITEM_WORDS, wX == SKY_HIDDEN ? SKY_PARKED_H : (UWORD)(uwX0 + wX), uwV0, (UWORD)(uwV0 + g_pW4Wisp[i].h));
+	}
+	skyPointer(s_pView->pCopList->pBackBfr->pList, SKY_CH_DOT, pDots);
+	if(!s_isAga) {
+		const UWORD *pPal = g_pW4WispPal[g->mission];
+		g_pCustom->color[29] = pPal[0];
+		g_pCustom->color[30] = pPal[1];
+		g_pCustom->color[31] = pPal[2];
+	}
+}
+
 __attribute__((noinline)) static void skyUpdate(UBYTE ubBfr) {
-	static WORD s_pShownKey[2] = {-1, -1};       // what each buffer's list holds (cam / 16, mission)
+	if(s_ubWorld == W4_WORLD && s_sGame.state != GS_TITLE) { skyUpdate4(ubBfr); return; }   // (World 4's own wisps; worlds 1-3 pay this one compare)
 	const tGame *g = &s_sGame;
 	UWORD uwX0 = (UWORD)(s_pView->ubPosX - 1), uwY0 = s_pView->ubPosY;
 	// (the world on screen: world 2's wisps by day, never stars)
