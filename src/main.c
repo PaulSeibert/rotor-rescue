@@ -400,7 +400,7 @@ static void beamAutoKey(void);    // Ctrl+L, F freezes the beams at their frame-
 static void beamFreezeKey(void);
 static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
-static void w4Start(UBYTE isBeams);   // (Ctrl+L, W, H: world 4's mission 10, SPEC 14.7; Ctrl+L, W, B: the same with the beams, SPEC 14.11)
+static void w4Start(UBYTE ubMode);   // (Ctrl+L, W, H: world 4's mission 10, SPEC 14.7; Ctrl+L, W, B: the same with the beams, SPEC 14.11; Ctrl+L, W, D: as the game starts it, SPEC 14.13)
 static UBYTE s_ubBeamList;   // (defined with the beam state below; skillKeys reads it for Ctrl+L, V)
 
 __attribute__((noinline, optimize("Os"))) static void beamKeys(void) {   // (Ctrl+L, then A / F / C: the beam spike's debug keys; V is in skillKeys, shared with world 3's shadow: one keyUse per key per picture)
@@ -436,6 +436,11 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		if(keyUse(KEY_B)) {
 			s_ubWorldKeyWait = 0;
 			w4Start(1);
+			return;
+		}
+		if(keyUse(KEY_D)) {   // (world 4's mission 10 as the game starts it: the beams are its default, SPEC 14.13)
+			s_ubWorldKeyWait = 0;
+			w4Start(2);
 			return;
 		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
@@ -849,7 +854,10 @@ static UBYTE s_pBeamMax[BEAM_A_LINES];          // line i's last WAIT byte
 static UBYTE s_pBeamTab[4][BEAM_TAB_CELLS];     // the writer's tables: 3 / 6 planes x the line's last byte (DA, CC)
 static UWORD s_pBeamGrad[W3_GRAD_WORDS];        // the night: world 3's gradient layout (sky, sky low, haze, haze low)
 static UWORD s_pBeamHalo[2][BEAM_A_LINES], s_pBeamCore[2][BEAM_A_LINES];   // [lock][line]
-static tBeam s_sBeam[BEAM_N] = {{64, BEAM_TOP + BEAM_A_LINES - 1, BEAM_A_LINES, 0}, {232, BEAM_TOP + BEAM_B_LINES - 1, BEAM_B_LINES, 0}};
+static tBeam s_sBeam[BEAM_N] = {{64, BEAM_TOP + BEAM_A_LINES - 1, BEAM_A_LINES, 0}, {232, BEAM_TOP + BEAM_B_LINES - 1, BEAM_B_LINES, 0}};   // (World 3's night level keeps these two bases; world 4's are its towers, beamLogic)
+_Static_assert(BEAM_N == BEAM_SLOTS, "logic.h: BEAM_SLOTS");
+static UBYTE s_ubBeamHide;      // world 4: the beams hidden now (bit b = beam b; logicW4BeamPlace): parked at the right in the list, with the line's own colour
+static UBYTE s_ubW4NoBeams;     // Ctrl+L, W, H asked for the plain level: the world 4 load does not turn the beams on (cleared by the next world's load)
 typedef struct { UBYTE ubFirst, ubCount, ubTab, isPair; } tBeamRunDef;   // a stretch of lines with one table and one or two beams
 static tBeamRunDef s_pBeamRuns[8];
 static UBYTE s_ubBeamRuns;
@@ -929,38 +937,59 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 	const UWORD uwH = isOn ? s_pBeamHalo[s_ubBeamLockState][i] : uwBg, uwC = isOn ? s_pBeamCore[s_ubBeamLockState][i] : uwBg;
 	s_pBeamOff[ubBfr][i] = (UWORD)(pW->uwPos * sizeof(tCopCmd));
 	for(UBYTE g = 0; g < (i < BEAM_B_LINES ? 2 : 1); ++g) {
+		const UBYTE isHid = logicBeamGroupHidden(s_ubBeamHide, g, i < BEAM_B_LINES);
 		agkCopWait(pW, y, BEAM_HP_MAX);
-		agkCopMove(pW, &g_pCustom->color[0], uwH);
-		agkCopMove(pW, &g_pCustom->color[0], uwC);
-		agkCopMove(pW, &g_pCustom->color[0], uwH);
+		agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwH);
+		agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwC);
+		agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwH);
 		agkCopMove(pW, &g_pCustom->color[0], uwBg);
 	}
 }
 
 #define BEAM_SLOT(pList, ubBfr, i) ((UWORD *)((UBYTE *)(pList) + s_pBeamOff[ubBfr][i]))
 
+#define BEAM_PUT_GROUP(p, hid) do { (p)[3] = (hid) ? uwBg : uwH; (p)[5] = (hid) ? uwBg : uwC; (p)[7] = (hid) ? uwBg : uwH; (p)[9] = uwBg; } while(0)
+
 // The chains' colours, every line, both beams: the beams' (lock or not), or the gradient's where nothing shows (stipple, off)
 static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
 	const UBYTE ubLock = s_ubBeamLockState, isOn = s_ubBeamMode == BM_COPPER;
+	// (world 4: a hidden beam's chain shows the line's own colour: which group that is, per kind of line, is worked out once, not per line)
+	const UBYTE hPair0 = logicBeamGroupHidden(s_ubBeamHide, 0, 1), hPair1 = logicBeamGroupHidden(s_ubBeamHide, 1, 1), hSolo = logicBeamGroupHidden(s_ubBeamHide, 0, 0);
 	for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
 		const UWORD uwBg = beamBg(i);
 		const UWORD uwH = isOn ? s_pBeamHalo[ubLock][i] : uwBg, uwC = isOn ? s_pBeamCore[ubLock][i] : uwBg;
 		UWORD *p = BEAM_SLOT(pList, ubBfr, i);
-		for(UBYTE g = 0; g < (i < BEAM_B_LINES ? 2 : 1); ++g, p += 2 * BEAM_SLOT_ENT) {
-			p[3] = uwH; p[5] = uwC; p[7] = uwH; p[9] = uwBg;   // (entry k's value is the word 2k + 1)
+		if(i < BEAM_B_LINES) {
+			BEAM_PUT_GROUP(p, hPair0);   // (entry k's value is the word 2k + 1)
+			BEAM_PUT_GROUP(p + 2 * BEAM_SLOT_ENT, hPair1);
 		}
+		else BEAM_PUT_GROUP(p, hSolo);
 	}
+}
+
+// A beam's centre walk for the writer: its own, or the parked one when it is hidden (world 4, SPEC 14.13: at BEAM_PARK_X, upright, so the table clamps it right)
+static void beamWalk(UBYTE b, LONG *pAcc, LONG *pStep, LONG *pBase) {
+	tBeam sPark;
+	const tBeam *pB = &s_sBeam[b];
+	if(s_ubBeamHide & (1 << b)) {
+		sPark.x0 = BEAM_PARK_X; sPark.yBase = pB->yBase; sPark.lines = pB->lines; sPark.slope = 0;
+		pB = &sPark;
+	}
+	*pAcc = logicBeamAcc0(pB);
+	*pStep = logicBeamAccStep(pB);
+	*pBase = (LONG)(pB->x0 + 2 - BEAM_PX_OFF) << 14;
 }
 
 // The two beams' WAIT bytes into the back list, by the 68000 loops: the centre cell of each beam walks down its lines
 __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pList, UBYTE ubBfr) {
 	tBeamRun sRun;
+	LONG lBaseA, lBaseB;
 	sRun.pList = (UBYTE *)pList;
-	sRun.lAccA = logicBeamAcc0(&s_sBeam[0]); sRun.lStepA = logicBeamAccStep(&s_sBeam[0]);
-	sRun.lAccB = logicBeamAcc0(&s_sBeam[1]); sRun.lStepB = logicBeamAccStep(&s_sBeam[1]);
+	beamWalk(0, &sRun.lAccA, &sRun.lStepA, &lBaseA);
+	beamWalk(1, &sRun.lAccB, &sRun.lStepB, &lBaseB);
 	// (a beam whose ends are inside the table is inside it all along; beyond it, nothing to see: the chains stay as they were)
 	for(UBYTE b = 0; b < BEAM_N; ++b) {
-		LONG lTip = b ? sRun.lAccB : sRun.lAccA, lBase = (LONG)(s_sBeam[b].x0 + 2 - BEAM_PX_OFF) << 14;   // (the base's cell is x0's)
+		LONG lTip = b ? sRun.lAccB : sRun.lAccA, lBase = b ? lBaseB : lBaseA;   // (the base's cell is x0's)
 		if((WORD)(lTip >> 16) < BEAM_CELL_MIN || (WORD)(lTip >> 16) >= BEAM_CELL_MIN + BEAM_TAB_CELLS ||
 			(WORD)(lBase >> 16) < BEAM_CELL_MIN || (WORD)(lBase >> 16) >= BEAM_CELL_MIN + BEAM_TAB_CELLS) return;
 	}
@@ -976,8 +1005,9 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 
 // The same in C (the reference: Ctrl+L, C, C runs it and compares; and the cost the 68000 loop saves)
 __attribute__((noinline)) static void beamWriteChainC(tCopCmd *pList, UBYTE ubBfr) {
-	LONG lAccA = logicBeamAcc0(&s_sBeam[0]), lStepA = logicBeamAccStep(&s_sBeam[0]);
-	LONG lAccB = logicBeamAcc0(&s_sBeam[1]), lStepB = logicBeamAccStep(&s_sBeam[1]);
+	LONG lAccA, lStepA, lAccB, lStepB, lBase;
+	beamWalk(0, &lAccA, &lStepA, &lBase);
+	beamWalk(1, &lAccB, &lStepB, &lBase);
 	for(UWORD i = 0; i < BEAM_A_LINES; ++i, lAccA += lStepA) {
 		const UBYTE *pTab = s_pBeamTab[(i < BEAM_SIX_AT ? 0 : 2) + (s_pBeamMax[i] == BEAM_HP_SWITCH)] - BEAM_CELL_MIN;
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
@@ -1141,6 +1171,7 @@ __attribute__((noinline)) static void beamStipple(UBYTE ubBfr) {
 	}
 	if(s_ubBeamMode != BM_STIPPLE) return;
 	for(UBYTE b = 0; b < BEAM_N; ++b) {
+		if(s_ubBeamHide & (1 << b)) continue;   // (world 4: a beam whose centre is outside the window draws nothing)
 		const tBeam *pB = &s_sBeam[b];
 		int16_t e0[BEAM_EDGES], e1[BEAM_EDGES];
 		logicBeamEdges(pB, 0, e0);
@@ -1224,9 +1255,10 @@ static void beamStart(void) {
 }
 
 // Ctrl+L, W, H: world 4's mission 10, the stripped level (SPEC 14.7); its art loads at the card, as world 3's
-__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE isBeams) {
+__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   // 0: the plain level (H), 1: the beams, set before the load (B), 2: as the game starts it (D: the load decides, SPEC 14.13)
+	const UBYTE isBeams = ubMode == 1;
 #if !W4_BEAM
-	if(isBeams) { agkPrint("AGK beam not built\n"); return; }
+	if(ubMode) { agkPrint("AGK beam not built\n"); return; }
 #endif
 	if(isBeams) {   // (the beam engine's own start, as beamStart's; the lists grow at the world's load, which tints them from the block's sky: worldLoad)
 		beamInit();
@@ -1234,12 +1266,23 @@ __attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE isBeams) {
 		beamSetMode(BM_COPPER);
 		agkPerfSkip();
 	}
-	s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
-	if(!isBeams) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
+	if(ubMode != 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
+	s_ubW4NoBeams = ubMode == 0;   // (the world 4 load turns the beams on by itself, SPEC 14.13, unless this asked for none)
+	if(!ubMode) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
 	logicStartAt(&s_sGame, W4_WORLD, 0);
 	agkState("start world", W4_WORLD + 1);
 	agkState("mission", W4_WORLD * MISSION_COUNT + 1);
 	agkEnd();
+}
+
+// World 4's mission 10 with the beams, as its load starts it (SPEC 14.13): the tables, the copper mode; the lists grow and tint at the load
+__attribute__((noinline, optimize("Os"))) static void w4BeamsOn(void) {
+#if W4_BEAM
+	beamInit();
+	s_ubBeamAuto = 0;
+	beamSetMode(BM_COPPER);
+	s_ubBeamList = 1;
+#endif
 }
 
 // The beam level's lists have room for the chains; the other worlds' are main's size. Called by worldLoad, for both lists at once: the
@@ -1283,6 +1326,17 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	if(s_ubBeamDiag == 3) return;
 	if(!s_ubBeamList || !logicBeamsWorld(s_ubWorld) || s_sGame.world != s_ubWorld) return;
 	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : s_sGame.frame, b);
+	if(s_ubWorld == W4_WORLD) {   // (world 4: the beams stand on the map's towers and hide when their centre leaves the window; world 3's level keeps its two screen bases)
+		const UBYTE ubHide = logicW4BeamPlace(s_sGame.cam, s_sBeam);
+		if(ubHide != s_ubBeamHide) {
+			s_ubBeamHide = ubHide;
+			++s_ubBeamGen;   // (the chains' colours in both lists: as the lock's change)
+			static UBYTE s_ubHideN;
+			agkState("beam hide", ubHide);   // (a rare line: the tests read it, and wait for the n-th change)
+			agkState("n", ++s_ubHideN);
+			agkEnd();
+		}
+	}
 	if(s_uwBeamLock && !--s_uwBeamLock) {
 		s_ubBeamLockState = 0;
 		++s_ubBeamGen;
@@ -1297,6 +1351,7 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	if(s_sGame.state != GS_PLAY || s_uwBeamLock) return;
 	WORD wX = (WORD)(s_sGame.chop.x - s_sGame.cam), wY = (WORD)(s_sGame.chop.y - 10);
 	for(UBYTE b = 0; b < BEAM_N; ++b) {
+		if(s_ubBeamHide & (1 << b)) continue;   // (a hidden beam catches nothing)
 		if(logicBeamHit(&s_sBeam[b], wX, wY)) {
 			s_uwBeamLock = 90;
 			s_ubBeamLockState = 1;
@@ -4043,6 +4098,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(ubWorld >= W3_WORLD) {
 		ULONG ulRingOffs = WORLD3_RING_OFFS;
 		if(ubWorld == W4_WORLD) {
+			if(!s_ubBeamList && !s_ubW4NoBeams && s_sGame.mission == 0) w4BeamsOn();   // (SPEC 14.13: mission 10's beams are its default; Ctrl+L, W, H asked for none)
 			ulRingOffs = world4Load(pArena);
 			if(s_ubBeamList) beamTints(s_pW3Grad + s_pW3GradOffs[s_sGame.mission], g_pW4BeamPal[s_sGame.mission][0], g_pW4BeamPal[s_sGame.mission][1]);   // (the beams over the block's own sky: SPEC 14.11)
 		}
@@ -4097,6 +4153,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(ubWorld == 1) missionSetRead(s_sGame.mission);   // (the mission's own part, in this same skipped picture: a card for mission 5 or 6 starts the game from the debug keys)
 	routeCreate();   // (this world's card map)
 	if(!logicBeamsWorld(ubWorld)) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
+	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
 	beamListsFit(logicBeamsWorld(ubWorld) && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)
