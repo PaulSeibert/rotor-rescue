@@ -400,7 +400,7 @@ static void beamAutoKey(void);    // Ctrl+L, F freezes the beams at their frame-
 static void beamFreezeKey(void);
 static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
-static void w4Start(void);   // (Ctrl+L, W, H: world 4's mission 10, SPEC 14.7)
+static void w4Start(UBYTE isBeams);   // (Ctrl+L, W, H: world 4's mission 10, SPEC 14.7; Ctrl+L, W, B: the same with the beams, SPEC 14.11)
 static UBYTE s_ubBeamList;   // (defined with the beam state below; skillKeys reads it for Ctrl+L, V)
 
 __attribute__((noinline, optimize("Os"))) static void beamKeys(void) {   // (Ctrl+L, then A / F / C: the beam spike's debug keys; V is in skillKeys, shared with world 3's shadow: one keyUse per key per picture)
@@ -430,7 +430,12 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		}
 		if(keyUse(KEY_H)) {
 			s_ubWorldKeyWait = 0;
-			w4Start();
+			w4Start(0);
+			return;
+		}
+		if(keyUse(KEY_B)) {
+			s_ubWorldKeyWait = 0;
+			w4Start(1);
 			return;
 		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
@@ -851,12 +856,9 @@ static UBYTE s_ubBeamRuns;
 // M10 Night Docks (STYLE-world4 section 3): far pens, strip pens (pen 0 unused)
 static const UWORD s_pBeamFarPal[8] = {0, 0x324, 0x435, 0x546, 0x657, 0xA85, 0xFC6, 0xFFD};
 static const UWORD s_pBeamStripPal[8] = {0, 0x011, 0x123, 0x234, 0x456, 0xC93, 0xFC6, 0xFFD};
-#define BEAM_CORE 0xBDF
-#define BEAM_HALO 0x7AD
-#define BEAM_CORE_LOCK 0xFFD
-#define BEAM_HALO_LOCK 0xFC8
 
-static UWORD beamBg(UWORD i) { return i < W3_SKY_LINES ? s_pBeamGrad[i] : s_pBeamGrad[2 * W3_SKY_LINES + i - W3_SKY_LINES]; }
+static const UWORD *s_pBeamBgGrad = s_pBeamGrad;   // the lines the beam list shows: World 3's night (beamInit), or World 4's block (beamTints, at its load)
+static UWORD beamBg(UWORD i) { return s_pBeamBgGrad[i]; }   // (the beams are lines 24-123, all in the sky run)
 
 // The writer's context (src/beamwrite.s reads it: 32 bytes)
 typedef struct { UBYTE *pList; const UWORD *pOff; const UBYTE *pTab; LONG lAccA, lStepA, lAccB, lStepB; UWORD uwCount, uwPad; } tBeamRun;
@@ -888,15 +890,7 @@ __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
 			else { pHaze[i - W3_SKY_LINES] = uwHi; pHazeLo[i - W3_SKY_LINES] = uwLo; }
 		}
 	}
-	for(UWORD i = 0; i < BEAM_A_LINES; ++i) {
-		UBYTE t = logicBeamFalloff((UBYTE)(BEAM_A_LINES - 1 - i), BEAM_A_LINES);
-		UWORD bg = beamBg(i);
-		s_pBeamHalo[0][i] = logicBeamBlend12(bg, BEAM_HALO, t);
-		s_pBeamCore[0][i] = logicBeamBlend12(bg, BEAM_CORE, t);
-		s_pBeamHalo[1][i] = logicBeamBlend12(bg, BEAM_HALO_LOCK, t);
-		s_pBeamCore[1][i] = logicBeamBlend12(bg, BEAM_CORE_LOCK, t);
-		s_pBeamMax[i] = BEAM_HP_MAX;
-	}
+	for(UWORD i = 0; i < BEAM_A_LINES; ++i) s_pBeamMax[i] = BEAM_HP_MAX;
 	// the plane switches' lines (85 and 87): their MOVEs wait after the chains, which end before the switch's WAIT
 	const tBandLayout *pLay = logicBands(W3_WORLD);
 	s_pBeamMax[pLay->b[BK_FAR].y - 3 - BEAM_TOP] = BEAM_HP_SWITCH;
@@ -918,6 +912,12 @@ __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
 			pR->ubFirst = (UBYTE)i; pR->ubCount = 1; pR->ubTab = ubTab; pR->isPair = isPair;
 		}
 	}
+}
+
+// The beam lines' colours from the gradient the list shows (SPEC 14.11): World 3's night at its start, World 4's block once it is loaded
+static void beamTints(const UWORD *pGrad, UWORD uwCore, UWORD uwHalo) {
+	s_pBeamBgGrad = pGrad;
+	logicBeamTints(pGrad, uwCore, uwHalo, &s_pBeamHalo[0][0], &s_pBeamCore[0][0]);
 }
 
 // The chains of line y in a list being written (after the line's gradient MOVE): one per beam on the line, five entries each
@@ -1211,6 +1211,7 @@ static void beamStart(void) {
 	return;
 #endif
 	beamInit();
+	beamTints(s_pBeamGrad, BEAM_CORE, BEAM_HALO);   // (World 3's night)
 	s_ubBeamList = 1;
 	s_ubBeamAuto = 0;   // (Ctrl+L, A arms the frame budget's fallback)
 	beamSetMode(BM_COPPER);
@@ -1223,7 +1224,18 @@ static void beamStart(void) {
 }
 
 // Ctrl+L, W, H: world 4's mission 10, the stripped level (SPEC 14.7); its art loads at the card, as world 3's
-__attribute__((noinline, optimize("Os"))) static void w4Start(void) {
+__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE isBeams) {
+#if !W4_BEAM
+	if(isBeams) { agkPrint("AGK beam not built\n"); return; }
+#endif
+	if(isBeams) {   // (the beam engine's own start, as beamStart's; the lists grow at the world's load, which tints them from the block's sky: worldLoad)
+		beamInit();
+		s_ubBeamAuto = 0;
+		beamSetMode(BM_COPPER);
+		agkPerfSkip();
+	}
+	s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
+	if(!isBeams) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
 	logicStartAt(&s_sGame, W4_WORLD, 0);
 	agkState("start world", W4_WORLD + 1);
 	agkState("mission", W4_WORLD * MISSION_COUNT + 1);
@@ -1269,7 +1281,7 @@ static void beamListsFit(UBYTE isBig) {
 // Each picture before the copper work: the sweep, the hit test (the chopper's centre in a core), the lock, the frame budget
 __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	if(s_ubBeamDiag == 3) return;
-	if(!s_ubBeamList || s_ubWorld != W3_WORLD || s_sGame.world != s_ubWorld) return;
+	if(!s_ubBeamList || !logicBeamsWorld(s_ubWorld) || s_sGame.world != s_ubWorld) return;
 	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : s_sGame.frame, b);
 	if(s_uwBeamLock && !--s_uwBeamLock) {
 		s_ubBeamLockState = 0;
@@ -1311,7 +1323,7 @@ __attribute__((noinline)) static void beamPictureEnd(void) {   // (the beam leve
 // (the far range's bare last row), PF2 to the strip at its end, then the strip from line 130 with the haze behind it: COLOR00 a line.
 __attribute__((noinline, optimize("Os"))) static void cwWorld3(tAgkCopWriter *pW, UBYTE ubBfr, UBYTE ubMission, const tBitMap *pFb, const tBandLayout *pLay) {
 	const UBYTE isBeam = s_pBeamListOn[ubBfr];
-	const UWORD *pG = isBeam ? s_pBeamGrad : s_pW3Grad + s_pW3GradOffs[ubMission];
+	const UWORD *pG = isBeam ? s_pBeamBgGrad : s_pW3Grad + s_pW3GradOffs[ubMission];   // (the beam list: World 3's night, or World 4's own lines: SPEC 14.11)
 	const UWORD *pH = pG + 2 * W3_SKY_LINES;
 	const UWORD uwFarY = pLay->b[BK_FAR].y, uwStripY = pLay->b[BK_GROUND].y;
 	ULONG ulFbFarRow = (UWORD)((UWORD)(uwFarY * FB_ROW_BYTES) + FB_FETCH_OFFS);   // (16-bit maths: the row is under 64 KB)
@@ -4030,7 +4042,10 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	}
 	if(ubWorld >= W3_WORLD) {
 		ULONG ulRingOffs = WORLD3_RING_OFFS;
-		if(ubWorld == W4_WORLD) ulRingOffs = world4Load(pArena);
+		if(ubWorld == W4_WORLD) {
+			ulRingOffs = world4Load(pArena);
+			if(s_ubBeamList) beamTints(s_pW3Grad + s_pW3GradOffs[s_sGame.mission], g_pW4BeamPal[s_sGame.mission][0], g_pW4BeamPal[s_sGame.mission][1]);   // (the beams over the block's own sky: SPEC 14.11)
+		}
 		else {
 			world3Ptrs();
 			if(agkLoadFile("data/world3.bin.pk", pArena, WORLD3_BYTES) != WORLD3_BYTES) agkPrint("AGK ERR world3 art missing\n");
@@ -4081,8 +4096,8 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	bobsBind(ubWorld);   // (the world's own BOBs: their art is loaded, their templates made)
 	if(ubWorld == 1) missionSetRead(s_sGame.mission);   // (the mission's own part, in this same skipped picture: a card for mission 5 or 6 starts the game from the debug keys)
 	routeCreate();   // (this world's card map)
-	if(ubWorld != W3_WORLD) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
-	beamListsFit(ubWorld == W3_WORLD && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
+	if(!logicBeamsWorld(ubWorld)) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
+	beamListsFit(logicBeamsWorld(ubWorld) && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)
 	s_pListMission[0] = s_pListMission[1] = 0xFF;   // both game lists written again
