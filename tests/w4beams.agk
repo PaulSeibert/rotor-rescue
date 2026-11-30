@@ -1,17 +1,21 @@
-# World 4, Harbour City, mission 10: the searchlight beams (SPEC 14.11; docs/W4-BEAM-SPIKE.md, the World 3 engine). Ctrl+L, W, B starts the stripped level with the beams on
-# (Ctrl+L, W, H is the same level without them: tests/w4strip.agk and tests/w4sky.agk). Two copper beams in lines 24-123 over the BLOCK's own sky and haze, on the A500
-# and the A1200 alike; the sky's wisps (sprite channel 6) behind them, as in tests/w4sky.agk. What it shows:
-#   still1            the sweep frozen at its first angle (Ctrl+L, F): the exact pictures tools/check_w4beams.py predicts pixel for pixel;
+# World 4, Harbour City, mission 10: the searchlight beams on the map's towers (SPEC 14.11, 14.13; docs/W4-BEAM-SPIKE.md, the World 3 engine). Ctrl+L, W, D starts the stripped
+# level as the game does, with the beams on (its default; Ctrl+L, W, B is the same, Ctrl+L, W, H the same level without them: tests/w4strip.agk and tests/w4sky.agk). Two copper beams
+# in lines 24-123 over the BLOCK's own sky and haze, on the A500 and the A1200 alike; the sky's wisps (sprite channel 6) behind them, as in tests/w4sky.agk. The bases are the
+# towers of the map (logic.c g_pW4M10Towers: the pair T0 / T1 at the start, T2 mid-map) and a beam whose centre is outside the window is hidden. What it shows:
+#   card, still1      the start: both towers of the pair in view, the sweep frozen at its first angle (Ctrl+L, F): the exact pictures tools/check_w4beams.py predicts pixel for pixel;
 #   caught..freed     the chopper climbs into a beam: warm beams, dead sticks for 90 frames, the beams cool again (the engine's lock);
-#   fly1..fly3, back  the sweep free, the chopper flying west: the checker finds the sweep's frame from the picture and checks every pixel for it;
-#   stip, off         Ctrl+L, V: the stipple fallback (dotted PF1 lines, no copper), then the beams off (the plain sky: job 3's picture), then copper again.
+#   leave1, leave2    the sweep free, the chopper flying west out of the pair: the beams leave the window one by one, by the right edge (hidden: nothing drawn, the chain
+#                     parked, the line's own colour): right after the engine says "beam hide=2 n=1" (B gone) and "n=2" (both gone);
+#   fly1..fly3        on west: no beam at all (both towers out of the window), then T2 enters by the left edge ("n=3": A alone, B hidden), enter1..fly3 with it in view;
+#   stip, off, back   Ctrl+L, V: the stipple fallback (dotted PF1 lines, no copper), then the beams off (the plain sky: job 3's picture), then copper again;
+#   east1, east2      back east: T2 leaves by the window's LEFT edge ("n=4": its centre outside, hidden, the chain parked right, the line's own colour).
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
 wait 5
 key 0x11
 wait 5
-key 0x35
+key 0x22
 wait-serial "AGK world 4 loaded" 525
 wait 60
 screenshot card
@@ -39,11 +43,20 @@ key 0x23
 wait 5
 press up 40
 hold left
-wait 100
+wait-serial "n=1" 1500
+wait 4
+screenshot leave1
+wait-serial "n=2" 800
+wait 4
+screenshot leave2
+wait 120
 screenshot fly1
-wait 100
+wait-serial "n=3" 900
+wait 4
+screenshot enter1
+wait 60
 screenshot fly2
-wait 100
+wait 60
 screenshot fly3
 release
 wait 30
@@ -65,6 +78,14 @@ wait 5
 key 0x34
 wait 20
 screenshot back
+hold right
+wait-serial "n=4" 900
+wait 4
+screenshot east1
+wait 60
+screenshot east2
+release
+wait 20
 expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK world=4 mission=10"
 expect-serial "AGK beam mode=copper"
@@ -74,10 +95,11 @@ expect-serial "AGK beam freeze=1"
 expect-serial "AGK beam caught"
 expect-serial "beam lock=90"
 expect-serial "AGK beam released"
+expect-serial "AGK beam hide=2"
+expect-serial "AGK beam hide=3"
 expect-serial "AGK beam mode=stipple"
 expect-serial "AGK beam mode=off"
 expect-no-serial "ERR|missing|not built|overflow"
 expect-no-dropped-frames
 expect-min-chip-free 96
-expect-color still1 140 50 0x68A
 expect-max-load 94
