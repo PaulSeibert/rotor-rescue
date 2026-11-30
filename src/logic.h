@@ -1154,4 +1154,22 @@ static inline int16_t logicBeamChainStart(int16_t c, int16_t half, int16_t max) 
 // The clamps are in the table, so the loop has none.
 void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 
+// ---- World 4 mission 10: the beams stand on the map's towers (SPEC 14.13) ----
+// A tower is a world x on a building of the map and the beam slot it lights: slot 0 is beam A (leans right), slot 1 is beam B (leans left). A slot
+// draws one tower at a time. A beam is hidden while its centre (its axis at half its length) is more than BEAM_HIDE_MARGIN px outside the window.
+#define BEAM_SLOTS 2
+#define BEAM_HIDE_MARGIN 12    // px: the halo's half width at half a beam (hh at dy 50 = 12)
+#define BEAM_PARK_X 500        // px: where a hidden beam's chains are parked (the writer's table clamps them at the right edge)
+typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
+uint8_t logicW4TowerCount(void);
+const tW4Tower *logicW4Tower(uint8_t i);
+// Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).
+uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam);
+// Is a chain of this group on a line to be drawn in the line's own colour? Pair lines have two chains, sorted left to right by the writer, so a parked one
+// is the second; solo lines (beam A's alone) follow beam A.
+static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint8_t isPair) {
+	if(!isPair) return (uint8_t)(ubMask & 1);
+	return ubGroup ? (uint8_t)(ubMask != 0) : (uint8_t)(ubMask == 3);
+}
+
 #endif // _LOGIC_H_

@@ -7418,7 +7418,86 @@ static void testW4BeamTintsBlendTheBlocksSky(void) {
 	CHECK(pHalo[0][0] == logicBeamBlend12(pBg[0], BEAM_HALO, logicBeamFalloff(BEAM_A_LINES - 1, BEAM_A_LINES)));
 }
 
+// ---------------------------------------------------------------------------------------------------------- World 4 towers (SPEC 14.13)
+// The beams' bases are the map's towers: the table, the placement against the camera, the hide at the window's edge, the colours of a hidden beam's chain.
+static void testW4TowersTable(void) {
+	CHECK(logicW4TowerCount() == 3);
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
+		const tW4Tower *t = logicW4Tower(i);
+		CHECK(t->slot < BEAM_SLOTS);
+		CHECK(t->building < W4_M10_BUILDINGS);   // (the engine's table names a building of the map)
+		const uint8_t *b = g_pW4M10Buildings[t->building];
+		CHECK(t->x >= b[0] * 16 && t->x < (b[1] + 1) * 16);   // ... and the tower stands within its columns
+		CHECK(t->x >= 0 && t->x < W4_W);
+		for(uint8_t j = (uint8_t)(i + 1); j < logicW4TowerCount(); ++j) {   // one slot draws one tower at a time: two towers of a slot are never in one window
+			const tW4Tower *u = logicW4Tower(j);
+			if(u->slot == t->slot) CHECK((u->x > t->x ? u->x - t->x : t->x - u->x) >= 700);
+		}
+	}
+	CHECK(logicW4Tower(0)->slot == 0 && logicW4Tower(1)->slot == 1);   // the start's pair: A leans right from the left tower, B left from the right one
+	CHECK(logicW4Tower(0)->x < logicW4Tower(1)->x);
+}
+
+static void testW4BeamPlaceFollowsTheCamera(void) {
+	tBeam b[BEAM_SLOTS] = {{0, 123, BEAM_A_LINES, 0}, {0, 110, BEAM_B_LINES, 0}};
+	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) b[s].slope = logicBeamSlope(0, s);
+	// the start (camera 3256): both towers of the pair in view, x0 = tower x - camera
+	CHECK(logicW4BeamPlace(3256, b) == 0);
+	CHECK(b[0].x0 == logicW4Tower(0)->x - 3256 && b[1].x0 == logicW4Tower(1)->x - 3256);
+	// T2 alone, centred: slot 0 only
+	tBeam c[BEAM_SLOTS] = {{0, 123, BEAM_A_LINES, 0}, {0, 110, BEAM_B_LINES, 0}};
+	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) c[s].slope = logicBeamSlope(0, s);
+	CHECK(logicW4BeamPlace((int16_t)(logicW4Tower(2)->x - 160), c) == 2);   // slot 1 hidden (bit 1), slot 0 shown
+	CHECK(c[0].x0 == 160);
+	// the west end of the map: nothing in view, both hidden
+	CHECK(logicW4BeamPlace(0, c) == 3);
+}
+
+static void testW4BeamHidesWhenItsCentreLeavesTheWindow(void) {
+	// upright beam (slope 0): the centre is x0, shown from -12 to 331, hidden beyond; one pixel either side
+	tBeam b[BEAM_SLOTS] = {{0, 123, BEAM_A_LINES, 0}, {0, 110, BEAM_B_LINES, 0}};
+	const int16_t x = logicW4Tower(0)->x;
+	CHECK((logicW4BeamPlace((int16_t)(x + BEAM_HIDE_MARGIN), b) & 1) == 0);       // x0 = -12: still shown
+	CHECK((logicW4BeamPlace((int16_t)(x + BEAM_HIDE_MARGIN + 1), b) & 1) == 1);   // x0 = -13: hidden
+	CHECK((logicW4BeamPlace((int16_t)(x - SCREEN_W - BEAM_HIDE_MARGIN + 1), b) & 1) == 0);   // x0 = 331: shown
+	CHECK((logicW4BeamPlace((int16_t)(x - SCREEN_W - BEAM_HIDE_MARGIN), b) & 1) == 1);       // x0 = 332: hidden
+	// a leaning beam: the centre is the axis at half its length, not the base
+	b[0].slope = 100;   // 1/64 px a line: 50 lines up the centre is 78 px right of the base
+	CHECK((logicW4BeamPlace((int16_t)(x + 60), b) & 1) == 0);   // base at -60, centre at +18: shown
+	b[0].slope = -100;
+	CHECK((logicW4BeamPlace((int16_t)(x + 60), b) & 1) == 1);   // the same base, leaning away: centre at -138: hidden
+}
+
+static void testW4BeamParkIsInsideTheWritersTable(void) {
+	// a hidden beam is parked at BEAM_PARK_X with no lean: its centre cell is inside the table and every table clamps it to the right
+	const int16_t cell = (int16_t)((BEAM_PARK_X + 2 - BEAM_PX_OFF) >> 2);
+	CHECK(cell >= BEAM_CELL_MIN && cell < BEAM_CELL_MIN + BEAM_TAB_CELLS);
+	static uint8_t pTab[BEAM_TAB_CELLS];
+	const uint8_t pHalf[2] = {BEAM_CH_HALF3, BEAM_CH_HALF6}, pMax[2] = {BEAM_HP_MAX, BEAM_HP_SWITCH};
+	for(int h = 0; h < 2; ++h)
+		for(int m = 0; m < 2; ++m) {
+			logicBeamStartTab(pHalf[h], pMax[m], pTab);
+			CHECK(pTab[cell - BEAM_CELL_MIN] == ((pMax[m] - 2 * pHalf[h]) | 1));
+		}
+}
+
+static void testW4BeamGroupHidden(void) {
+	// pair lines (two chains, sorted left to right: a parked one is the second): group 0 is hidden only when both beams are, group 1 when either is
+	CHECK(!logicBeamGroupHidden(0, 0, 1) && !logicBeamGroupHidden(0, 1, 1));
+	CHECK(!logicBeamGroupHidden(1, 0, 1) && logicBeamGroupHidden(1, 1, 1));
+	CHECK(!logicBeamGroupHidden(2, 0, 1) && logicBeamGroupHidden(2, 1, 1));
+	CHECK(logicBeamGroupHidden(3, 0, 1) && logicBeamGroupHidden(3, 1, 1));
+	// solo lines (beam A's chain alone): hidden when A is
+	CHECK(!logicBeamGroupHidden(0, 0, 0) && !logicBeamGroupHidden(2, 0, 0));
+	CHECK(logicBeamGroupHidden(1, 0, 0) && logicBeamGroupHidden(3, 0, 0));
+}
+
 int main(void) {
+	testW4TowersTable();
+	testW4BeamPlaceFollowsTheCamera();
+	testW4BeamHidesWhenItsCentreLeavesTheWindow();
+	testW4BeamParkIsInsideTheWritersTable();
+	testW4BeamGroupHidden();
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
 	testBeamSlopeIsInTheFan();

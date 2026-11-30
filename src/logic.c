@@ -4219,6 +4219,34 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 	}
 }
 
+// World 4 M10's towers (SPEC 14.13): world x of the beam's base, the map's building it stands on (g_pW4M10Buildings), the beam slot. The start's pair
+// (T0 on the 88 px tower beside the pad, T1 at the east end of the pad's building: A leans right, B leans left, crossing over the start), then T2 mid-map.
+static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0}, {3560, 23, 1}, {2160, 10, 0}};
+COLD uint8_t logicW4TowerCount(void) { return 3; }
+COLD const tW4Tower *logicW4Tower(uint8_t i) { return &g_pW4M10Towers[i]; }
+
+// Each picture in world 4: which tower each beam stands on, and which beams are hidden. 16-bit maths only (the sweep's slope is already in pBeam).
+__attribute__((noinline)) uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam) {
+	uint8_t ubHidden = 0;
+	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) {
+		tBeam *b = &pBeam[s];
+		int16_t wBest = 0x7FFF;
+		int16_t wX0 = 0;
+		for(uint8_t i = 0; i < 3; ++i) {
+			if(g_pW4M10Towers[i].slot != s) continue;
+			int16_t x0 = (int16_t)(g_pW4M10Towers[i].x - wCam);
+			int16_t wMid = (int16_t)(x0 + (int16_t)(((int16_t)(b->lines >> 1) * b->slope) >> 6));   // (the centre: the axis at half its length)
+			if(wMid < -BEAM_HIDE_MARGIN || wMid >= SCREEN_W + BEAM_HIDE_MARGIN) continue;
+			int16_t wD = (int16_t)(wMid - SCREEN_W / 2);
+			if(wD < 0) wD = (int16_t)-wD;
+			if(wD < wBest) { wBest = wD; wX0 = x0; }
+		}
+		if(wBest == 0x7FFF) ubHidden |= (uint8_t)(1 << s);
+		else b->x0 = wX0;
+	}
+	return ubHidden;
+}
+
 COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
 	uint16_t uwOut = 0;
 	for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
