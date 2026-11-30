@@ -3104,7 +3104,7 @@ const tBandLayout *logicBands(uint8_t ubWorld) { return &s_pBandLayout[ubWorld >
 
 _Static_assert(W4_W == W4_MAP_W, "world 4's width (logic.h) is the converter's");
 
-uint8_t logicStripCol4(int16_t j, const uint8_t *pPlan, const uint8_t *pTileTab, const uint8_t *pFillTab, tW4Col *pOut) {
+__attribute__((optimize("Os"))) uint8_t logicStripCol4(int16_t j, const uint8_t *pPlan, const uint8_t *pTileTab, const uint8_t *pFillTab, tW4Col *pOut) {
 	pOut->clear = W4_RING_ROWS;
 	pOut->tileRows = 0;
 	pOut->tileOffs = 0;
@@ -3739,26 +3739,38 @@ COLD static void w4MapSet(uint8_t isW4) {
 	else if(s_ubFlat) logicW3UseMap(0, 0, 0);
 }
 
+// World 4's reading, out of line and behind one byte: the world 3 functions below keep their text, and their inlining, as they were (SPEC 14.7)
+__attribute__((noinline, optimize("Os"))) static int16_t w4HeightAt(int16_t x) {
+	if(x < 0) x = 0;
+	if(x >= W4_W) x = W4_W - 1;
+	return s_pW3HIn[(uint16_t)x >> 4];
+}
+
+__attribute__((noinline, optimize("Os"))) static int16_t w4FloorAt(int16_t x) {   // the highest column under the skids, as a y
+	int16_t c0 = (int16_t)((x - W3_SKID_HALF) >> 4), c1 = (int16_t)((x + W3_SKID_HALF) >> 4), hMax = 0;
+	if(c0 < 0) c0 = 0;
+	if(c1 >= W4_MAP_COLS) c1 = W4_MAP_COLS - 1;
+	for(; c0 <= c1; ++c0) if(s_pW3HIn[c0] > hMax) hMax = s_pW3HIn[c0];
+	return (int16_t)(GROUND_Y - hMax);
+}
+
 static int16_t w3HeightAt(int16_t x) {
 	if(x < 0) x = 0;
-	if(s_ubFlat) {
-		if(x >= W4_W) x = W4_W - 1;
-		return s_pW3HIn[(uint16_t)x >> 4];
-	}
 	if(x >= W3_W) x = W3_W - 1;
 	uint16_t j = (uint16_t)x >> 4;
 	int16_t a = s_pW3H[j], b = s_pW3H[j + 1];
 	return (int16_t)(a + (((int16_t)((int16_t)(b - a) * (int16_t)(x & 15))) >> 4));   // (16-bit operands: MULS.W)
 }
 
-int16_t logicW3SurfaceY(int16_t x) { return (int16_t)(GROUND_Y - w3HeightAt(x)); }
+__attribute__((noinline)) int16_t logicW3SurfaceY(int16_t x) { return (int16_t)(GROUND_Y - (s_ubFlat ? w4HeightAt(x) : w3HeightAt(x))); }
 
-int16_t logicW3FloorAt(int16_t x) {
+__attribute__((noinline)) int16_t logicW3FloorAt(int16_t x) {
+	if(s_ubFlat) return w4FloorAt(x);
 	int16_t hMax = w3HeightAt((int16_t)(x - W3_SKID_HALF)), hB = w3HeightAt((int16_t)(x + W3_SKID_HALF));
 	if(hB > hMax) hMax = hB;
 	// (a joint between the skids can be higher than both)
 	for(int16_t jx = (int16_t)(((x - W3_SKID_HALF) >> 4) + 1); (jx << 4) <= x + W3_SKID_HALF; ++jx) {
-		if(jx >= 0 && logicW3Joint((uint16_t)jx) > hMax) hMax = logicW3Joint((uint16_t)jx);
+		if(jx >= 0 && jx <= W3_COLS && s_pW3H[jx] > hMax) hMax = s_pW3H[jx];
 	}
 	return (int16_t)(GROUND_Y - hMax);
 }
@@ -3787,10 +3799,14 @@ int16_t logicW3CeilAt(int16_t x) {
 
 // The body's leading edge xEdge, skids at y, heading bDir (+1 right, -1 left): inside rock whose flank here is a wall
 // (60 degrees or steeper facing the heading)? Gentler flanks carry the chopper up (floorAt lifts the skids), they don't stop it.
+__attribute__((noinline, optimize("Os"))) static uint8_t w4WallAt(int16_t xEdge, int16_t y) {   // a flank is vertical: rock at the leading edge is a wall
+	return (uint8_t)(xEdge >= 0 && xEdge < W4_W && logicW3SurfaceY(xEdge) < y - 1);
+}
+
 uint8_t logicW3WallAt(int16_t xEdge, int16_t y, int8_t bDir) {
-	if(xEdge < 0 || xEdge >= (s_ubFlat ? W4_W : W3_W)) return 0;
+	if(s_ubFlat) return w4WallAt(xEdge, y);
+	if(xEdge < 0 || xEdge >= W3_W) return 0;
 	if(logicW3SurfaceY(xEdge) >= y - 1) return 0;
-	if(s_ubFlat) return 1;   // (world 4: a flank is vertical: rock at the leading edge is a wall)
 	uint16_t j = (uint16_t)xEdge >> 4;
 	int16_t wRise = (int16_t)(bDir > 0 ? s_pW3H[j + 1] - s_pW3H[j] : s_pW3H[j] - s_pW3H[j + 1]);
 	return wRise >= W3_WALL_RISE;
