@@ -1,0 +1,39 @@
+# World 4, Harbour City, mission 10: the sky, the haze and the wisps (SPEC 14.9; docs/STYLE-world4.md sections 2-3). Same entry as tests/w4strip.agk (Ctrl+L, W, H):
+# - lines 24-129 and 130-255: the horizon, one curve, COLOR00 a line (OCS: 12 bits with the dither chosen down the picture; A1200: 24 bits);
+# - sprite channel 6: four 16 px haze wisps stacked in its DMA list at game lines 100, 118, 140 and 160, drifting at 1/8 of the camera, behind both playfields
+#   (World 3's six far-sky dashes are gone from this world); colours 29-31 (the mission's wisp palette: 0xA87 light top, 0x976 body, 0x865 underside).
+# The pixel proof of the whole sky is tools/check_w4sky.py (the screenshots against the block's own gradient lines and wisp shapes, every pixel, per profile:
+# a500-ks31 and a1200 show the wisps; OCS (a500, a500-aros) shows none, channel 6 loses its second DMA slot at DDFSTRT $30, SPEC 14.9), so the shots are
+# goldens per profile and the scenario asserts the world's own line `AGK w4 wisps=0|1` (and the copper budget: the wisps cost no entry).
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 525
+wait 60
+screenshot card
+press fire 2
+wait 100
+screenshot sky1
+press up 40
+hold left
+wait 300
+screenshot sky2
+wait 300
+screenshot sky3
+wait 400
+screenshot sky4
+release
+wait 150
+screenshot sky5
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK world=4 mission=10"
+expect-serial "world4 copper_used=\d+ copper_max=\d+"
+expect-serial "AGK w4 wisps=[01]"
+expect-no-serial "ERR|missing"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-max-load 65
