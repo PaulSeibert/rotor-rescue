@@ -1,0 +1,74 @@
+# World 4, Harbour City, mission 10 (SPEC 14.7; docs/STYLE-world4.md): the load and strip renderer behind its debug entry.
+# Ctrl+L, W, H starts mission 10 behind its card (Ctrl+L, W, 4 is World 2's mission 4); disk/data/w4_m10.bin loads into the world arena there
+# (replacing the previous world's art), the terrain strip's ring fills under the card (1 column a picture, behind a blank strip), then the chopper
+# takes off from the pad bed at the east end of the harbour and flies west along the map:
+# - lines 24-129: the sky gradient (COLOR00 a line, the block's own lines), the far skyline (88-129) at 1/4;
+# - lines 130-255: the terrain strip, 1:1, a 16 px column streamed in as the camera moves (tile, fill and plan from the block), the haze behind it.
+# The stripped level (no pads, lodges, hangar, roofs, nests, radar strip: this job is the terrain). The strip's pixels are the proof: tools/check_w4strip.py compares
+# the screenshots with the art's own raster (every camera position along the map, pixel for pixel). The flight is the world's frame budget: no dropped frames, and
+# expect-max-load from the measured worst picture (SPEC 14.8). The world transitions (tests/w4load.agk) are their own test.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 525
+wait 60
+screenshot card
+press fire 2
+wait 100
+screenshot start
+# the strip's own pixels (M10's strip pens, SPEC 14.7; not world 3's): a building's body, a lit window, a roof lip, and the far skyline's pens 2 and 4; tools/check_w4strip.py is the proof of the whole raster
+expect-color start 43 153 0x123
+expect-color start 74 198 0xC93
+expect-color start 75 180 0xFC6
+expect-color start 252 92 0x435
+expect-color start 191 102 0x657
+# pixels in the fill rows, on an edge (a fill one row off, or the wrong one, changes them)
+expect-color start 43 190 0xC93
+expect-color start 139 215 0x234
+expect-color start 124 223 0x456
+press up 40
+hold left
+wait 150
+screenshot fly1
+wait 150
+screenshot fly2
+wait 150
+screenshot fly3
+expect-color fly3 188 157 0x123
+expect-color fly3 0 230 0xC93
+expect-color fly3 307 191 0xFC6
+expect-color fly3 261 92 0x435
+expect-color fly3 303 190 0xC93
+expect-color fly3 28 219 0x234
+expect-color fly3 139 223 0x456
+wait 150
+screenshot fly4
+wait 150
+screenshot fly5
+wait 150
+screenshot fly6
+expect-color fly6 274 207 0x123
+expect-color fly6 30 211 0x234
+expect-color fly6 30 233 0x456
+expect-color fly6 278 92 0x435
+expect-color fly6 273 202 0x456
+expect-color fly6 200 230 0x234
+expect-color fly6 166 234 0xC93
+wait 150
+screenshot fly7
+wait 150
+screenshot fly8
+release
+wait 30
+screenshot end
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK world=4 mission=10"
+expect-serial "world4 copper_used=\d+ copper_max=\d+"
+expect-no-serial "ERR|missing"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-max-load 64

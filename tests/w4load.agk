@@ -1,0 +1,77 @@
+# World 4's REAL transitions (SPEC 14.7), as tests/w3load.agk does for world 3: every pair that matters. world 1 -> world 2 -> world 4 -> world 1 -> world 4 ->
+# world 3 -> world 4. Each world's load replaces the previous world's art in the shared arena with the bitplanes off for two pictures (world 4's block
+# against world 2's, world 1's and world 3's, and theirs against world 4's); world 4's strip fills under its card. A picture of each world's card and of
+# its first screen: the wrong world's art, a stale ring or a wrong palette shows in the goldens. Ctrl+L, W, H is world 4's entry; 4, 1 and 7 are the others'.
+# No dropped frame anywhere.
+wait-serial "AGK t0" 1000
+press fire 2
+wait 120
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x04
+wait-serial "AGK world 2 loaded" 525
+wait 80
+screenshot w2
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 400
+wait 90
+screenshot w4card1
+press fire 2
+wait 100
+screenshot w4play1
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x01
+wait-serial "AGK world 1 loaded" 400
+wait 90
+screenshot w1
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 400
+wait 90
+screenshot w4card2
+press fire 2
+wait 100
+screenshot w4play2
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x07
+wait-serial "AGK world 3 loaded" 400
+wait 90
+screenshot w3
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 400
+wait 90
+screenshot w4card3
+press fire 2
+wait 100
+screenshot w4play3
+expect-color w4play1 43 153 0x123
+expect-color w4play2 43 153 0x123
+expect-color w4play3 43 153 0x123
+expect-serial "AGK world=4 mission=10"
+expect-no-serial "ERR|missing"
+expect-no-dropped-frames
