@@ -49,7 +49,11 @@
 // World 3, the Highlands (SPEC 13): the hardware pilot, reached only by the debug entry (Ctrl+L, W, 7), so WORLD_COUNT
 // (the worlds the game walks through) stays 2. g->world is 2 there; every world-2-only rule asks logicIsW2().
 #define W3_WORLD 2
-#define WORLD_DEBUG_COUNT 3
+// World 4, Harbour City (SPEC 14.7): the world 3 engine with World 4's data, index 3, reached only by the debug entry (Ctrl+L, W, H). Everything that asks
+// "world 3?" asks logicIsW3() (world >= W3_WORLD); what differs asks world == W4_WORLD.
+#define W4_WORLD 3
+#define W4_W 3584                // 224 columns of 16 px (world4_map.h W4_MAP_W)
+#define WORLD_DEBUG_COUNT 4
 #define W3_W 4096
 #define W3_COLS (W3_W / 16)      // 256 columns of 16 px: the height map has W3_COLS + 1 joints
 #define W3_PEAK 100              // the highest surface, px above GROUND_Y
@@ -529,7 +533,7 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
-	uint8_t beamTest;                // the beam test level (Ctrl+L, W, 0, logicBeamLevel): mission 7's terrain without its pads, lodges, hangar, nests and roofs; cleared by every mission start
+	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
 
@@ -670,9 +674,9 @@ void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission);
 void logicBeamLevel(tGame *g);   // after logicStartAt(W3_WORLD, 0): the beam test level (SPEC 11, World 4 searchlight beams)
 void logicUpdate(tGame *g, const tInput *pIn);
 // The battlefield's width: WORLD_W, or W2_W in world 2
-static inline int16_t logicWorldW(const tGame *g) { return g->world ? (g->world == W3_WORLD ? W3_W : W2_W) : WORLD_W; }   // (world 1 first: the hot paths pay one test)
+static inline int16_t logicWorldW(const tGame *g) { return g->world ? (g->world >= W3_WORLD ? (g->world == W4_WORLD ? W4_W : W3_W) : W2_W) : WORLD_W; }   // (world 1 first: the hot paths pay one test)
 static inline uint8_t logicIsW2(const tGame *g) { return g->world == 1; }
-static inline uint8_t logicIsW3(const tGame *g) { return g->world == W3_WORLD; }
+static inline uint8_t logicIsW3(const tGame *g) { return g->world >= W3_WORLD; }   // (world 3 and world 4: the same engine)
 
 // The chopper on its own (exposed for unit tests)
 void logicChopperUpdate(tGame *g, const tInput *pIn);
@@ -737,7 +741,7 @@ uint8_t logicPadAt(const tGame *g, int16_t x);
 // when the skill changes (it is asked every frame, by the landing, the unloading and the drawing)
 static inline uint8_t logicPadPx(const tGame *g, uint8_t ubIsland) { return g->padPx[ubIsland]; }
 // World 2's hangar and base pad, or world 1's: where the people run to, and the unloading
-static inline int16_t logicHangarX(const tGame *g) { return g->world ? (g->world == W3_WORLD ? W3_HANGAR_X : W2_HANGAR_X) : HANGAR_X; }
+static inline int16_t logicHangarX(const tGame *g) { return g->world ? (g->world >= W3_WORLD ? W3_HANGAR_X : W2_HANGAR_X) : HANGAR_X; }
 uint8_t logicOnBasePad(const tGame *g, int16_t x);
 // World 3 (SPEC 13.8): the chopper's height over the floor under it (GROUND_Y - y in worlds 1 and 2; the terrain's surface under the skids in
 // world 3), never negative; x is over the base pad's bed; the nests' tell by skill (13.6) and where a nest stands (its centre x, its top y)
@@ -978,6 +982,15 @@ uint8_t logicW3IsPad(int16_t x);                       // x is over a pad bed
 int16_t logicW3CeilAt(int16_t x);                      // the highest y the skids can reach at x
 uint8_t logicW3WallAt(int16_t xEdge, int16_t y, int8_t bDir);   // the body's leading edge at xEdge, skids at y, heading bDir: in a wall?
 uint8_t logicW3GapOk(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil);   // SPEC 13.2 (0, 0, 0: the built-in map)
+
+// World 4's strip column (SPEC 14.7): what the strip renderer's blits need for map column j, from the mission block's own tables: pPlan (3 B a column: tile
+// index, fill index, the tile's top row in the ring), pTileTab ({UWORD offset, UBYTE rows, pad}, a tile's rows are 6 B, 3 planes of a word) and pFillTab
+// ({UWORD offset, UBYTE first stored row, UBYTE rows}). clear rows are cleared above the tile; the tile is tileRows rows from tileOffs (inside the tiles part);
+// the fill covers fillFrom .. rows-1, its row r at fills + fillBias + 6 r (fillBias may be negative: the fill's rows start at its first stored row);
+// fillFrom == rows when there is none. A column off the map is all clear. Returns 0, and an all-clear column, for a plan whose fill would start above its first stored row.
+#define W4_RING_ROWS 126
+typedef struct { uint16_t clear, tileRows, tileOffs, fillFrom; int32_t fillBias; } tW4Col;
+uint8_t logicStripCol4(int16_t j, const uint8_t *pPlan, const uint8_t *pTileTab, const uint8_t *pFillTab, tW4Col *pOut);
 
 // The terrain strip's ring (worlds 2 and 3) keeps ubSpan columns drawn, wLo .. wLo + ubSpan - 1: when wLo moves from wOldLo, the columns
 // that come into it are [*pFrom, *pTo) (one range; empty when *pFrom >= *pTo; a jump draws the whole span)

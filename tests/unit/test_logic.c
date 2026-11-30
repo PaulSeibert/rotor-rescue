@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "logic.h"
+#include "world4_art.h"
+#include "world4_m10_map.h"
 
 static int s_failures;
 
@@ -7178,6 +7180,171 @@ static void testBeamBlend(void) {
 	CHECK(logicBeamFalloff(99, 100) >= 80);                          // but not to nothing: it must read at the aircraft
 }
 
+// ---------------------------------------------------------------------------------------------------------- World 4 (SPEC 14.7)
+// The load and strip renderer for mission 10: a variant of the world 3 engine (world index 3), its band row without the ceiling strip, its terrain flat
+// per column, its strip drawn from the mission block's own tables (logicStripCol4).
+static uint8_t s_pW4Blk[WORLD4_ARENA_BYTES];
+
+static uint8_t loadW4Block(void) {
+	FILE *f = fopen("disk/data/w4_m10.bin", "rb");
+	if(!f) f = fopen("../disk/data/w4_m10.bin", "rb");
+	if(!f) return 0;
+	size_t n = fread(s_pW4Blk, 1, sizeof(s_pW4Blk), f);
+	fclose(f);
+	return n == WORLD4_M10_BYTES;
+}
+
+static void testW4BandRowHasNoCeilingStrip(void) {
+	const tBandLayout *l = logicBands(W4_WORLD), *l3 = logicBands(W3_WORLD);
+	CHECK(l != l3);                                          // its own row
+	CHECK(l->skyEnd == 130);
+	CHECK(l->b[BK_CLOUDS].rows == 0);                        // no ceiling strip (world 3's M8 and M9 have one)
+	CHECK(l->b[BK_FAR].y == 88 && l->b[BK_FAR].rows == W4_FAR_H && l->b[BK_FAR].shift == 2);
+	CHECK(l->b[BK_FLOOR].rows == 0 && l->b[BK_HILLS].rows == 0);
+	CHECK(l->b[BK_GROUND].y == 130 && l->b[BK_GROUND].rows == W4_STRIP_ROWS && l->b[BK_GROUND].shift == 0);
+	CHECK(l3->b[BK_CLOUDS].y == 44 && l3->b[BK_CLOUDS].rows == 41);   // world 3's own row is as it was
+	CHECK(W4_FAR_LOOP_W == 320 && W4_FAR_W == 2 * W4_FAR_LOOP_W && W4_MAP_COLS == W4_STRIP_COLS && W4_MAP_W == 16 * W4_MAP_COLS);
+}
+
+static void testW4WorldStartsOnItsPad(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	CHECK(g.world == W4_WORLD && g.mission == 0);
+	CHECK(logicIsW3(&g));                                    // the world 3 engine runs it
+	CHECK(logicWorldW(&g) == W4_W && W4_W == W4_MAP_W);
+	CHECK(g.beamTest);                                       // stripped: no pads, lodges, hangar, roofs or radar strip
+	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
+	step(NONE, INTRO_FRAMES + 1);
+	CHECK(g.state == GS_PLAY && g.chop.alive && g.chop.landed);
+	CHECK(g.chop.x == W4_M10_START_X);
+	CHECK(logicW3IsPad(g.chop.x));
+	CHECK(g.chop.y == GROUND_Y - g_pW4M10Height[W4_M10_START_X / 16]);
+	CHECK(logicW3CeilAt(g.chop.x) == CEIL_Y);                // no deck, no tunnel roof
+	step(NONE, 3000);
+	CHECK(g.state == GS_PLAY && g.chop.alive);               // nothing in the stripped level hurts it
+	for(int i = 0; i < TANK_MAX; ++i) CHECK(!g.pTanks[i].active);
+	for(int i = 0; i < JET_MAX; ++i) CHECK(!g.pJets[i].active);
+	for(int i = 0; i < BOAT_MAX; ++i) CHECK(!g.pBoats[i].active);
+}
+
+static void testW4TerrainIsFlatPerColumn(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	// every column's own 16 px are its height (the art draws vertical walls: no line between joints)
+	for(int c = 0; c < W4_MAP_COLS; ++c)
+		for(int dx = 0; dx < 16; dx += 5)
+			CHECK(logicW3SurfaceY((int16_t)(c * 16 + dx)) == GROUND_Y - g_pW4M10Height[c]);
+	// the first ship column: a 14 px step at x 64 (columns 3 and 4 are 0 and 14)
+	CHECK(g_pW4M10Height[3] == 0 && g_pW4M10Height[4] == 14);
+	CHECK(logicW3SurfaceY(63) == GROUND_Y && logicW3SurfaceY(64) == GROUND_Y - 14);
+	// the skids stop at the highest column under them (x - 10 .. x + 10), and a column between them counts
+	CHECK(logicW3FloorAt(53) == GROUND_Y);                   // skids at 43 and 63: both on column 2 and 3
+	CHECK(logicW3FloorAt(54) == GROUND_Y - 14);              // the right skid (64) is over the step
+	CHECK(g_pW4M10Height[6] == 20 && g_pW4M10Height[7] == 40 && g_pW4M10Height[8] == 32);
+	CHECK(logicW3FloorAt(7 * 16 + 8) == GROUND_Y - 40);      // columns 6 and 8 under the skids, 7 between them is the highest
+	// water is height 0 and no pad: a soft stop
+	CHECK(g_pW4M10Flags[0] & W4_F_WATER);
+	CHECK(logicW3SurfaceY(8) == GROUND_Y && !logicW3IsPad(8));
+	// the pad bed: both skids on columns W4_M10_PAD_COL0..COL1
+	CHECK(logicW3IsPad(W4_M10_PAD_COL0 * 16 + 16) && logicW3IsPad((W4_M10_PAD_COL1 + 1) * 16 - 16));
+	CHECK(!logicW3IsPad(W4_M10_PAD_COL0 * 16 + 5));          // the left skid is off the bed
+	CHECK(!logicW3IsPad((W4_M10_PAD_COL1 + 1) * 16 + 5 - 1));
+	CHECK(W4_F_PAD == W3_FLAG_PAD);                          // World 3's pad flag is the same bit
+	// a wall: the body's leading edge inside a column higher than the skids; not above it
+	CHECK(logicW3WallAt(64, GROUND_Y - 6, 1));
+	CHECK(!logicW3WallAt(63, GROUND_Y - 6, 1));
+	CHECK(!logicW3WallAt(70, GROUND_Y - 14, 1));             // skids on the top: no wall
+	CHECK(logicW3WallAt(79, GROUND_Y - 6, -1));              // from the other side too: a vertical flank has no slope to ride
+}
+
+static void testW4WallStopsTheChopper(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	step(NONE, INTRO_FRAMES + 1);
+	flyAt(30, GROUND_Y - 6);
+	tInput in = {0};
+	in.dx = 1;
+	uint8_t bumped = 0;
+	int16_t wX = 0;
+	for(int i = 0; i < 200; ++i) {
+		logicUpdate(&g, &in);
+		bumped |= (g.events5 & EV5_BUMP) != 0;
+		if(i == 120) wX = g.chop.x;
+	}
+	CHECK(bumped);
+	CHECK(g.chop.x >= 40 && g.chop.x <= 64 - W3_BODY_HALF);  // stopped at the foot of the first ship column (x 64): the body's edge is 16 ahead
+	CHECK(g.chop.x == wX);                                   // and stays with the stick held
+	CHECK(g.chop.y == GROUND_Y - 6 && g.chop.alive && g.state == GS_PLAY);
+	// the world's two ends hold it: the right end is the map's 3584 px, not world 3's 4096
+	flyAt(W4_W - 40, 60);
+	in.dx = 1;
+	for(int i = 0; i < 200; ++i) logicUpdate(&g, &in);
+	CHECK(g.chop.x == W4_W - 24);
+}
+
+static void testW4LeavingPutsWorld3Back(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	logicStartAt(&g, W3_WORLD, 0);
+	CHECK(g.world == W3_WORLD && logicWorldW(&g) == W3_W && !g.beamTest);
+	// world 3's own map again: the line between its joints, not world 4's flat columns
+	for(int x = 0; x < W3_W - 16; x += 7) {
+		int a = logicW3Joint((uint16_t)(x >> 4)), b = logicW3Joint((uint16_t)((x >> 4) + 1));
+		CHECK(logicW3SurfaceY((int16_t)x) == GROUND_Y - (a + (((b - a) * (x & 15)) >> 4)));
+	}
+	CHECK(g.chop.x == W3_START_X && logicW3IsPad(g.chop.x));
+	// and a world 1 start leaves it alone
+	logicStartAt(&g, 0, 0);
+	CHECK(logicWorldW(&g) == WORLD_W);
+}
+
+// logicStripCol4 against the real mission block (disk/data/w4_m10.bin, the converter's file): per column the three blits of the strip renderer
+// cover the ring's rows exactly once and read only what the block stores
+static void testW4ColumnPlanCoversTheRing(void) {
+	CHECK(loadW4Block());
+	const uint8_t *pPlan = s_pW4Blk + WORLD4_M10_PLAN_OFFS, *pTT = s_pW4Blk + WORLD4_M10_TILETAB_OFFS, *pFT = s_pW4Blk + WORLD4_M10_FILLTAB_OFFS;
+	tW4Col c;
+	for(int j = 0; j < W4_MAP_COLS; ++j) {
+		CHECK(logicStripCol4((int16_t)j, pPlan, pTT, pFT, &c));
+		const uint8_t *pP = pPlan + 3 * j;
+		CHECK(pP[0] < W4_M10_TILE_COUNT && pP[1] < W4_M10_FILL_COUNT);
+		CHECK(c.clear == pP[2]);                                           // the tile's top row in the ring
+		CHECK(c.tileRows == (pTT[4 * pP[0] + 2] + c.clear > W4_STRIP_ROWS ? W4_STRIP_ROWS - c.clear : pTT[4 * pP[0] + 2]));
+		CHECK(c.tileOffs == (uint16_t)((pTT[4 * pP[0]] << 8) | pTT[4 * pP[0] + 1]));
+		CHECK(c.tileOffs + 6 * c.tileRows <= WORLD4_M10_TILES_BYTES);      // the tile's rows are all stored
+		CHECK(c.fillFrom == c.clear + c.tileRows || (c.fillFrom == W4_STRIP_ROWS && c.clear + c.tileRows >= W4_STRIP_ROWS));
+		CHECK(c.clear + c.tileRows + (W4_STRIP_ROWS - c.fillFrom) >= W4_STRIP_ROWS && c.fillFrom <= W4_STRIP_ROWS);
+		if(c.fillFrom < W4_STRIP_ROWS) {
+			const uint8_t *pF = pFT + 4 * pP[1];
+			CHECK(c.fillFrom >= pF[2] && pF[3] == W4_STRIP_ROWS - pF[2]);   // the fill starts at or below its first stored row, and stores down to the ring end
+			int32_t lo = c.fillBias + 6 * (int32_t)c.fillFrom, hi = c.fillBias + 6 * (int32_t)W4_STRIP_ROWS;
+			CHECK(lo >= 0 && hi <= WORLD4_M10_FILLS_BYTES);                // reads inside the fills part
+			CHECK(lo == (int32_t)((pF[0] << 8) | pF[1]) + 6 * (int32_t)(c.fillFrom - pF[2]));   // row fillFrom is at its stored place
+		}
+	}
+	// off the map the column is all clear
+	for(int j = -2; j < 0; ++j) {
+		CHECK(logicStripCol4((int16_t)j, pPlan, pTT, pFT, &c));
+		CHECK(c.clear == W4_STRIP_ROWS && c.tileRows == 0 && c.fillFrom == W4_STRIP_ROWS);
+	}
+	for(int j = W4_MAP_COLS; j < W4_MAP_COLS + 3; ++j) {
+		CHECK(logicStripCol4((int16_t)j, pPlan, pTT, pFT, &c));
+		CHECK(c.clear == W4_STRIP_ROWS && c.tileRows == 0 && c.fillFrom == W4_STRIP_ROWS);
+	}
+	// a plan whose fill would start above its first stored row is refused (the converter refuses it too): the water fill's stored rows start at 118
+	int iWater = -1;
+	for(int i = 0; i < W4_M10_FILL_COUNT; ++i) if(pFT[4 * i + 2] == W4_FILL_WATER_ROW0) iWater = i;
+	CHECK(iWater >= 0);
+	static uint8_t pBad[3 * W4_MAP_COLS];
+	memcpy(pBad, pPlan, sizeof(pBad));
+	int jTall = -1;
+	for(int j = 0; j < W4_MAP_COLS; ++j) if(pPlan[3 * j + 2] + pTT[4 * pPlan[3 * j] + 2] < W4_FILL_WATER_ROW0 - 4) jTall = j;
+	CHECK(jTall >= 0);
+	pBad[3 * jTall + 1] = (uint8_t)iWater;
+	CHECK(!logicStripCol4((int16_t)jTall, pBad, pTT, pFT, &c));
+	CHECK(c.clear == W4_STRIP_ROWS && c.tileRows == 0 && c.fillFrom == W4_STRIP_ROWS);   // refused: nothing is drawn from it
+}
+
 int main(void) {
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
@@ -7199,6 +7366,12 @@ int main(void) {
 	testW3AirGapRule();
 	testW3WorldIsItsOwn();
 	testW3BuiltInMapIsPlayable();
+	testW4BandRowHasNoCeilingStrip();
+	testW4WorldStartsOnItsPad();
+	testW4TerrainIsFlatPerColumn();
+	testW4WallStopsTheChopper();
+	testW4LeavingPutsWorld3Back();
+	testW4ColumnPlanCoversTheRing();
 
 	testRotorRateFollowsSpeedAndClimb();
 	testRotorIdlesSlowAndSoftOnTheGround();

@@ -3,6 +3,7 @@
 
 #include "logic.h"
 #include "world3_map.h"   // world 3's pilot map and its scenery (art/tools/make_world3_disk.py)
+#include "world4_m10_map.h"   // world 4's mission 10 map (SPEC 14.4, 14.7): its heights, flags and start
 
 // Code that runs between games (menus, the hall of fame): small, not inlined
 // into the per-frame update (the A500's slow RAM is nearly full)
@@ -346,7 +347,7 @@ COLD void logicChopperRespawn(tGame *g) {
 	tChopper *c = &g->chop;
 	uint8_t *p = (uint8_t *)c;
 	for(uint16_t i = 0; i < sizeof(*c); ++i) p[i] = 0;
-	c->x = logicIsW3(g) ? W3_START_X : logicIsW2(g) ? W2_START_X : START_X;
+	c->x = logicIsW3(g) ? (g->world == W4_WORLD ? W4_M10_START_X : W3_START_X) : logicIsW2(g) ? W2_START_X : START_X;
 	c->y = logicIsW3(g) ? logicW3FloorAt(c->x) : GROUND_Y;   // (world 3: on its pad bed)
 	c->landed = 1;
 	c->alive = 1;
@@ -365,6 +366,7 @@ COLD void logicChopperRespawn(tGame *g) {
 // keeps its slot whether it is there or not (a lower skill leaves the slot empty).
 COLD static void padsSet(tGame *g);
 COLD static void w3Place(tGame *g);
+COLD static void w4MapSet(uint8_t isW4);
 COLD static void w3Respawn(tGame *g);
 static void w3WorldUpdate(tGame *g);
 COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut);
@@ -407,6 +409,7 @@ COLD static void boatsPlace(tGame *g) {
 COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->mission = ubMission;
 	g->beamTest = 0;
+	w4MapSet(g->world == W4_WORLD);   // (world 4's flat map in, or out again: before the chopper is placed on it)
 	g->trip = 0;
 	g->tankKills = 0;
 	g->quotaMsg = 0;
@@ -462,6 +465,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	radarsPlace(g);
 	destroyerPlace(g);
 	if(logicIsW3(g)) w3Place(g);
+	if(g->world == W4_WORLD) logicBeamLevel(g);   // (SPEC 14.7: the stripped level: terrain, sky and chopper)
 	g->gustTell = g->gustOn = g->gustFx = 0;   // (the wind: its first tell no sooner than GUST_FIRST frames into the mission)
 	if(!g->gustSeed) g->gustSeed = 0xB5E1;
 	g->gustTimer = (uint16_t)(GUST_FIRST + gustGap(g) - GUST_GAP_MIN);
@@ -1159,7 +1163,7 @@ static uint8_t logicDrawW3(const tGame *g, tDraw *pOut);
 // The highest the skids may go down to at x: the ground, or a roof
 static int16_t w3Floor(const tGame *g, int16_t x, uint8_t *pIsGround);
 static int16_t floorAt(const tGame *g, int16_t x, uint8_t *pIsGround) {
-	if(g->world == W3_WORLD) return w3Floor(g, x, pIsGround);   // (world 3: the height map, the lodges' and the hangar's roofs; a landing only on a pad bed)
+	if(g->world >= W3_WORLD) return w3Floor(g, x, pIsGround);   // (world 3: the height map, the lodges' and the hangar's roofs; a landing only on a pad bed)
 	*pIsGround = 1;
 	if(g->deckOn && x >= siteLeft(g) + 3 && x < siteLeft(g) + 122) {   // the ship's deck, the freighter's hold: a floor to stop on, not a landing (the sea once it has sunk)
 		*pIsGround = 0;
@@ -1349,7 +1353,7 @@ void logicChopperUpdate(tGame *g, const tInput *pIn) {
 	if(c->x < 24) { c->x = 24; c->vx = 0; }
 	if(c->x > logicWorldW(g) - 24) { c->x = (int16_t)(logicWorldW(g) - 24); c->vx = 0; }
 	if(c->y < CEIL_Y) { c->y = CEIL_Y; c->vy = 0; }
-	if(g->world == W3_WORLD) w3ChopperTerrain(g, wPrevX);   // (world 3: walls and a deck; one test for the other worlds' frames)
+	if(g->world >= W3_WORLD) w3ChopperTerrain(g, wPrevX);   // (world 3: walls and a deck; one test for the other worlds' frames)
 	// the pad guide (skill 1-3): the last PAD_ASSIST_PX of a descent nudge the chopper toward
 	// the pad's centre, half a pixel a frame
 	if(logicIsW2(g) && c->vy > 0 && c->y >= GROUND_Y - PAD_ASSIST_PX && (g->frame & 1) && g->difficulty <= DIFFICULTY_NORMAL) {
@@ -1415,7 +1419,7 @@ void logicChopperUpdate(tGame *g, const tInput *pIn) {
 static void chopperWreckUpdate(tGame *g) {
 	tChopper *c = &g->chop;
 	if(c->crashTimer) --c->crashTimer;
-	int16_t wGround = g->world == W3_WORLD ? logicW3FloorAt(c->x) : GROUND_Y;   // (world 3: the mountain it falls on)
+	int16_t wGround = g->world >= W3_WORLD ? logicW3FloorAt(c->x) : GROUND_Y;   // (world 3: the mountain it falls on)
 	if(c->y < wGround) {
 		c->vy = (int16_t)(c->vy + 2);
 		if(c->vy > 48) c->vy = 48;
@@ -2988,7 +2992,7 @@ COLD static uint8_t drawW2Sea(const tGame *g, tDraw *pOut, uint8_t n) {
 }
 
 uint8_t logicDraw(const tGame *g, tDraw *pOut) {
-	if(g->world == W3_WORLD) {
+	if(g->world >= W3_WORLD) {
 		g_ubDrawPeople0 = g_ubDrawPeople1 = 0;   // (no people run to merge: main.c)
 		return logicDrawW3(g, pOut);
 	}
@@ -3090,12 +3094,38 @@ uint8_t logicDraw(const tGame *g, tDraw *pOut) {
 // T3: the bands per world (logic.h). World 0: clouds 72 (40 rows), mountains + far strip 120 (60), the floor 180 (19), the
 // hills from 199 (their row 2; rows 0-1 are empty), the ground 224 (32). World 1: the sea 180 (28), the strip 208 (48, 1:1).
 // World 2: the ceiling strip 44 (41, 1:1; M8 and M9), the far range 88 (42, /4), the strip 130 (126, 1:1), no floor or hills.
-static const tBandLayout s_pBandLayout[3] = {
+static const tBandLayout s_pBandLayout[4] = {
 	{180, {{72, 40, 3, 0}, {120, 60, 2, 1}, {180, 19, 0, 2}, {199, 25, 1, 2}, {224, 32, 0, 2}}},
 	{180, {{72, 40, 3, 0}, {120, 60, 2, 1}, {180, 28, 0, 2}, {0, 0, 0, 0}, {208, 48, 0, 3}}},
 	{130, {{44, 41, 0, 0}, {88, 42, 2, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {130, 126, 0, 2}}},
+	{130, {{0, 0, 0, 0}, {88, 42, 2, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}, {130, 126, 0, 2}}},   // world 4 (SPEC 14.7): world 3's lines, no ceiling strip
 };
-const tBandLayout *logicBands(uint8_t ubWorld) { return &s_pBandLayout[ubWorld > 2 ? 2 : ubWorld]; }
+const tBandLayout *logicBands(uint8_t ubWorld) { return &s_pBandLayout[ubWorld > 3 ? 3 : ubWorld]; }
+
+_Static_assert(W4_W == W4_MAP_W, "world 4's width (logic.h) is the converter's");
+
+uint8_t logicStripCol4(int16_t j, const uint8_t *pPlan, const uint8_t *pTileTab, const uint8_t *pFillTab, tW4Col *pOut) {
+	pOut->clear = W4_RING_ROWS;
+	pOut->tileRows = 0;
+	pOut->tileOffs = 0;
+	pOut->fillFrom = W4_RING_ROWS;
+	pOut->fillBias = 0;
+	if(j < 0 || j >= W4_MAP_COLS) return 1;
+	const uint8_t *pP = pPlan + (uint16_t)j + (uint16_t)j + (uint16_t)j;   // (3 B a column: no multiply)
+	const uint8_t *pT = pTileTab + ((uint16_t)pP[0] << 2), *pF = pFillTab + ((uint16_t)pP[1] << 2);
+	uint16_t uwTop = pP[2], uwRows = pT[2];
+	if(uwTop >= W4_RING_ROWS) return 0;
+	if(uwTop + uwRows > W4_RING_ROWS) uwRows = (uint16_t)(W4_RING_ROWS - uwTop);
+	uint16_t uwFrom = (uint16_t)(uwTop + uwRows);
+	if(uwFrom < W4_RING_ROWS && uwFrom < pF[2]) return 0;   // (the fill's rows above its first stored row are not on the disk)
+	pOut->clear = uwTop;
+	pOut->tileRows = uwRows;
+	pOut->tileOffs = (uint16_t)((pT[0] << 8) | pT[1]);
+	pOut->fillFrom = uwFrom;
+	uint16_t uwFirst = pF[2];
+	pOut->fillBias = (int32_t)(uint16_t)((pF[0] << 8) | pF[1]) - (int32_t)(uint16_t)((uwFirst << 2) + (uwFirst << 1));   // (6 B a row)
+	return 1;
+}
 
 void logicStripNew(int16_t wLo, int16_t wOldLo, uint8_t ubSpan, int16_t *pFrom, int16_t *pTo) {
 	int16_t wFrom = wLo, wTo = (int16_t)(wLo + ubSpan);
@@ -3603,6 +3633,7 @@ static const char *const s_pW2BriefJets[MISSION_COUNT] = {
 };
 
 COLD const char *logicBrief(const tGame *g) {
+	if(g->world == W4_WORLD) return "THE TERRAIN ONLY: NO ENEMIES YET";
 	if(logicIsW3(g)) return g->mission ? "NOT BUILT: PILOT PALETTE" : "A NEST WATCHES EACH LODGE";
 	if(g->world) return logicJetsPossible(g) ? s_pW2BriefJets[g->mission] : s_pW2Brief[g->mission];
 	// the threats this mission starts with (trip 0, this difficulty)
@@ -3681,19 +3712,39 @@ const char *logicRank(uint16_t uwSaved) {
 // SPEC 13.5. The map: the surface height (px above GROUND_Y) at each 16 px joint, a flag a column, the deck's base line a
 // joint (0: none). Between joints the surface is the straight line (the tile's own ragged profile is its art).
 static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
+static uint8_t s_ubFlat;   // world 4's map is in: a column's height is flat across its 16 px (SPEC 14.4, 14.7), not a line between joints
 #define s_pW3H (s_pW3HIn ? s_pW3HIn : g_pW3Height)
 #define s_pW3F (s_pW3FIn ? s_pW3FIn : g_pW3Flags)
 
 void logicW3UseMap(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_t *pCeil) {
+	s_ubFlat = 0;
 	s_pW3HIn = pHeight;
 	s_pW3FIn = pHeight ? pFlags : 0;
 	s_pW3C = pHeight ? pCeil : 0;
 }
 
-uint8_t logicW3Joint(uint16_t uwJoint) { return uwJoint > W3_COLS ? 0 : s_pW3H[uwJoint]; }
+uint8_t logicW3Joint(uint16_t uwJoint) {
+	if(s_ubFlat) return uwJoint >= W4_MAP_COLS ? 0 : s_pW3HIn[uwJoint];   // (world 4: a column)
+	return uwJoint > W3_COLS ? 0 : s_pW3H[uwJoint];
+}
+
+// World 4's mission 10 map in (every world 4 mission start) or out (any other start: world 3's built-in map again; a map a test installed is not kept)
+COLD static void w4MapSet(uint8_t isW4) {
+	if(isW4) {
+		s_pW3HIn = g_pW4M10Height;
+		s_pW3FIn = g_pW4M10Flags;
+		s_pW3C = 0;
+		s_ubFlat = 1;
+	}
+	else if(s_ubFlat) logicW3UseMap(0, 0, 0);
+}
 
 static int16_t w3HeightAt(int16_t x) {
 	if(x < 0) x = 0;
+	if(s_ubFlat) {
+		if(x >= W4_W) x = W4_W - 1;
+		return s_pW3HIn[(uint16_t)x >> 4];
+	}
 	if(x >= W3_W) x = W3_W - 1;
 	uint16_t j = (uint16_t)x >> 4;
 	int16_t a = s_pW3H[j], b = s_pW3H[j + 1];
@@ -3707,13 +3758,13 @@ int16_t logicW3FloorAt(int16_t x) {
 	if(hB > hMax) hMax = hB;
 	// (a joint between the skids can be higher than both)
 	for(int16_t jx = (int16_t)(((x - W3_SKID_HALF) >> 4) + 1); (jx << 4) <= x + W3_SKID_HALF; ++jx) {
-		if(jx >= 0 && jx <= W3_COLS && s_pW3H[jx] > hMax) hMax = s_pW3H[jx];
+		if(jx >= 0 && logicW3Joint((uint16_t)jx) > hMax) hMax = logicW3Joint((uint16_t)jx);
 	}
 	return (int16_t)(GROUND_Y - hMax);
 }
 
 static uint8_t w3PadCol(int16_t x) {
-	if(x < 0 || x >= W3_W) return 0;
+	if(x < 0 || x >= (s_ubFlat ? W4_W : W3_W)) return 0;
 	return (uint8_t)(s_pW3F[(uint16_t)x >> 4] & W3_FLAG_PAD);
 }
 
@@ -3737,8 +3788,9 @@ int16_t logicW3CeilAt(int16_t x) {
 // The body's leading edge xEdge, skids at y, heading bDir (+1 right, -1 left): inside rock whose flank here is a wall
 // (60 degrees or steeper facing the heading)? Gentler flanks carry the chopper up (floorAt lifts the skids), they don't stop it.
 uint8_t logicW3WallAt(int16_t xEdge, int16_t y, int8_t bDir) {
-	if(xEdge < 0 || xEdge >= W3_W) return 0;
+	if(xEdge < 0 || xEdge >= (s_ubFlat ? W4_W : W3_W)) return 0;
 	if(logicW3SurfaceY(xEdge) >= y - 1) return 0;
+	if(s_ubFlat) return 1;   // (world 4: a flank is vertical: rock at the leading edge is a wall)
 	uint16_t j = (uint16_t)xEdge >> 4;
 	int16_t wRise = (int16_t)(bDir > 0 ? s_pW3H[j + 1] - s_pW3H[j] : s_pW3H[j] - s_pW3H[j + 1]);
 	return wRise >= W3_WALL_RISE;
@@ -3770,7 +3822,7 @@ uint8_t logicW3OnBasePad(int16_t x) { return (uint8_t)(x >= W3_PAD_X && x < W3_P
 
 // The chopper's height over the floor under it: the shadow's size, and the world 3 rules (worlds 1 and 2: the ground line)
 int16_t logicAltitude(const tGame *g) {
-	int16_t wFloor = g->world == W3_WORLD ? logicW3FloorAt(g->chop.x) : GROUND_Y;
+	int16_t wFloor = g->world >= W3_WORLD ? logicW3FloorAt(g->chop.x) : GROUND_Y;
 	int16_t wAlt = (int16_t)(wFloor - g->chop.y);
 	return wAlt < 0 ? 0 : wAlt;
 }
@@ -4000,6 +4052,12 @@ __attribute__((noinline)) static void w3WorldUpdate(tGame *g) {
 // The card's map (x / 16: the whole 256 px): the land, the base, the lodges, the pads, the hangar, the chopper
 COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 	uint8_t n = 0;
+	if(g->world == W4_WORLD) {   // (world 4's card until its mission is built: the land, the pad bed, the chopper; 224 columns of the card's 256)
+		pOut[n++] = (tRouteMark){ROUTE_ISLAND, 0, W4_MAP_COLS - 1};
+		pOut[n++] = (tRouteMark){ROUTE_PAD, W4_M10_PAD_COL0, W4_M10_PAD_COL1 - W4_M10_PAD_COL0 + 1};
+		pOut[n++] = (tRouteMark){ROUTE_HERE, (uint8_t)(g->chop.x >> 4), 1};
+		return n;
+	}
 	pOut[n++] = (tRouteMark){ROUTE_ISLAND, 0, ROUTE_W - 1};
 	pOut[n++] = (tRouteMark){ROUTE_HOME, (uint8_t)(W3_PAD_X >> 4), (uint8_t)((W3_HANGAR_X + 64 - W3_PAD_X) >> 4)};
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_BARRACKS, (uint8_t)((g->pBarracks[b].x >> 4) - 3), 7};
