@@ -147,9 +147,22 @@ def packed_size(data):
     return None
 
 
+OLDER = ("world2.bin", "world2x.bin", "world2x5.bin", "world2x6.bin", "world3.bin")   # worlds 2 and 3's data files (SPEC 14.2, v1.50)
+
+
+def older_layout():
+    """worlds 2 and 3's data files live in disk/data/ too: fewer root-directory entries for AROS's boot walk (SPEC 14.2, v1.50)"""
+    main_c = open(os.path.join(root, "src", "main.c"), encoding="utf8").read()
+    for f in OLDER:
+        ok(os.path.exists(os.path.join(root, "disk", "data", f)), "disk/data/%s exists" % f)
+        ok(not os.path.exists(os.path.join(root, "disk", f)), "no flat disk/%s (its header block would be in the floppy's root)" % f)
+        ok(('"data/%s.pk"' % f) in main_c and ('"%s.pk"' % f) not in main_c, "src/main.c loads data/%s.pk" % f)
+
+
 def file_layout(D, S):
     """-> {K: file bytes} and the layout checks that do not need the art: red until the converter writes one file a mission"""
     blobs = {}
+    older_layout()
     ok(not os.path.exists(os.path.join(root, "disk", "world4.bin")), "no disk/world4.bin (114,880 B cannot load into the 69,832 B arena as one file)")
     ok(not any(k.endswith("_START") and k.startswith("WORLD4_") for k in D) and "WORLD4_BYTES" not in D, "the header has no whole-world offsets (WORLD4_Mxx_START, WORLD4_BYTES)")
     ok(D.get("WORLD4_ARENA_BYTES") == ARENA, "header states the arena it was sized for", "(%s)" % D.get("WORLD4_ARENA_BYTES"))

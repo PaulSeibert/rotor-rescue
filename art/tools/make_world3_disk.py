@@ -341,7 +341,7 @@ def main(argv):
     L = load_art(art)
     ter, objects = pilot_terrain(art)
     blob, offs, facts = build_world(art, L, ter)
-    files = {os.path.join("disk", "world3.bin"): blob,
+    files = {os.path.join("disk", "data", "world3.bin"): blob,
              os.path.join("src", "world3_art.h"): header(L, world_header(offs, facts, L)).encode(),
              os.path.join("src", "world3_map.h"): map_header(ter, objects, L).encode()}
     stale = False

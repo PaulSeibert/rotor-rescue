@@ -3938,7 +3938,7 @@ __attribute__((noinline, optimize("Os"))) static void missionSetRead(UBYTE ubMis
 	s_ulW2MBytes = ubMission == 1 ? WORLD2M5_BYTES : WORLD2M6_BYTES;
 	s_pW2M = memAllocChipClear(s_ulW2MBytes);
 	CHIP_CHECK(s_pW2M, "the mission's BOBs");
-	if(agkLoadFile(ubMission == 1 ? "world2x5.bin.pk" : "world2x6.bin.pk", s_pW2M, s_ulW2MBytes) != s_ulW2MBytes) agkPrint("AGK ERR world2 mission art missing\n");
+	if(agkLoadFile(ubMission == 1 ? "data/world2x5.bin.pk" : "data/world2x6.bin.pk", s_pW2M, s_ulW2MBytes) != s_ulW2MBytes) agkPrint("AGK ERR world2 mission art missing\n");
 	bobsBindMission(ubMission);
 	s_ubMPart = ubMission;
 }
@@ -3977,7 +3977,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 		for(UBYTE b = 0; b < 2; ++b) { s_pSinkBar[b] = 0; sinkBarDraw(s_pRadarArea[b].pD, 0, 0); }   // (no freighter's bar in the other worlds' HUD)
 	}
 	if(ubWorld == W3_WORLD) {
-		if(agkLoadFile("world3.bin.pk", pArena, WORLD3_BYTES) != WORLD3_BYTES) agkPrint("AGK ERR world3 art missing\n");
+		if(agkLoadFile("data/world3.bin.pk", pArena, WORLD3_BYTES) != WORLD3_BYTES) agkPrint("AGK ERR world3 art missing\n");
 		s_pW3Grad = (UWORD *)(pArena + WORLD3_GRAD_OFFS);
 		world3Gradients();
 		ULONG *pRing = (ULONG *)(pArena + WORLD3_RING_OFFS);   // (the ring is in the arena: cleared, the strip draws into it)
@@ -4008,8 +4008,8 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 			s_pW2X = memAllocChipClear(WORLD2X_BYTES);
 			CHIP_CHECK(s_pW2X, "world 2's slice 2 BOBs");
 		}
-		if(agkLoadFile("world2x.bin.pk", s_pW2X, WORLD2X_BYTES) != WORLD2X_BYTES) agkPrint("AGK ERR world2x art missing\n");
-		if(agkLoadFile("world2.bin.pk", pArena, WORLD2_BYTES) != WORLD2_BYTES) agkPrint("AGK ERR world2 art missing\n");
+		if(agkLoadFile("data/world2x.bin.pk", s_pW2X, WORLD2X_BYTES) != WORLD2X_BYTES) agkPrint("AGK ERR world2x art missing\n");
+		if(agkLoadFile("data/world2.bin.pk", pArena, WORLD2_BYTES) != WORLD2_BYTES) agkPrint("AGK ERR world2 art missing\n");
 		s_pCloudsBm = &s_sW2Clouds;
 		s_pFarBm = &s_sW2Far;
 		s_wStripFirst = -100;   // (a jump: the span drawn again)
