@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Do disk/world4_m10.bin, _m11, _m12 hold the art? (SPEC 14; the unit-style proof, no emulator.)
+"""Do disk/data/w4_m10.bin, w4_m11.bin, w4_m12.bin hold the art? (SPEC 14; the unit-style proof, no emulator.)
 
-Reads ONLY the per-mission files disk/world4_m10.bin, world4_m11.bin, world4_m12.bin (one block each, the whole file loads into the world
+Reads ONLY the per-mission files disk/data/w4_m10.bin, w4_m11.bin, w4_m12.bin (one block each, the whole file loads into the world
 arena at the mission card; SPEC 14.2, v1.49) and the offsets in src/world4_art.h / src/world4_mNN_map.h, rebuilds each mission's terrain strip the way the engine will
 (a ring of 22 columns of 16 px; a column is three blits: clear above the tile, the tile, the fill below), and compares it with the art pass's own
 raster (`art/world4/tools/w4city.City`, the style pass's maps), pixel for pixel:
@@ -156,9 +156,10 @@ def file_layout(D, S):
     for spec in M.MISSION_SPECS:
         key = spec[0]
         K = key.upper()
-        name = "world4_%s.bin" % key
-        path = os.path.join(root, "disk", name)
-        ok(os.path.exists(path), "%s exists" % name)
+        name = "data/w4_%s.bin" % key        # a subdirectory of disk/: its own directory on the floppy (SPEC 14.2, AROS walks the root at boot)
+        path = os.path.join(root, "disk", "data", "w4_%s.bin" % key)
+        ok(os.path.exists(path), "disk/%s exists" % name)
+        ok(not os.path.exists(os.path.join(root, "disk", "world4_%s.bin" % key)), "%s: no flat disk/world4_%s.bin (it would put a header block in the floppy's root)" % (key, key))
         if not os.path.exists(path):
             continue
         blob = open(path, "rb").read()
