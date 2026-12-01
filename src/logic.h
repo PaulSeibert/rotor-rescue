@@ -743,6 +743,7 @@ uint8_t logicPatrolTell(const tGame *g);
 #define PAD_Y (GROUND_Y - 2) // a pad's slab, its top row (the skids rest on the second row below)
 // Water (world 2): x is over open sea, not an island
 uint8_t logicOnWater(int16_t x);
+uint8_t logicW4OnWater(int16_t x);   // world 4 mission 10: the column under x is open water (W4_F_WATER; the pier, ship and boats are not): a soft stop and a splash (SPEC 14.17)
 // The island whose pad x is over (the pad's width by skill, TOLERANCE px outside its edge), or
 // 0xFF: the base island is W2_BASE_ISLAND
 uint8_t logicPadAt(const tGame *g, int16_t x);

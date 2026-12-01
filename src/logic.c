@@ -1451,7 +1451,7 @@ void logicChopperUpdate(tGame *g, const tInput *pIn) {
 		}
 	}
 
-	if(g->wet && (c->y < GROUND_Y - 6 || !logicOnWater(c->x))) g->wet = 0;
+	if(g->wet && (c->y < GROUND_Y - 6 || !(g->world == W4_WORLD ? logicW4OnWater(c->x) : logicOnWater(c->x)))) g->wet = 0;
 
 	// the head-on strafe's lean follows the speed (slight from 0.75 px/frame, full from 1.75), a pose
 	// every LEAN_STEP_FRAMES: eased in and out, no pose skipped, never a snap from one side to the other
@@ -3805,6 +3805,12 @@ COLD static void w4MapSet(uint8_t isW4, uint8_t isPlain) {
 	else if(s_ubFlat) logicW3UseMap(0, 0, 0);
 }
 
+// World 4's open water (the crossing, SPEC 14.17): the column's flag, the map's own (the plain level's flag table has the same bits)
+COLD uint8_t logicW4OnWater(int16_t x) {
+	if(x < 0 || x >= W4_W) return 0;
+	return (uint8_t)((s_pW3FIn ? s_pW3FIn : g_pW4M10Flags)[(uint16_t)x >> 4] & W4_F_WATER);
+}
+
 // World 4's reading, out of line and behind one byte: the world 3 functions below keep their text, and their inlining, as they were (SPEC 14.7)
 __attribute__((noinline, optimize("Os"))) static int16_t w4HeightAt(int16_t x) {
 	if(x < 0) x = 0;
@@ -4329,6 +4335,11 @@ __attribute__((noinline)) static void w3ChopperTerrain(tGame *g, int16_t wPrevX)
 		c->y = (int16_t)(c->y + 3 > wCeil ? wCeil : c->y + 3);
 		c->fy = 0;
 		if(c->vy < 0) c->vy = 0;
+	}
+	if(g->world == W4_WORLD && !g->wet && c->y >= GROUND_Y && logicW4OnWater(c->x)) {   // (the crossing's water: a soft stop and one splash a touch, as World 2's sea; the floor clamp follows, SPEC 14.17)
+		g->wet = 1;
+		g->splashX = c->x;
+		g->events2 |= EV2_SPLASH;
 	}
 }
 

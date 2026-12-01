@@ -8004,6 +8004,51 @@ static void testW4VolleyHitsTheOneWhoStays(void) {
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------- the water crossing (SPEC 14.17)
+static void testW4WaterIsASoftStop(void) {
+	// the map's open water: columns flagged W4_F_WATER (0-3, 9-14, 20-23, 26-32); the pier, the ship and the boats are not
+	CHECK(logicW4OnWater(0) && logicW4OnWater(3 * 16 + 15) && !logicW4OnWater(4 * 16) && logicW4OnWater(9 * 16));
+	CHECK(logicW4OnWater(12 * 16 + 8) && !logicW4OnWater(15 * 16) && !logicW4OnWater(19 * 16 + 15) && logicW4OnWater(20 * 16));
+	CHECK(!logicW4OnWater(24 * 16) && logicW4OnWater(26 * 16) && logicW4OnWater(32 * 16 + 15) && !logicW4OnWater(33 * 16));
+	CHECK(!logicW4OnWater(W4_M10_START_X) && !logicW4OnWater(-5) && !logicW4OnWater(W4_W + 40));
+	w4Game();
+	g.ghost = 0;
+	flyAt(12 * 16 + 8, 160);
+	int lives = g.lives, nSplash = 0, nFrames = 0;
+	tInput down = NONE;
+	down.dy = 1;
+	for(int f = 0; f < 90; ++f) {
+		step(down, 1);
+		if(g.events2 & EV2_SPLASH) { ++nSplash; ++nFrames; }
+	}
+	CHECK(nSplash == 1);                                       // one splash a touch
+	CHECK(g.wet && g.splashX == g.chop.x && g.splashTimer == 0);   // (no splash picture in world 4: the art is World 2's)
+	CHECK(g.chop.y == GROUND_Y && !g.chop.landed && g.chop.alive && g.lives == lives);   // a soft stop: no landing, no damage
+	tInput up = NONE;
+	up.dy = -1;
+	step(up, 12);                                              // lifted off: dry again
+	CHECK(!g.wet);
+	step(down, 60);                                            // and a second touch is a second splash
+	CHECK(g.wet);
+	// a pier is no water: the skids rest on it without a splash
+	flyAt(16 * 16 + 8, 160);
+	g.wet = 0;
+	g.events2 = 0;
+	nSplash = 0;
+	for(int f = 0; f < 90; ++f) { step(down, 1); nSplash += (g.events2 & EV2_SPLASH) != 0; }
+	CHECK(nSplash == 0 && !g.wet);
+	// the dry land: no splash either (the quay, columns 34-36)
+	flyAt(35 * 16 + 8, 160);
+	nSplash = 0;
+	for(int f = 0; f < 90; ++f) { step(down, 1); nSplash += (g.events2 & EV2_SPLASH) != 0; }
+	CHECK(nSplash == 0 && !g.wet);
+	// World 2's sea keeps its rule: the sea is water everywhere but the islands
+	logicInit(&g);
+	logicStartAt(&g, 1, 0);
+	step(NONE, INTRO_FRAMES + 1);
+	CHECK(logicOnWater(g_pIslands[0].x1 + 40) && !logicOnWater((g_pIslands[0].x0 + g_pIslands[0].x1) / 2));
+}
+
 int main(void) {
 	testW4TowersTable();
 	testW4PeopleSites();
@@ -8026,6 +8071,7 @@ int main(void) {
 	testW4NestShotDownAndScore();
 	testW4NestDraw();
 	testW4VolleyHitsTheOneWhoStays();
+	testW4WaterIsASoftStop();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();
