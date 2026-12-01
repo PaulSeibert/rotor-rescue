@@ -115,6 +115,16 @@ def load_towers():
 TOWERS = load_towers()
 
 
+def load_sites():
+    """g_pW4M10Sites of src/logic.c: the first column of each penthouse roof (SPEC 14.15); a site's penthouse and pad BOBs stand in the 104 px from there."""
+    src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
+    m = re.search(r"g_pW4M10Sites\[\w+\] = \{(.*?)\};", src, re.S)
+    return [int(v) for v in re.findall(r"\{(\d+)\}", m.group(1))]
+
+
+SITES = load_sites()
+
+
 def place(frame, cam):
     """logicW4BeamPlace: per slot the base x0 on the screen (tower x - camera) of the tower in view, or None where the beam is hidden (its centre, the axis at half
     its length, more than 12 px outside the window); and the hidden mask (bit b = beam b)."""
@@ -505,6 +515,9 @@ def main(argv):
             c = tuple(int(v) for v in hz[yy, xx])
             if c in wcols or c in chop:
                 bad[yy, xx] = False
+        for col in SITES:   # a penthouse and its pad bed (BOBs, 104 px from the roof's first column) stand over the terrain's empty rows: not the haze's
+            x0 = col * 16 - cam
+            bad[:, max(0, x0):max(0, min(320, x0 + 104))] = False
         ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines: %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
         # the wisps
         img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, A_LINES, cam)
