@@ -534,6 +534,8 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
+	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
+	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
@@ -1167,6 +1169,7 @@ typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
 const tW4Site *logicW4Site(uint8_t i);
+void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);
 // Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).

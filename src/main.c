@@ -1270,6 +1270,7 @@ __attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   
 	if(ubMode != 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
 	s_ubW4NoBeams = ubMode == 0;   // (the world 4 load turns the beams on by itself, SPEC 14.13, unless this asked for none)
 	if(!ubMode) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
+	logicW4Plain(&s_sGame, !ubMode);   // (Ctrl+L, W, H: the plain level of jobs 2-3 stays the bare terrain, SPEC 14.15; B and D: the mission with its people)
 	logicStartAt(&s_sGame, W4_WORLD, 0);
 	agkState("start world", W4_WORLD + 1);
 	agkState("mission", W4_WORLD * MISSION_COUNT + 1);
@@ -2576,7 +2577,7 @@ __attribute__((noinline, optimize("Os"))) static void padCompose(void) {
 // same chip and the same templates (worldLoad: after the world's art is in the block)
 __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	s_ubBobBms = 2 * BOB_W1_FIRST;
-	UBYTE b0, b1;
+	UBYTE b0, b1, isPad = ubWorld == W3_WORLD;   // (the pad's templates: world 3's, and world 4's with its people)
 	if(ubWorld == W3_WORLD) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
 		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
@@ -2589,7 +2590,9 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		b1 = BOB_TYPES;
 	}
 	else if(ubWorld == W4_WORLD) {
-		// (SPEC 14.15: the penthouse, in the lodge's slot and plain like it, and the pad; no mask)
+		// (SPEC 14.15: the penthouse, in the lodge's slot and plain like it, and the pad; no mask. The plain level, Ctrl+L, W, H, draws none and keeps its
+		// card as it was: the templates cost the world's load picture 4-9 points, and tests/w4sky.agk and w4strip.agk hold that picture to 65 and 64)
+		if(s_ubW4NoBeams) { b0 = b1 = BOB_TYPES; goto bound; }
 		g_pBobW[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_W;
 		g_pBobH[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_H;
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
@@ -2597,6 +2600,7 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
+		isPad = 1;
 	}
 	else if(ubWorld) {
 		BOB_W2(BOB_W2_BARRACKS, W2_BARRACKS);
@@ -2625,9 +2629,10 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		b0 = BOB_W1_FIRST;
 		b1 = BOB_W2_FIRST;
 	}
+bound:;
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
-	if(ubWorld >= W3_WORLD) t = bobFill(BOB_PAD64, t);
+	if(isPad) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
 	if(ubWorld) s_ubTplMission = t;
 	if(s_ubDiskArtLoaded) bobsCrop(b0, b1);   // (the art is in the block: at boot diskArtLoad crops them)

@@ -376,7 +376,7 @@ COLD void logicChopperRespawn(tGame *g) {
 // keeps its slot whether it is there or not (a lower skill leaves the slot empty).
 COLD static void padsSet(tGame *g);
 COLD static void w3Place(tGame *g);
-COLD static void w4MapSet(uint8_t isW4);
+COLD static void w4MapSet(uint8_t isW4, uint8_t isPlain);
 COLD static void w3Respawn(tGame *g);
 static void w3WorldUpdate(tGame *g);
 COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut);
@@ -416,15 +416,38 @@ COLD static void boatsPlace(tGame *g) {
 	}
 }
 
+static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
 static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
 COLD uint8_t logicW4SiteCount(void) { return BARRACKS_COUNT; }
 COLD const tW4Site *logicW4Site(uint8_t i) { return &g_pW4M10Sites[i]; }
-static uint8_t s_pW4Flags[W4_MAP_COLS];   // (the map's flags and the sites' pad beds: bss)
+static const uint8_t g_pW4M10FlagsP[W4_MAP_COLS] = {   // g_pW4M10Flags plus W4_F_PAD on the right three columns of each site (the test checks it against the sites; a loop over the map at the world load cost 10 points of that picture)
+	2, 2, 2, 2, 32, 32, 32, 32, 32, 2, 2, 2, 2, 2, 2, 4,
+	4, 4, 4, 4, 2, 2, 2, 2, 64, 64, 2, 2, 2, 2, 2, 2,
+	2, 128, 0, 0, 0, 128, 0, 0, 128, 128, 0, 0, 0, 1, 1, 1,
+	128, 0, 0, 0, 0, 128, 0, 0, 0, 0, 0, 128, 128, 0, 0, 0,
+	128, 0, 0, 0, 0, 128, 0, 0, 0, 0, 128, 0, 0, 0, 0, 0,
+	0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+	0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0,
+};
+
+// The plain level: no penthouse, pad bed or roof (jobs 2-3's levels stay the bare terrain they were: the barracks and people are as the engine always had them there)
+COLD static void w4Strip(tGame *g) {
+	g->w4People = 0;
+	s_pW3FIn = g_pW4M10Flags;
+}
 
 COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->mission = ubMission;
 	g->beamTest = 0;
-	w4MapSet(g->world == W4_WORLD);   // (world 4's flat map in, or out again: before the chopper is placed on it)
+	g->w4People = g->world == W4_WORLD && !g->w4Plain;
+	w4MapSet(g->world == W4_WORLD, g->w4Plain);   // (world 4's flat map in, or out again: before the chopper is placed on it)
 	g->trip = 0;
 	g->tankKills = 0;
 	g->quotaMsg = 0;
@@ -443,12 +466,13 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 		g->pBarracks[b].released = 0;
 		g->pBarracks[b].timer = 0;
 	}
-	if(g->world == W4_WORLD) {   // (SPEC 14.15: the penthouse's centre, and the roof's centre for the people to wander about)
+	if(g->world == W4_WORLD && !g->w4Plain) {   // (SPEC 14.15: the penthouse's centre, and the roof's centre for the people to wander about)
 		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 			g->pBarracks[b].x = (int16_t)(g_pW4M10Sites[b].col * 16 + 24);
 			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
 		}
 	}
+	else if(g->world != W4_WORLD) g->w4Plain = 0;
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -465,6 +489,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 		pD->hp = 0;
 		pD->released = HOSTAGES_PER_BARRACKS;
 	}
+	if(g->w4Plain) w4Strip(g);   // (the plain level: no roof or pad bed)
 	for(uint8_t i = 0; i < HOSTAGE_COUNT; ++i) {
 		tHostage *h = &g->pHostages[i];
 		h->home = (int8_t)(i / HOSTAGES_PER_BARRACKS);
@@ -512,6 +537,13 @@ COLD void logicStartGame(tGame *g) {
 
 // The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
 // pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
+COLD void logicW4Plain(tGame *g, uint8_t ubOn) {
+	g->w4Plain = ubOn;
+	if(g->world != W4_WORLD) return;
+	if(ubOn) w4Strip(g);
+	else { g->w4People = 1; s_pW3FIn = g_pW4M10FlagsP; }
+}
+
 COLD void logicBeamLevel(tGame *g) {
 	g->beamTest = 1;
 	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) g->nestHp[i] = 0;
@@ -3733,7 +3765,6 @@ const char *logicRank(uint16_t uwSaved) {
 // ------------------------------------------------------ world 3's terrain ---
 // SPEC 13.5. The map: the surface height (px above GROUND_Y) at each 16 px joint, a flag a column, the deck's base line a
 // joint (0: none). Between joints the surface is the straight line (the tile's own ragged profile is its art).
-static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
 static uint8_t s_ubFlat;   // world 4's map is in: a column's height is flat across its 16 px (SPEC 14.4, 14.7), not a line between joints
 #define s_pW3H (s_pW3HIn ? s_pW3HIn : g_pW3Height)
 #define s_pW3F (s_pW3FIn ? s_pW3FIn : g_pW3Flags)
@@ -3751,13 +3782,10 @@ uint8_t logicW3Joint(uint16_t uwJoint) {
 }
 
 // World 4's mission 10 map in (every world 4 mission start) or out (any other start: world 3's built-in map again; a map a test installed is not kept)
-COLD static void w4MapSet(uint8_t isW4) {
+COLD static void w4MapSet(uint8_t isW4, uint8_t isPlain) {
 	if(isW4) {
-		for(uint8_t j = 0; j < W4_MAP_COLS; ++j) s_pW4Flags[j] = g_pW4M10Flags[j];
-		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b)
-			for(uint8_t c = 3; c < 6; ++c) s_pW4Flags[g_pW4M10Sites[b].col + c] |= W4_F_PAD;   // (the right three columns of a site's roof)
 		s_pW3HIn = g_pW4M10Height;
-		s_pW3FIn = s_pW4Flags;
+		s_pW3FIn = isPlain ? g_pW4M10Flags : g_pW4M10FlagsP;
 		s_pW3C = 0;
 		s_ubFlat = 1;
 	}
@@ -3877,7 +3905,7 @@ uint8_t logicNestTell(const tGame *g) { return s_pNestTell[g->difficulty]; }
 // The skids' floor in world 3: the terrain's, or a lodge's or the hangar's roof when it is higher (a roof is a floor to stop on, not a landing)
 static int16_t w3Roofs(const tGame *g, int16_t x, int16_t wF, uint8_t *pIsGround) {
 	if(g->beamTest) {   // (the beam level has no buildings; world 4's penthouses are floors to stop on, 32 px either way of their centre: the pad bed starts at 24)
-		if(g->world != W4_WORLD) return wF;
+		if(!g->w4People) return wF;
 		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 			if(absw((int16_t)(x - g->pBarracks[b].x)) < 32) {
 				int16_t wY = (int16_t)(logicW3SurfaceY(g->pBarracks[b].x) - W3_LODGE_ROOF);
@@ -4125,7 +4153,7 @@ COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 	int16_t cam = g->cam;
 	if(g->beamTest) {   // (the beam level: nothing but the terrain, and in world 4 the penthouses and their pads that are in the window, SPEC 14.15)
-		if(g->world != W4_WORLD) return n;
+		if(!g->w4People) return n;
 		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 			int16_t sx = (int16_t)(g_pW4M10Sites[b].col * 16 - cam);
 			if(sx > SCREEN_W - 8 || sx < 8 - 104) continue;   // (less than 8 px of the roof and its pad on screen: not drawn)

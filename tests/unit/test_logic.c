@@ -7524,6 +7524,22 @@ static void testW4PeopleSites(void) {
 	}
 }
 
+// the pad-bed flags table the engine reads (g_pW4M10FlagsP) is the map's flags with the right three columns of each site's roof added
+static void testW4PeopleFlagsTable(void) {
+	w4Game();
+	for(int c = 0; c < W4_MAP_COLS; ++c) {
+		int iSite = 0;
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) if(c >= logicW4Site(b)->col + 3 && c <= logicW4Site(b)->col + 5) iSite = 1;
+		int iWant = iSite || (g_pW4M10Flags[c] & W4_F_PAD);                  // a pad column is the map's own or a site's bed
+		CHECK(logicW3IsPad((int16_t)(c * 16 + 8)) == 0 || iWant);              // (a single column is never a landing: both skids must be on the bed, so only the beds' middles are)
+	}
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+		int16_t xb = (int16_t)(logicW4Site(b)->col * 16 + 48);                // the bed's left edge: the skids are x - 10 and x + 10, both inside the three columns from +34 to +61 of the penthouse's centre
+		CHECK(logicW3IsPad((int16_t)(xb + 24)) && !logicW3IsPad((int16_t)(xb + 8)) && !logicW3IsPad((int16_t)(xb + 40)));
+		CHECK(logicW3IsPad((int16_t)(xb + 10)) && logicW3IsPad((int16_t)(xb + 37)) && !logicW3IsPad((int16_t)(xb + 9)) && !logicW3IsPad((int16_t)(xb + 38)));
+	}
+}
+
 static void testW4PeopleStart(void) {
 	w4Game();
 	CHECK(g.world == W4_WORLD && g.state == GS_PLAY);
@@ -7647,6 +7663,29 @@ static void testW4PeopleOpen(void) {
 	CHECK(!g.pShots[1].active && g.pBarracks[3].hp == 0);
 }
 
+// Ctrl+L, W, H (jobs 2-3's plain level) stays bare: no BOB, no roof, no pad bed, nothing to shoot
+static void testW4PeopleNoPeopleLevel(void) {
+	w4Game();
+	logicW4Plain(&g, 1);
+	CHECK(!g.w4People);
+	tDraw d[DRAW_MAX];
+	for(int b = 0; b < BARRACKS_COUNT; ++b) {
+		int16_t x0 = (int16_t)(logicW4Site((uint8_t)b)->col * 16);
+		CHECK(!logicW3IsPad((int16_t)(x0 + 72)));
+		g.cam = (int16_t)(x0 - 100);
+		uint8_t n = logicDraw(&g, d);
+		for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W3_LODGE && d[i].bob != BOB_PAD64 && d[i].bob != BOB_HOSTAGE);
+		m7Hold((int16_t)(x0 + 24), (int16_t)(logicW3SurfaceY((int16_t)(x0 + 24)) - 40), g.cam);
+		for(int f = 0; f < 80; ++f) { g.cam = (int16_t)(x0 - 100); step((tInput){.dy = 1}, 1); }
+		CHECK(g.chop.y == logicW3SurfaceY((int16_t)(x0 + 24)));                     // no roof to stop on
+	}
+	logicStartAt(&g, W4_WORLD, 0);                                                 // the world load restarts the mission: still plain
+	CHECK(!g.w4People && !logicW3IsPad((int16_t)(logicW4Site(0)->col * 16 + 72)));
+	logicW4Plain(&g, 0);
+	logicStartAt(&g, W4_WORLD, 0);                                                 // B / D: the people are back
+	CHECK(g.w4People && logicW3IsPad((int16_t)(logicW4Site(0)->col * 16 + 72)));
+}
+
 // the picture: only what is in the window; the pad then the penthouse; people on the roof's surface
 static void testW4PeopleDraw(void) {
 	w4Game();
@@ -7681,12 +7720,14 @@ static void testW4PeopleDraw(void) {
 int main(void) {
 	testW4TowersTable();
 	testW4PeopleSites();
+	testW4PeopleFlagsTable();
 	testW4PeopleStart();
 	testW4PeopleRescueLoop();
 	testW4PeopleStayOnRoof();
 	testW4PeopleRoofsAndNoHangar();
 	testW4PeopleOpen();
 	testW4PeopleDraw();
+	testW4PeopleNoPeopleLevel();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();
