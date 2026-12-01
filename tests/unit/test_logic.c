@@ -7213,7 +7213,7 @@ static void testW4WorldStartsOnItsPad(void) {
 	CHECK(logicIsW3(&g));                                    // the world 3 engine runs it
 	CHECK(logicWorldW(&g) == W4_W && W4_W == W4_MAP_W);
 	CHECK(g.beamTest);                                       // stripped: no pads, lodges, hangar, roofs or radar strip
-	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
+	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(i ? !g.nestHp[i] : g.nestHp[i] == NEST_HP);   // (the crane's nest, SPEC 14.17: the one nest of world 4)
 	step(NONE, INTRO_FRAMES + 1);
 	CHECK(g.state == GS_PLAY && g.chop.alive && g.chop.landed);
 	CHECK(g.chop.x == W4_M10_START_X);
@@ -7553,7 +7553,7 @@ static void testW4PeopleStart(void) {
 	for(int i = 0; i < HOSTAGE_COUNT; ++i) CHECK(g.pHostages[i].home == i / HOSTAGES_PER_BARRACKS && g.pHostages[i].state == HS_INSIDE);
 	CHECK(logicW3IsPad(W4_M10_START_X) && logicW3OnBasePad(W4_M10_START_X));
 	CHECK(logicHangarX(&g) == W4_M10_HANGAR_X && W4_M10_HANGAR_X == (W4_M10_PAD_COL1 + 1) * 16);
-	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);                  // no nest: 6c
+	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(i ? !g.nestHp[i] : g.nestHp[i] == NEST_HP);   // the crane's nest (SPEC 14.17), no other
 	logicStartAt(&g, W3_WORLD, 0);                                            // another world: its own map, no site pads
 	CHECK(!logicW3IsPad((int16_t)(logicW4Site(0)->col * 16 + 72)) || g.world == W3_WORLD);
 }
@@ -7783,7 +7783,8 @@ static void testW4LitTimeline(void) {
 }
 
 static void testW4LitVolleyNeedsTheNest(void) {
-	w4Game();                                       // no nest alive: the flare pops and nobody fires
+	w4Game();
+	g.nestHp[0] = 0;                                // no nest alive: the flare pops and nobody fires
 	flyAt(1000, 120);
 	logicLitStart(&g);
 	for(int f = 0; f < LIT_FLARE_DELAY + 40; ++f) { logicLitUpdate(&g); CHECK(!g.pFlak[0].active && !g.pFlak[1].active); }
@@ -7892,6 +7893,117 @@ static void testW4TowerDraw(void) {
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
 }
 
+// ---------------------------------------------------------------------------------------------------------- the crane's AA nest (SPEC 14.17)
+static void testW4NestOnTheCrane(void) {
+	w4Game();
+	CHECK(g.nestHp[0] == NEST_HP);
+	for(int i = 1; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);                 // one nest in the level
+	int16_t cx = logicW3NestCx(0), top = logicW3NestTop(0);
+	CHECK(cx == W4_CRANE_X + 26 + NEST_W_PX / 2);                             // the crane's right edge
+	int16_t craneTop = (int16_t)(logicW3SurfaceY(W4_CRANE_X + 28) - 84);
+	CHECK(top == logicW3SurfaceY(cx) - NEST_H_PX);                            // without the crane's BOB (the default): on the quay roof
+	logicW4Towers(&g, 1);
+	CHECK(logicW3NestTop(0) == craneTop - 10);                                // with it: on the counterweight deck, row 14 of the 84: the nest (24 high) stands on it
+	logicW4Towers(&g, 0);
+	CHECK(logicW3NestTop(0) == top);
+	// the crane's feet on level ground: its three columns have one height; the bed is no pad
+	int c0 = W4_CRANE_X / 16 + 1, c1 = (W4_CRANE_X + 56 - 1) / 16;
+	for(int c = c0; c <= c1 - 1; ++c) CHECK(w4H(c) == w4H(c0));
+	CHECK(!logicW3IsPad((int16_t)(W4_CRANE_X + 28)));
+	// no site's picture holds the crane or the nest: 8 px of either on screen while the chopper is on a site's bed (its window is 320 px)
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+		int16_t padCx = (int16_t)(g.pBarracks[b].x + 48);
+		for(int dx = 24; dx <= 61; ++dx) {                                      // a landing is 34-61 px right of the penthouse's centre: the whole range
+			int16_t camLo = (int16_t)(g.pBarracks[b].x + dx - SCREEN_W / 2);    // the camera centres the chopper (clamped only at the map's ends)
+			if(camLo < 0) camLo = 0;
+			CHECK(W4_CRANE_X - camLo >= SCREEN_W - 7 || W4_CRANE_X + 56 - camLo <= 7);
+		}
+		(void)padCx;
+	}
+	CHECK(!g.nestHp[0] == 0);
+	logicW4Plain(&g, 1);                                                        // the plain level: no nest
+	CHECK(!g.nestHp[0]);
+	logicW4Plain(&g, 0);
+	CHECK(g.nestHp[0] == NEST_HP);
+	logicStartAt(&g, W3_WORLD, 0);                                              // World 3 keeps its own nests
+	CHECK(logicW3NestCx(1) == 833 + NEST_W_PX / 2);
+	CHECK(logicW3NestTop(1) == logicW3SurfaceY(833 + NEST_W_PX / 2) - NEST_H_PX);
+}
+
+static void testW4NestShotDownAndScore(void) {
+	w4Game();
+	g.nestCool[0] = 250;
+	flyAt(1013, 120);
+	uint32_t s0 = g.score;
+	int16_t cx = logicW3NestCx(0), cy = (int16_t)(logicW3NestTop(0) + NEST_H_PX / 2);
+	for(int k = 0; k < 3; ++k) {                                                // three cannon hits kill it (World 3's nest), a bomb on the ground cannot reach the deck
+		CHECK(g.nestHp[0] == NEST_HP - k);
+		m7Cannon(cx, cy);
+	}
+	CHECK(g.nestHp[0] == 0);
+	CHECK(g.score == s0 + NEST_SCORE);                                          // no site: no zone bonus
+	CHECK(g.siteClear == 0);
+}
+
+static void testW4NestDraw(void) {
+	w4Game();
+	tDraw d[DRAW_MAX];
+	g.cam = (int16_t)(W4_CRANE_X - 100);
+	uint8_t n = logicDraw(&g, d);
+	int iC = -1, iN = -1;
+	for(uint8_t i = 0; i < n; ++i) { CHECK(d[i].bob != BOB_W4_CRANE); if(d[i].bob == BOB_W3_NEST) iN = i; }   // (the crane's BOB is off by default)
+	CHECK(iN >= 0 && d[iN].x == 100 + 26 && d[iN].y == logicW3SurfaceY(W4_CRANE_X + 26 + NEST_W_PX / 2) - NEST_H_PX);
+	logicW4Towers(&g, 1);
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) { if(d[i].bob == BOB_W4_CRANE) iC = i; if(d[i].bob == BOB_W3_NEST) iN = i; }
+	CHECK(iC >= 0 && iN >= 0 && iC < iN);                                       // the crane first, the nest on it
+	CHECK(d[iC].x == 100 && d[iC].y == logicW3SurfaceY(W4_CRANE_X + 28) - 84);
+	CHECK(d[iN].x == 100 + 26 && d[iN].y == logicW3NestTop(0) && d[iN].frame == 0);
+	g.nestTell[0] = 5;
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_NEST) CHECK(d[i].frame == 1);
+	g.nestHp[0] = 0;                                                            // shot down: the crane stays, the nest goes
+	n = logicDraw(&g, d);
+	iC = iN = 0;
+	for(uint8_t i = 0; i < n; ++i) { iC += d[i].bob == BOB_W4_CRANE; iN += d[i].bob == BOB_W3_NEST; }
+	CHECK(iC == 1 && iN == 0);
+	g.cam = 0;                                                                  // far off: not drawn
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_CRANE);
+	// 8 px of the crane in the window or it is not drawn: 7 px in at the right, 8, 7 px in at the left, 8
+	logicW4Towers(&g, 1);
+	static const int dxc[4] = {SCREEN_W - 7, SCREEN_W - 8, 7 - 56, 8 - 56};
+	for(int k = 0; k < 4; ++k) {
+		g.cam = (int16_t)(W4_CRANE_X - dxc[k]);
+		n = logicDraw(&g, d);
+		int iSeen = 0;
+		for(uint8_t i = 0; i < n; ++i) iSeen += d[i].bob == BOB_W4_CRANE;
+		CHECK(iSeen == (k == 1 || k == 3));
+	}
+	// the plain level, as a start: no nest
+	logicW4Plain(&g, 1);
+	logicStartAt(&g, W4_WORLD, 0);
+	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
+}
+
+// The volley end to end: a lock, the flare, the nest's puffs on the lit position and the chopper that stayed is hit, the one that left is not
+static void testW4VolleyHitsTheOneWhoStays(void) {
+	for(int stay = 0; stay < 2; ++stay) {
+		w4Game();
+		g.ghost = 0;
+		flyAt(2500, 100);                                                        // far from the nest (no ordinary flak: out of its sight)
+		logicLitStart(&g);
+		tInput in = NONE;
+		for(int f = 0; f < LIT_FLARE_DELAY - 1; ++f) step(in, 1);
+		in.dx = (int8_t)(stay ? 0 : 1);
+		for(int f = 0; f < 100; ++f) {
+			step(in, 1);
+			if(!stay && g.chop.x > 2500 + 90) in.dx = 0;                          // out of the 18 px puffs, then hovering
+		}
+		CHECK(g.chop.alive && g.chop.damaged == stay);   // the one that stayed in the puffs is hit (the first hit damages, the second would destroy), the one that left is not
+	}
+}
+
 int main(void) {
 	testW4TowersTable();
 	testW4PeopleSites();
@@ -7910,6 +8022,10 @@ int main(void) {
 	testW4LitWorldRules();
 	testW4LitFlareDraw();
 	testW4TowerDraw();
+	testW4NestOnTheCrane();
+	testW4NestShotDownAndScore();
+	testW4NestDraw();
+	testW4VolleyHitsTheOneWhoStays();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();

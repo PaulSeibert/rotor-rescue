@@ -421,6 +421,11 @@ COLD static void boatsPlace(tGame *g) {
 
 static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
 static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
+// World 4 mission 10's AA nest (SPEC 14.17): left edge and top of the box, world px: on the dock crane's counterweight deck (the crane's left edge + 26, its top + 14 - 24)
+static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 26};
+static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {209 - 84 + 14 - 24};   // (the crane stands 27 px up: its surface is y 209)
+static const int16_t g_pW4M10NestTopGround[W3_NEST_MAX] = {209 - 24};      // (without the crane's BOB, SPEC 14.18: the nest on the quay roof)
+static uint8_t s_ubCraneUp;   // the crane's BOB is on (tGame.w4Towers): the nest stands on its deck
 COLD uint8_t logicW4SiteCount(void) { return BARRACKS_COUNT; }
 COLD const tW4Site *logicW4Site(uint8_t i) { return &g_pW4M10Sites[i]; }
 static const uint8_t g_pW4M10FlagsP[W4_MAP_COLS] = {   // g_pW4M10Flags plus W4_F_PAD on the right three columns of each site (the test checks it against the sites; a loop over the map at the world load cost 10 points of that picture)
@@ -476,7 +481,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
 		}
 	}
-	else if(g->world != W4_WORLD) g->w4Plain = g->w4Towers = 0;
+	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Towers = 0; s_ubCraneUp = 0; }
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -541,18 +546,20 @@ COLD void logicStartGame(tGame *g) {
 
 // The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
 // pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
-COLD void logicW4Towers(tGame *g, uint8_t ubOn) { g->w4Towers = ubOn; }
+COLD void logicW4Towers(tGame *g, uint8_t ubOn) { g->w4Towers = s_ubCraneUp = ubOn; }
 
 COLD void logicW4Plain(tGame *g, uint8_t ubOn) {
 	g->w4Plain = ubOn;
 	if(g->world != W4_WORLD) return;
 	if(ubOn) w4Strip(g);
 	else { g->w4People = 1; s_pW3FIn = g_pW4M10FlagsP; }
+	g->nestHp[0] = ubOn ? 0 : NEST_HP;   // (the crane's nest goes with the people)
 }
 
 COLD void logicBeamLevel(tGame *g) {
 	g->beamTest = 1;
 	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) g->nestHp[i] = 0;
+	if(g->world == W4_WORLD && !g->w4Plain) g->nestHp[0] = NEST_HP;   // (SPEC 14.17: the crane's nest; the plain level has none)
 }
 
 COLD void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission) {
@@ -3890,9 +3897,10 @@ uint8_t logicW3GapOk(const uint8_t *pHeight, const uint8_t *pFlags, const uint8_
 // converter put them (world3_map.h). Everything here is called from world 3 only; the other worlds' frames pay nothing for it.
 _Static_assert(W3_NESTS == W3_NEST_MAX && W3_SITES == BARRACKS_COUNT, "world 3: one lodge a barracks, one nest a site and the home nest");
 
-static inline int16_t w3NestCx(uint8_t i) { return (int16_t)(g_pW3NestX[i] + NEST_W_PX / 2); }
+static inline int16_t w3NestX(uint8_t i) { return s_ubFlat ? g_pW4M10NestX[i] : g_pW3NestX[i]; }   // (world 4's map in: its own nest table)
+static inline int16_t w3NestCx(uint8_t i) { return (int16_t)(w3NestX(i) + NEST_W_PX / 2); }
 int16_t logicW3NestCx(uint8_t i) { return i < W3_NEST_MAX ? w3NestCx(i) : 0; }
-int16_t logicW3NestTop(uint8_t i) { return i < W3_NEST_MAX ? (int16_t)(logicW3SurfaceY(w3NestCx(i)) - NEST_H_PX) : 0; }
+int16_t logicW3NestTop(uint8_t i) { return i >= W3_NEST_MAX ? 0 : s_ubFlat ? (s_ubCraneUp ? g_pW4M10NestTop[i] : g_pW4M10NestTopGround[i]) : (int16_t)(logicW3SurfaceY(w3NestCx(i)) - NEST_H_PX); }
 uint8_t logicW3OnBasePad(int16_t x) {
 	if(s_ubFlat) return (uint8_t)(x >= W4_M10_PAD_COL0 * 16 && x < (W4_M10_PAD_COL1 + 1) * 16 && logicW3IsPad(x));   // (world 4: the map's pad bed)
 	return (uint8_t)(x >= W3_PAD_X && x < W3_PAD_X + W3_PAD_W && logicW3IsPad(x)); }
@@ -3962,7 +3970,7 @@ COLD static void nestHit(tGame *g, uint8_t i, uint8_t ubDmg) {
 	g->nestTell[i] = g->nestFlash[i] = 0;
 	boomAt(g, w3NestCx(i), (int16_t)(logicW3NestTop(i) + NEST_H_PX / 2));
 	addScore(g, NEST_SCORE);
-	int8_t bSite = g_pW3NestSite[i];
+	int8_t bSite = s_ubFlat ? -1 : g_pW3NestSite[i];   // (world 4's nest guards no site)
 	if(bSite >= 0 && !(g->siteClear & (1 << bSite))) {
 		g->siteClear = (uint8_t)(g->siteClear | (1 << bSite));
 		addScore(g, ZONE_CLEAR_SCORE);
@@ -3976,7 +3984,7 @@ COLD static void nestHit(tGame *g, uint8_t i, uint8_t ubDmg) {
 static uint8_t w3CannonHit(tGame *g, tShot *s) {
 	int16_t sx = (int16_t)(s->x - 3), sy = (int16_t)(s->y - 1);
 	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) {
-		if(g->nestHp[i] && boxHit(sx, sy, 6, 3, (int16_t)(g_pW3NestX[i]), logicW3NestTop(i), NEST_W_PX, NEST_H_PX)) {
+		if(g->nestHp[i] && boxHit(sx, sy, 6, 3, w3NestX(i), logicW3NestTop(i), NEST_W_PX, NEST_H_PX)) {
 			nestHit(g, i, 1);
 			return 1;
 		}
@@ -4229,6 +4237,8 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
 			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : 2));
 		}
+		int16_t sxc = (int16_t)(W4_CRANE_X - cam);   // (the dock crane: scenery, the nest stands on it; drawn while 8 px or more of it are in the window)
+		if(g->w4Towers && sxc <= SCREEN_W - 8 && sxc >= 8 - 56) n = drawAddS(pOut, n, sxc, (int16_t)(logicW3SurfaceY(W4_CRANE_X + 28) - 84), BOB_W4_CRANE, 0);
 		for(uint8_t i = 0; g->w4Towers && i < logicW4TowerCount(); ++i) {   // (SPEC 14.17, 14.18: off by default, the BOBs cost 10 points a tower; a tower's base on its roof and its head on the base: the lens looks the way the beam leans, red while lit)
 			const tW4Tower *t = logicW4Tower(i);
 			int16_t sx = (int16_t)(t->x - 9 - cam);
@@ -4262,7 +4272,7 @@ COLD static uint8_t logicDrawW3(const tGame *g, tDraw *pOut) {
 	}
 	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) {
 		if(!g->nestHp[i] || (g->state == GS_INTRO && g->stateTimer > INTRO_FRAMES - W3_CARD_NESTS)) continue;   // (the card's first pictures: the pad and the HUD only; see logic.h)
-		int16_t sx = (int16_t)(g_pW3NestX[i] - cam);
+		int16_t sx = (int16_t)(w3NestX(i) - cam);
 		if(sx > SCREEN_W - 8 || sx < 8 - NEST_W_PX) continue;   // (less than 8 px of it on screen: not drawn, a BOB costs about 5 points of a frame)
 		uint8_t f = g->nestFlash[i] ? 2 : g->nestTell[i] ? 1 : 0;
 		n = drawAddS(pOut, n, sx, logicW3NestTop(i), BOB_W3_NEST, f);

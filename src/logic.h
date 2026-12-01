@@ -538,7 +538,7 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
-	uint8_t w4Towers;                // world 4 mission 10: the towers' BOBs are drawn (Ctrl+L, W, T; OFF by default, SPEC 14.18: +20 points of the start's picture)
+	uint8_t w4Towers;                // world 4 mission 10: the towers' BOBs and the crane's BOB are drawn (Ctrl+L, W, T; OFF by default, SPEC 14.18: +20 points of the start's picture, about +20 at the crane); the nest stands on the crane's deck with them, on the quay roof without
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
@@ -1175,7 +1175,7 @@ typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
 const tW4Site *logicW4Site(uint8_t i);
-void logicW4Towers(tGame *g, uint8_t ubOn);   // 1: draw the towers' base and head BOBs (the art is bound at the world load: Ctrl+L, W, T); kept until another world starts
+void logicW4Towers(tGame *g, uint8_t ubOn);   // 1: draw the towers' base and head BOBs and the dock crane (the art is bound at the world load: Ctrl+L, W, T); kept until another world starts
 void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);
@@ -1189,6 +1189,7 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 }
 
 // ---- World 4 mission 10: the lit gauntlet (SPEC 14.17) ----
+#define W4_CRANE_X 972         // the dock crane (56 x 84): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck, 26 px in
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
 #define LIT_FLARE_AGE (LIT_FLARE_DELAY + 1)   // ... as age (1 + pictures since the lock)

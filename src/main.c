@@ -2630,15 +2630,17 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
 			ART_W4_M10_PENTHOUSE_W, ART_W4_M10_PENTHOUSE_H, ART_W4_M10_PENTHOUSE_FRAMES);
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
+		BOB_W4(BOB_W3_NEST, NEST);   // (the block's nest, World 3's copy: the same 30 x 24 x 3, in World 3's slot)
 		BOB_W4(BOB_W4_FLARE, FLARE);
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
-		c0 = BOB_W4_FLARE;
+		c0 = BOB_W3_NEST;
 		c1 = BOB_W4_FLARE + 1;
-		if(s_ubW4Towers) {   // (the towers' base and head: Ctrl+L, W, T only, SPEC 14.18)
+		if(s_ubW4Towers) {   // (the crane and the towers' base and head: Ctrl+L, W, T only, SPEC 14.18)
+			BOB_W4(BOB_W4_CRANE, CRANE);
 			BOB_W4(BOB_W4_TBASE, SLBASE);
 			BOB_W4(BOB_W4_THEAD, SLHEAD);
-			d0 = BOB_W4_TBASE;
+			d0 = BOB_W4_CRANE;
 		}
 		isPad = 1;
 	}
