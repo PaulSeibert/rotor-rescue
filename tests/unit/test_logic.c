@@ -7846,6 +7846,52 @@ static void testW4LitFlareDraw(void) {
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_FLARE);
 }
 
+// ---------------------------------------------------------------------------------------------------------- the tower BOBs (SPEC 14.17)
+static void testW4TowerDraw(void) {
+	w4Game();
+	tDraw d[DRAW_MAX];
+	const tW4Tower *t0 = logicW4Tower(0), *t1 = logicW4Tower(1);
+	g.cam = (int16_t)(t0->x - 60);
+	uint8_t n0 = logicDraw(&g, d);   // off by default (SPEC 14.18): no tower BOB
+	for(uint8_t i = 0; i < n0; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
+	logicW4Towers(&g, 1);                  // T0 60 px in; T1 (x 3560) 224 px right of it: both in the window
+	uint8_t n = logicDraw(&g, d);
+	int iB0 = -1, iH0 = -1, iB1 = -1, iH1 = -1;
+	for(uint8_t i = 0; i < n; ++i) {
+		if(d[i].bob == BOB_W4_TBASE) { if(d[i].x == 60 - 9) iB0 = i; else iB1 = i; }
+		if(d[i].bob == BOB_W4_THEAD) { if(d[i].x == 60 - 9 + 1) iH0 = i; else iH1 = i; }
+	}
+	CHECK(iB0 >= 0 && iH0 >= 0 && iB1 >= 0 && iH1 >= 0);
+	int16_t wS0 = logicW3SurfaceY(t0->x);
+	CHECK(d[iB0].y == wS0 - 30 && d[iH0].y == wS0 - 44);                       // the base on the roof, the head on the base
+	CHECK(d[iB1].x == t1->x - 9 - g.cam && d[iH1].x == d[iB1].x + 1);
+	CHECK(d[iH0].frame == 2 && d[iH1].frame == 0);                             // slot 0 (beam A) leans right: the lens looks right; slot 1 looks left
+	logicLitStart(&g);
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_THEAD) CHECK(d[i].frame == 3);   // locked: the red lens
+	g.lit.age = 0;
+	g.cam = 0;                                       // no tower within the window
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
+	// 8 px of a tower in the window or it is not drawn
+	static const int dx[4] = {SCREEN_W - 7, SCREEN_W - 8, -11, -10};   // the base's left edge on screen: 7 px in at the right, 8, 7 px in at the left, 8
+	for(int k = 0; k < 4; ++k) {
+		g.cam = (int16_t)(logicW4Tower(2)->x - 9 - dx[k]);
+		n = logicDraw(&g, d);
+		int iSeen = 0;
+		for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_TBASE) iSeen = 1;
+		CHECK(iSeen == (k == 1 || k == 3));
+	}
+	logicW4Plain(&g, 1);                             // the plain level: no BOB
+	g.cam = (int16_t)(t0->x - 60);
+	logicStartAt(&g, W3_WORLD, 0);                   // another world clears the request
+	CHECK(!g.w4Towers);
+	logicStartAt(&g, W4_WORLD, 0);
+	CHECK(!g.w4Towers);
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
+}
+
 int main(void) {
 	testW4TowersTable();
 	testW4PeopleSites();
@@ -7863,6 +7909,7 @@ int main(void) {
 	testW4LitVolleyNeedsTheNest();
 	testW4LitWorldRules();
 	testW4LitFlareDraw();
+	testW4TowerDraw();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();

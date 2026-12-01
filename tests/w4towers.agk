@@ -1,0 +1,26 @@
+# World 4, Harbour City, mission 10: the towers' BOBs (SPEC 14.17, 14.18), OFF in the game for now (the frame budget: 10 points a tower on a beam level that peaks at 86 of its
+# 90): Ctrl+L, W, T starts the level as the game does with the towers' base and head drawn on the map's three towers. What it shows:
+#   card, base       the start: T0 and T1 at the pad, each a lattice base and a head on it, the lens looking the way the beam leans (A leans right: R, B leans left: L);
+#   lit              the chopper climbs into the sweep, rests and is locked ("beam caught"): the heads' red lens;
+# The worst picture is the card's and the first seconds of the flight (the BOBs of both towers and the templates bound at the world load).
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x14
+wait-serial "AGK world 4 loaded" 525
+wait 60
+screenshot card
+press fire 2
+press up 66
+wait-serial "AGK beam caught" 400
+wait 2
+screenshot lit
+wait-serial "AGK beam released" 200
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK beam caught"
+expect-no-serial "ERR|missing|not built|overflow"
+expect-min-chip-free 96
+# (no expect-max-load: the level peaks over 100 % at the start with the towers on, SPEC 14.18; that is why they are off)

@@ -476,7 +476,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
 		}
 	}
-	else if(g->world != W4_WORLD) g->w4Plain = 0;
+	else if(g->world != W4_WORLD) g->w4Plain = g->w4Towers = 0;
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -541,6 +541,8 @@ COLD void logicStartGame(tGame *g) {
 
 // The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
 // pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
+COLD void logicW4Towers(tGame *g, uint8_t ubOn) { g->w4Towers = ubOn; }
+
 COLD void logicW4Plain(tGame *g, uint8_t ubOn) {
 	g->w4Plain = ubOn;
 	if(g->world != W4_WORLD) return;
@@ -4226,6 +4228,14 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			int16_t wS = logicW3SurfaceY(pB->x);
 			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
 			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : 2));
+		}
+		for(uint8_t i = 0; g->w4Towers && i < logicW4TowerCount(); ++i) {   // (SPEC 14.17, 14.18: off by default, the BOBs cost 10 points a tower; a tower's base on its roof and its head on the base: the lens looks the way the beam leans, red while lit)
+			const tW4Tower *t = logicW4Tower(i);
+			int16_t sx = (int16_t)(t->x - 9 - cam);
+			if(sx > SCREEN_W - 8 || sx < 8 - 18) continue;   // (less than 8 px of it on screen: not drawn)
+			int16_t wS = logicW3SurfaceY(t->x);
+			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W4_TBASE, 0);
+			n = drawAddS(pOut, n, (int16_t)(sx + 1), (int16_t)(wS - 44), BOB_W4_THEAD, g->lit.age ? 3 : t->slot ? 0 : 2);
 		}
 		return n;
 	}

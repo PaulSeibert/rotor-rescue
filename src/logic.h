@@ -141,7 +141,7 @@ enum {
 	BOB_DECK,                                                                                   // (mission 5's part, loaded at its card)
 	BOB_FRTR, BOB_SPRAY, BOB_DHULL, BOB_DHULL0, BOB_DHULL1, BOB_DHULL2, BOB_DHULL3, BOB_TURRET, BOB_THIT, BOB_AAGUN, BOB_BARRAGE, BOB_CAP,   // (mission 6's part)
 	BOB_W3_LODGE, BOB_W3_NEST,   // world 3's own (its pad is BOB_PAD64 again, in its own art), after the missions' parts so world 2's ranges stay whole
-	BOB_W4_TBASE, BOB_W4_THEAD, BOB_W4_CRANE, BOB_W4_FLARE,   // world 4 mission 10's own (SPEC 14.17): a tower's base and head, the dock crane, the flare; bound with the beams only
+	BOB_W4_FLARE, BOB_W4_CRANE, BOB_W4_TBASE, BOB_W4_THEAD,   // world 4 mission 10's own (SPEC 14.17): a tower's base and head, the dock crane, the flare; bound with the beams only
 	BOB_TYPES
 };
 #define BOB_M5_FIRST BOB_DECK        // mission 5's own BOBs: BOB_DECK only
@@ -149,7 +149,7 @@ enum {
 #define BOB_W1_FIRST BOB_FENCE       // world 1's own BOBs: BOB_FENCE .. BOB_FLAG
 #define BOB_W2_FIRST BOB_W2_BARRACKS // world 2's: BOB_W2_BARRACKS .. BOB_CAP (the jet is world 1's, a copy in the set; from BOB_M5_FIRST a mission's own)
 #define BOB_W3_FIRST BOB_W3_LODGE    // world 3's: BOB_W3_LODGE, BOB_W3_NEST (and BOB_PAD64)
-#define BOB_W4_FIRST BOB_W4_TBASE    // world 4 mission 10's: BOB_W4_TBASE .. BOB_W4_FLARE (and the lodge slot's penthouse, the nest, BOB_PAD64)
+#define BOB_W4_FIRST BOB_W4_FLARE    // world 4 mission 10's: BOB_W4_FLARE .. BOB_W4_THEAD (the towers last: bound only on request, Ctrl+L, W, T) (and the lodge slot's penthouse, the nest, BOB_PAD64)
 // The chopper's shadow on the track: frame = size * 2 + dither phase (x & 1),
 // size 0 (on the ground) .. SHADOW_SIZES - 1 (high up)
 #define SHADOW_Y (GROUND_Y + 1)
@@ -538,6 +538,7 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
+	uint8_t w4Towers;                // world 4 mission 10: the towers' BOBs are drawn (Ctrl+L, W, T; OFF by default, SPEC 14.18: +20 points of the start's picture)
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
@@ -1174,6 +1175,7 @@ typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
 const tW4Site *logicW4Site(uint8_t i);
+void logicW4Towers(tGame *g, uint8_t ubOn);   // 1: draw the towers' base and head BOBs (the art is bound at the world load: Ctrl+L, W, T); kept until another world starts
 void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);

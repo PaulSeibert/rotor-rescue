@@ -443,6 +443,11 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			w4Start(2);
 			return;
 		}
+		if(keyUse(KEY_T)) {   // (the same with the towers' BOBs: off by default, SPEC 14.18)
+			s_ubWorldKeyWait = 0;
+			w4Start(3);
+			return;
+		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
 		for(UBYTE m = 0; m < 9; ++m) {
 			if(keyUse(pMissionKeys[m])) {
@@ -861,6 +866,7 @@ static UWORD s_uwBeamPhase;     // world 4: the sweep's phase (the frame, held w
 static UBYTE s_ubBeamHeld;      // world 4: a beam had the chopper in its core in the last picture (the sweep rests)
 static UBYTE s_ubFlareUp;       // world 4: the flare was up in the last picture (the serial line says when it pops)
 static UBYTE s_ubBeamHide;      // world 4: the beams hidden now (bit b = beam b; logicW4BeamPlace): parked at the right in the list, with the line's own colour
+static UBYTE s_ubW4Towers;      // Ctrl+L, W, T asked for the towers' BOBs (bound at the world load: SPEC 14.18; cleared by the next world's load)
 static UBYTE s_ubW4NoBeams;     // Ctrl+L, W, H asked for the plain level: the world 4 load does not turn the beams on (cleared by the next world's load)
 typedef struct { UBYTE ubFirst, ubCount, ubTab, isPair; } tBeamRunDef;   // a stretch of lines with one table and one or two beams
 static tBeamRunDef s_pBeamRuns[8];
@@ -1259,7 +1265,7 @@ static void beamStart(void) {
 }
 
 // Ctrl+L, W, H: world 4's mission 10, the stripped level (SPEC 14.7); its art loads at the card, as world 3's
-__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   // 0: the plain level (H), 1: the beams, set before the load (B), 2: as the game starts it (D: the load decides, SPEC 14.13)
+__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   // 0: the plain level (H), 1: the beams, set before the load (B), 2: as the game starts it (D: the load decides, SPEC 14.13), 3: as D with the towers' BOBs (T)
 	const UBYTE isBeams = ubMode == 1;
 #if !W4_BEAM
 	if(ubMode) { agkPrint("AGK beam not built\n"); return; }
@@ -1270,7 +1276,9 @@ __attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   
 		beamSetMode(BM_COPPER);
 		agkPerfSkip();
 	}
-	if(ubMode != 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
+	if(ubMode < 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
+	s_ubW4Towers = ubMode == 3;
+	logicW4Towers(&s_sGame, ubMode == 3);
 	s_ubW4NoBeams = ubMode == 0;   // (the world 4 load turns the beams on by itself, SPEC 14.13, unless this asked for none)
 	if(!ubMode) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
 	logicW4Plain(&s_sGame, !ubMode);   // (Ctrl+L, W, H: the plain level of jobs 2-3 stays the bare terrain, SPEC 14.15; B and D: the mission with its people)
@@ -2601,7 +2609,7 @@ __attribute__((noinline, optimize("Os"))) static void padCompose(void) {
 // same chip and the same templates (worldLoad: after the world's art is in the block)
 __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	s_ubBobBms = 2 * BOB_W1_FIRST;
-	UBYTE b0, b1, c0 = BOB_TYPES, isPad = ubWorld == W3_WORLD;   // (c0 .. BOB_TYPES: world 4's own masked BOBs, a second range)   // (the pad's templates: world 3's, and world 4's with its people)
+	UBYTE b0, b1, c0 = BOB_TYPES, c1 = BOB_TYPES, d0 = BOB_TYPES, isPad = ubWorld == W3_WORLD;   // (c0 .. BOB_TYPES: world 4's own masked BOBs, a second range)   // (the pad's templates: world 3's, and world 4's with its people)
 	if(ubWorld == W3_WORLD) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
 		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
@@ -2626,6 +2634,12 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
 		c0 = BOB_W4_FLARE;
+		c1 = BOB_W4_FLARE + 1;
+		if(s_ubW4Towers) {   // (the towers' base and head: Ctrl+L, W, T only, SPEC 14.18)
+			BOB_W4(BOB_W4_TBASE, SLBASE);
+			BOB_W4(BOB_W4_THEAD, SLHEAD);
+			d0 = BOB_W4_TBASE;
+		}
 		isPad = 1;
 	}
 	else if(ubWorld) {
@@ -2658,11 +2672,12 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 bound:;
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
-	for(UBYTE b = c0; b < BOB_TYPES; ++b) t = bobFill(b, t);
+	for(UBYTE b = c0; b < c1; ++b) t = bobFill(b, t);
+	for(UBYTE b = d0; b < BOB_TYPES; ++b) t = bobFill(b, t);
 	if(isPad) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
 	if(ubWorld) s_ubTplMission = t;
-	if(s_ubDiskArtLoaded) { bobsCrop(b0, b1); bobsCrop(c0, BOB_TYPES); }   // (the art is in the block: at boot diskArtLoad crops them)
+	if(s_ubDiskArtLoaded) { bobsCrop(b0, b1); bobsCrop(c0, c1); bobsCrop(d0, BOB_TYPES); }   // (the art is in the block: at boot diskArtLoad crops them)
 }
 
 // A mission's own BOBs (the ship deck in mission 5; the freighter, the strait destroyer and the whitecaps in mission 6), once their
@@ -4197,7 +4212,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(!logicBeamsWorld(ubWorld)) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
 	s_uwBeamPhase = s_sGame.frame;
 	s_ubBeamHeld = s_ubFlareUp = 0;
-	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
+	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = s_ubW4Towers = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
 	beamListsFit(logicBeamsWorld(ubWorld) && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)
