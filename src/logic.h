@@ -152,7 +152,8 @@ enum {
 // size 0 (on the ground) .. SHADOW_SIZES - 1 (high up)
 #define SHADOW_Y (GROUND_Y + 1)
 #define SHADOW_SIZES 4
-extern const uint8_t g_pBobW[BOB_TYPES], g_pBobH[BOB_TYPES], g_pBobFrames[BOB_TYPES];
+extern uint8_t g_pBobW[BOB_TYPES], g_pBobH[BOB_TYPES];   // (not const: the lodge slot is world 3's lodge, 52 x 32, or world 4's penthouse, 48 x 30, set when the world binds, SPEC 14.15)
+extern const uint8_t g_pBobFrames[BOB_TYPES];
 
 // Frames inside a BOB
 enum { BARRACKS_OK, BARRACKS_HIT, BARRACKS_OPEN0, BARRACKS_OPEN1 };
@@ -741,7 +742,8 @@ uint8_t logicPadAt(const tGame *g, int16_t x);
 // when the skill changes (it is asked every frame, by the landing, the unloading and the drawing)
 static inline uint8_t logicPadPx(const tGame *g, uint8_t ubIsland) { return g->padPx[ubIsland]; }
 // World 2's hangar and base pad, or world 1's: where the people run to, and the unloading
-static inline int16_t logicHangarX(const tGame *g) { return g->world ? (g->world >= W3_WORLD ? W3_HANGAR_X : W2_HANGAR_X) : HANGAR_X; }
+#define W4_M10_HANGAR_X 3536   // world 4 mission 10: the base roof's stair head, right of the home pad bed (columns 213-220); no hangar BOB (SPEC 14.15)
+static inline int16_t logicHangarX(const tGame *g) { return g->world ? (g->world >= W3_WORLD ? (g->world == W4_WORLD ? W4_M10_HANGAR_X : W3_HANGAR_X) : W2_HANGAR_X) : HANGAR_X; }
 uint8_t logicOnBasePad(const tGame *g, int16_t x);
 // World 3 (SPEC 13.8): the chopper's height over the floor under it (GROUND_Y - y in worlds 1 and 2; the terrain's surface under the skids in
 // world 3), never negative; x is over the base pad's bed; the nests' tell by skill (13.6) and where a nest stands (its centre x, its top y)
@@ -1161,6 +1163,10 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 #define BEAM_HIDE_MARGIN 12    // px: the halo's half width at half a beam (hh at dy 50 = 12)
 #define BEAM_PARK_X 500        // px: where a hidden beam's chains are parked (the writer's table clamps them at the right edge)
 typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
+// World 4 mission 10's four penthouse sites (SPEC 14.15): col = the first of six level roof columns; the penthouse (48 px) stands on the left three, the pad bed (48 px) is the right three
+typedef struct { uint8_t col; } tW4Site;
+uint8_t logicW4SiteCount(void);
+const tW4Site *logicW4Site(uint8_t i);
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);
 // Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).

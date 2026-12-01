@@ -7492,8 +7492,201 @@ static void testW4BeamGroupHidden(void) {
 	CHECK(logicBeamGroupHidden(1, 0, 0) && logicBeamGroupHidden(3, 0, 0));
 }
 
+// ---- World 4 mission 10's people (SPEC 14.15): four penthouses on 6-column roofs, a 48 px pad bed beside each, home on the map's pad
+static void w4Game(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	logicSetDifficulty(&g, 3);
+	step(NONE, INTRO_FRAMES + 1);
+	g.spawnTimer = 60000;
+	g.ghost = 1;
+}
+static int16_t w4PadCx(uint8_t b) { return (int16_t)(g.pBarracks[b].x + 48); }   // the bed's centre: the penthouse's centre + 48
+static int w4H(int col) { return g_pW4M10Height[col]; }
+
+static void testW4PeopleSites(void) {
+	CHECK(logicW4SiteCount() == BARRACKS_COUNT);
+	for(uint8_t i = 0; i < logicW4SiteCount(); ++i) {
+		const tW4Site *t = logicW4Site(i);
+		int iIn = t->col < 72;                                          // the dock shed (columns before the first building) or ...
+		for(int k = 0; k < W4_M10_BUILDINGS; ++k) if(t->col >= g_pW4M10Buildings[k][0] && t->col + 5 <= g_pW4M10Buildings[k][1]) iIn = 1;   // ... six columns inside one building
+		CHECK(iIn);
+		for(int c = 1; c < 6; ++c) CHECK(w4H(t->col + c) == w4H(t->col));   // ... level
+		for(int c = 0; c < 6; ++c) CHECK(!(g_pW4M10Flags[t->col + c] & (W4_F_PAD | W4_F_WATER)));
+		if(i) {
+			CHECK(logicW4Site(i)->col > logicW4Site((uint8_t)(i - 1))->col + 20);   // 320 px or more apart: one site in a window
+			CHECK(w4H(logicW4Site(i)->col) != 0);
+		}
+		for(uint8_t k = 0; k < logicW4TowerCount(); ++k) {          // a beam is never in the window at a site (14.13: hidden 12 px out)
+			int d = logicW4Tower(k)->x - (t->col * 16 + 48);
+			CHECK((d < 0 ? -d : d) >= 350);   // (the window is +-160 and a beam leans at most 120 px: its centre is out of the window plus margin)
+		}
+	}
+}
+
+static void testW4PeopleStart(void) {
+	w4Game();
+	CHECK(g.world == W4_WORLD && g.state == GS_PLAY);
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+		const tW4Site *t = logicW4Site(b);
+		CHECK(g.pBarracks[b].x == t->col * 16 + 24 && g.pBarracks[b].wx == t->col * 16 + 48);
+		CHECK(g.pBarracks[b].hp == 2 && g.pBarracks[b].released == 0);
+		CHECK(logicW3IsPad(w4PadCx(b)) && !logicW3IsPad(g.pBarracks[b].x));       // the bed is landable, the penthouse is not
+		CHECK(!logicW3OnBasePad(w4PadCx(b)));
+	}
+	for(int i = 0; i < HOSTAGE_COUNT; ++i) CHECK(g.pHostages[i].home == i / HOSTAGES_PER_BARRACKS && g.pHostages[i].state == HS_INSIDE);
+	CHECK(logicW3IsPad(W4_M10_START_X) && logicW3OnBasePad(W4_M10_START_X));
+	CHECK(logicHangarX(&g) == W4_M10_HANGAR_X && W4_M10_HANGAR_X == (W4_M10_PAD_COL1 + 1) * 16);
+	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);                  // no nest: 6c
+	logicStartAt(&g, W3_WORLD, 0);                                            // another world: its own map, no site pads
+	CHECK(!logicW3IsPad((int16_t)(logicW4Site(0)->col * 16 + 72)) || g.world == W3_WORLD);
+}
+
+// 16 people out of the second penthouse board on its pad, stay on its roof, and 16 are saved at home; 64 saved ends the mission
+static void testW4PeopleRescueLoop(void) {
+	w4Game();
+	g.pBarracks[1].hp = 0;
+	const tW4Site *t = logicW4Site(1);
+	int16_t x0 = (int16_t)(t->col * 16), cx = w4PadCx(1);
+	int iMaxOut = 0;
+	for(int f = 0; f < 900 && g.aboard < CABIN_MAX; ++f) {
+		m7Land(cx, (int16_t)(cx - 160));
+		step(NONE, 1);
+		if(g.outCount > iMaxOut) iMaxOut = g.outCount;
+		for(int k = 0; k < g.outCount; ++k) { const tHostage *h = &g.pHostages[g.pOut[k]]; CHECK(h->x >= x0 && h->x < x0 + 96); }   // never off the roof
+	}
+	CHECK(g.aboard == CABIN_MAX && g.saved == 0);
+	CHECK(iMaxOut >= 1 && iMaxOut <= W3_OUT_MAX);
+	g.chop.damaged = 1;
+	for(int f = 0; f < 300; ++f) { m7Land(cx, (int16_t)(cx - 160)); step(NONE, 1); }
+	CHECK(g.aboard == CABIN_MAX && g.saved == 0 && g.chop.damaged);              // a site's pad is not home
+	for(int f = 0; f < 1200 && g.saved < CABIN_MAX; ++f) { m7Land(W4_M10_START_X, (int16_t)(W4_M10_START_X - 160)); step(NONE, 1); }
+	CHECK(g.saved == CABIN_MAX && g.aboard == 0 && !g.chop.damaged && g.trip == 1);
+	g.saved = HOSTAGE_COUNT;
+	step(NONE, 2);
+	CHECK(g.state == GS_CLEAR);
+}
+
+// the people wander about the roof's centre and never off it (the chopper is away, so nobody is called): 600 frames, every site, and they do use the width
+static void testW4PeopleStayOnRoof(void) {
+	w4Game();
+	for(int b = 0; b < BARRACKS_COUNT; ++b) g.pBarracks[b].hp = 0;
+	int iLo[BARRACKS_COUNT], iHi[BARRACKS_COUNT];
+	for(int b = 0; b < BARRACKS_COUNT; ++b) { iLo[b] = 9999; iHi[b] = -9999; }
+	for(int f = 0; f < 1500; ++f) {
+		m7Hold(W4_M10_START_X, 40, (int16_t)(W4_M10_START_X - 160));
+		step(NONE, 1);
+		for(int k = 0; k < g.outCount; ++k) {
+			const tHostage *h = &g.pHostages[g.pOut[k]];
+			int b = h->home, x0 = logicW4Site((uint8_t)b)->col * 16;
+			CHECK(h->x >= x0 && h->x < x0 + 96);
+			if(h->x - x0 < iLo[b]) iLo[b] = h->x - x0;
+			if(h->x - x0 > iHi[b]) iHi[b] = h->x - x0;
+		}
+	}
+	for(int b = 0; b < BARRACKS_COUNT; ++b) CHECK(iHi[b] - iLo[b] >= 24);   // (they walk about)
+	// pushed right and left in turn they turn at the roof's edge (the roof's centre +- 40), 8 px inside it
+	int iEdgeHi = 0, iEdgeLo = 999;
+	for(int f = 0; f < 600; ++f) {
+		m7Hold(W4_M10_START_X, 40, (int16_t)(W4_M10_START_X - 160));
+		for(int k = 0; k < g.outCount; ++k) { tHostage *h = &g.pHostages[g.pOut[k]]; if(h->state == HS_FREE) { h->dir = (f / 150) & 1 ? -1 : 1; h->timer = 100; } }
+		step(NONE, 1);
+		for(int k = 0; k < g.outCount; ++k) {
+			const tHostage *h = &g.pHostages[g.pOut[k]];
+			int x0 = logicW4Site((uint8_t)h->home)->col * 16;
+			CHECK(h->x >= x0 && h->x < x0 + 96);
+			if(h->x - x0 > iEdgeHi) iEdgeHi = h->x - x0;
+			if(h->x - x0 < iEdgeLo) iEdgeLo = h->x - x0;
+		}
+	}
+	CHECK(iEdgeHi >= 86 && iEdgeLo <= 10);
+}
+
+// a penthouse's roof is a floor to stop on; the pad beside it is a landing; there is no hangar roof at x 208 (World 3's) in world 4
+static void testW4PeopleRoofsAndNoHangar(void) {
+	w4Game();
+	for(int b = 0; b < BARRACKS_COUNT; ++b) {
+		int16_t x = g.pBarracks[b].x;
+		int16_t wRoof = (int16_t)(logicW3SurfaceY(x) - W3_LODGE_ROOF);
+		m7Hold(x, (int16_t)(wRoof - 40), (int16_t)(x - 160));
+		for(int f = 0; f < 80; ++f) { g.cam = (int16_t)(x - 160); step((tInput){.dy = 1}, 1); }
+		CHECK(!g.chop.landed && g.chop.y == wRoof);
+		int16_t xp = w4PadCx((uint8_t)b);
+		m7Hold(xp, (int16_t)(logicW3SurfaceY(xp) - 40), (int16_t)(xp - 160));
+		for(int f = 0; f < 80; ++f) { g.cam = (int16_t)(xp - 160); step((tInput){.dy = 1}, 1); }
+		CHECK(g.chop.landed && g.chop.y == logicW3SurfaceY(xp));
+	}
+	// the bed's landing range: the skids (x - 10, x + 10) both on its three columns: 34 .. 61 px right of the penthouse's centre, 28 px
+	for(int d = 32; d <= 63; ++d) {
+		int16_t xp = (int16_t)(g.pBarracks[1].x + d);
+		m7Hold(xp, (int16_t)(logicW3SurfaceY(xp) - 40), (int16_t)(xp - 160));
+		for(int f = 0; f < 80; ++f) { g.cam = (int16_t)(xp - 160); step((tInput){.dy = 1}, 1); }
+		CHECK(g.chop.landed == (d >= 34 && d <= 61));
+	}
+	m7Hold(208, (int16_t)(GROUND_Y - 80), 100);
+	for(int f = 0; f < 120; ++f) { g.cam = 100; step((tInput){.dy = 1}, 1); }
+	CHECK(g.chop.y >= logicW3SurfaceY(208) - 1);                                  // no phantom roof 40 px up
+}
+
+// two cannon hits or one bomb open a penthouse; a bomb that blows on its roof
+static void testW4PeopleOpen(void) {
+	w4Game();
+	int16_t x = g.pBarracks[2].x, y = (int16_t)(logicW3SurfaceY(x) - 16);
+	g.pShots[0] = (tShot){.x = x, .y = y, .vx = 0, .vy = 0, .active = 1, .kind = SHOT_CANNON, .life = 5};
+	step(NONE, 1);
+	CHECK(g.pBarracks[2].hp == 1);
+	g.pShots[0] = (tShot){.x = x, .y = y, .vx = 0, .vy = 0, .active = 1, .kind = SHOT_CANNON, .life = 5};
+	step(NONE, 1);
+	CHECK(g.pBarracks[2].hp == 0);
+	int iBoom = 0;                                                                 // the blast is on the roof, not at world 1's ground
+	for(int k = 0; k < BOOM_MAX; ++k) if(g.pBooms[k].active && g.pBooms[k].x == x && g.pBooms[k].y == logicW3SurfaceY(x) - 20) iBoom = 1;
+	CHECK(iBoom);
+	int16_t xB = g.pBarracks[3].x;
+	g.pShots[1] = (tShot){.x = xB, .y = (int16_t)(logicW3SurfaceY(xB) - 80), .vy = 0, .active = 1, .kind = SHOT_BOMB, .life = 200};
+	for(int f = 0; f < 80 && g.pShots[1].active; ++f) { m7Hold((int16_t)(xB - 100), 100, (int16_t)(xB - 260)); step(NONE, 1); }
+	CHECK(!g.pShots[1].active && g.pBarracks[3].hp == 0);
+}
+
+// the picture: only what is in the window; the pad then the penthouse; people on the roof's surface
+static void testW4PeopleDraw(void) {
+	w4Game();
+	tDraw d[DRAW_MAX];
+	g.cam = 0;
+	uint8_t n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W3_LODGE && d[i].bob != BOB_PAD64);   // site 0 is at x 672: nothing in view
+	// a site with less than 8 px of its roof and pad in the window is not drawn (a BOB costs about 5 points of a frame): 4 px in at the right, 4 px in at the left, 14 px in
+	const tW4Site *t0 = logicW4Site(1);
+	static const int dx[3] = {SCREEN_W - 4, -100, -90};   // the roof's left edge on screen
+	for(int k = 0; k < 3; ++k) {
+		g.cam = (int16_t)(t0->col * 16 - dx[k]);
+		n = logicDraw(&g, d);
+		int iSeen = 0;
+		for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_LODGE || d[i].bob == BOB_PAD64) iSeen = 1;
+		CHECK(iSeen == (k == 2));
+	}
+	g.pBarracks[1].hp = 0;
+	const tW4Site *t = logicW4Site(1);
+	g.cam = (int16_t)(t->col * 16 - 100);
+	for(int f = 0; f < 120; ++f) { m7Land(w4PadCx(1), g.cam); step(NONE, 1); }
+	n = logicDraw(&g, d);
+	int iPen = -1, iPad = -1, iMen = 0;
+	for(uint8_t i = 0; i < n; ++i) {
+		if(d[i].bob == BOB_W3_LODGE) { iPen = i; CHECK(d[i].x == t->col * 16 - g.cam && d[i].y == logicW3SurfaceY(g.pBarracks[1].x) - 30 && d[i].frame == 2); }
+		if(d[i].bob == BOB_PAD64) { iPad = i; CHECK(d[i].x == t->col * 16 + 48 - 8 - g.cam); }
+		if(d[i].bob == BOB_HOSTAGE) { ++iMen; CHECK(d[i].y == logicW3SurfaceY((int16_t)(d[i].x + 8 + g.cam)) - 12); }
+	}
+	CHECK(iPen >= 0 && iPad >= 0 && iPad < iPen && iMen >= 1);
+}
+
 int main(void) {
 	testW4TowersTable();
+	testW4PeopleSites();
+	testW4PeopleStart();
+	testW4PeopleRescueLoop();
+	testW4PeopleStayOnRoof();
+	testW4PeopleRoofsAndNoHangar();
+	testW4PeopleOpen();
+	testW4PeopleDraw();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();

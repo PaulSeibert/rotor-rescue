@@ -488,10 +488,11 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 	// second: with J in a separate function the HQ sound test lost its press on the a1200 only, 2026-11-26)
 	if(keyUse(KEY_J)) {
 		s_ubSkillKeyWait = 0;
-		if(s_sGame.world == W3_WORLD) {
-			// world 3 (tests/w3m7.agk): hovering 30 px over the next pad, facing left: the four sites' pads, then the base pad, round again
+		if(s_sGame.world >= W3_WORLD) {
+			// worlds 3 and 4 (tests/w3m7.agk, tests/w4people.agk): hovering 30 px over the next pad, facing left: the four sites' pads, then the base pad, round again
 			static UBYTE s_ubJump;
-			int16_t x = s_ubJump < BARRACKS_COUNT ? (int16_t)(s_sGame.pBarracks[s_ubJump].x + 64) : (int16_t)W3_START_X;
+			UBYTE isW4 = s_sGame.world == W4_WORLD;   // (world 4: the bed's centre is 48 px right of the penthouse's; home is the map's pad)
+			int16_t x = s_ubJump < BARRACKS_COUNT ? (int16_t)(s_sGame.pBarracks[s_ubJump].x + (isW4 ? 48 : 64)) : isW4 ? (int16_t)(W4_M10_HANGAR_X - 64) : (int16_t)W3_START_X;
 			s_ubJump = (UBYTE)(s_ubJump >= BARRACKS_COUNT ? 0 : s_ubJump + 1);
 			s_sGame.chop.x = x; s_sGame.chop.y = (int16_t)(logicW3FloorAt(x) - 30); s_sGame.chop.vx = s_sGame.chop.vy = 0; s_sGame.chop.landed = 0;
 			s_sGame.chop.face = s_sGame.chop.faceTarget = FACE_LEFT;
@@ -2578,6 +2579,8 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	UBYTE b0, b1;
 	if(ubWorld == W3_WORLD) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
+		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
+		g_pBobH[BOB_W3_LODGE] = ART_W3_LODGE_H;
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD3_LODGE_OFFS, ART_W3_LODGE_BITMAP_W, ART_W3_LODGE_H * ART_W3_LODGE_FRAMES), 0,
 			ART_W3_LODGE_W, ART_W3_LODGE_H, ART_W3_LODGE_FRAMES);
 		BOB_W3(BOB_W3_NEST, NEST);
@@ -2586,7 +2589,14 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		b1 = BOB_TYPES;
 	}
 	else if(ubWorld == W4_WORLD) {
-		b0 = b1 = BOB_TYPES;   // (SPEC 14.7: the stripped level draws no scenery; its BOBs come with the mission's logic)
+		// (SPEC 14.15: the penthouse, in the lodge's slot and plain like it, and the pad; no mask)
+		g_pBobW[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_W;
+		g_pBobH[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_H;
+		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
+			ART_W4_M10_PENTHOUSE_W, ART_W4_M10_PENTHOUSE_H, ART_W4_M10_PENTHOUSE_FRAMES);
+		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
+		b0 = BOB_W3_LODGE;
+		b1 = BOB_W3_LODGE + 1;
 	}
 	else if(ubWorld) {
 		BOB_W2(BOB_W2_BARRACKS, W2_BARRACKS);
@@ -2617,7 +2627,7 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	}
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
-	if(ubWorld == W3_WORLD) t = bobFill(BOB_PAD64, t);
+	if(ubWorld >= W3_WORLD) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
 	if(ubWorld) s_ubTplMission = t;
 	if(s_ubDiskArtLoaded) bobsCrop(b0, b1);   // (the art is in the block: at boot diskArtLoad crops them)

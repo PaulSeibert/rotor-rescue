@@ -13,7 +13,7 @@
 #define COLD __attribute__((noinline))
 #endif
 
-const uint8_t g_pBobW[BOB_TYPES] = {
+uint8_t g_pBobW[BOB_TYPES] = {
 	[BOB_HANGAR] = 64, [BOB_FENCE] = 16, [BOB_BARRACKS] = 48, [BOB_TANK] = 32,
 	[BOB_HOSTAGE] = 16, [BOB_JET] = 32, [BOB_MINE] = 16, [BOB_SHOT] = 16,
 	[BOB_BOMB] = 16, [BOB_SHELL] = 16, [BOB_BOOM] = 32, [BOB_FLAG] = 16,
@@ -25,7 +25,7 @@ const uint8_t g_pBobW[BOB_TYPES] = {
 	[BOB_BARRAGE] = 24, [BOB_CAP] = 34,
 	[BOB_W3_LODGE] = 52, [BOB_W3_NEST] = 30,
 };
-const uint8_t g_pBobH[BOB_TYPES] = {
+uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_HANGAR] = 40, [BOB_FENCE] = 32, [BOB_BARRACKS] = 28, [BOB_TANK] = 14,
 	[BOB_HOSTAGE] = 12, [BOB_JET] = 12, [BOB_MINE] = 12, [BOB_SHOT] = 3,
 	[BOB_BOMB] = 6, [BOB_SHELL] = 4, [BOB_BOOM] = 32, [BOB_FLAG] = 24,
@@ -416,6 +416,11 @@ COLD static void boatsPlace(tGame *g) {
 	}
 }
 
+static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
+COLD uint8_t logicW4SiteCount(void) { return BARRACKS_COUNT; }
+COLD const tW4Site *logicW4Site(uint8_t i) { return &g_pW4M10Sites[i]; }
+static uint8_t s_pW4Flags[W4_MAP_COLS];   // (the map's flags and the sites' pad beds: bss)
+
 COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->mission = ubMission;
 	g->beamTest = 0;
@@ -437,6 +442,12 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 		g->pBarracks[b].hp = 2;
 		g->pBarracks[b].released = 0;
 		g->pBarracks[b].timer = 0;
+	}
+	if(g->world == W4_WORLD) {   // (SPEC 14.15: the penthouse's centre, and the roof's centre for the people to wander about)
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+			g->pBarracks[b].x = (int16_t)(g_pW4M10Sites[b].col * 16 + 24);
+			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
+		}
 	}
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
@@ -1015,8 +1026,9 @@ __attribute__((noinline)) static void hostagesUpdate(tGame *g) {
 					if(r & 0x600) h->dir = 0;  // mostly standing
 				}
 				int16_t wHome = g->pBarracks[(uint8_t)h->home].wx;
-				if(h->x < wHome - 56) h->dir = 1;
-				if(h->x > wHome + 56) h->dir = -1;
+				int16_t wRange = g->world == W4_WORLD ? 40 : 56;   // (world 4: a roof is 96 px wide)
+				if(h->x < wHome - wRange) h->dir = 1;
+				if(h->x > wHome + wRange) h->dir = -1;
 				if(h->dir && isOdd) h->x = (int16_t)(h->x + h->dir);
 				h->anim = h->dir == 0 ? MAN_STAND :
 					(uint8_t)((h->dir > 0 ? MAN_RUN0 : MAN_RUNL0) + ((g->frame >> 3) & 1));
@@ -1072,7 +1084,7 @@ static void barracksDamage(tGame *g, uint8_t b, uint8_t ubDmg) {
 	if(!pB->hp) {
 		g->events |= EV_OPEN;
 		g->evBarracks = (uint8_t)(b + 1);
-		boomAt(g, pB->x, FEET_Y - 20);
+		boomAt(g, pB->x, g->world == W4_WORLD ? (int16_t)(logicW3SurfaceY(pB->x) - 20) : FEET_Y - 20);   // (world 4: on its roof)
 		addScore(g, 25);
 		pB->timer = 20;
 	}
@@ -3741,8 +3753,11 @@ uint8_t logicW3Joint(uint16_t uwJoint) {
 // World 4's mission 10 map in (every world 4 mission start) or out (any other start: world 3's built-in map again; a map a test installed is not kept)
 COLD static void w4MapSet(uint8_t isW4) {
 	if(isW4) {
+		for(uint8_t j = 0; j < W4_MAP_COLS; ++j) s_pW4Flags[j] = g_pW4M10Flags[j];
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b)
+			for(uint8_t c = 3; c < 6; ++c) s_pW4Flags[g_pW4M10Sites[b].col + c] |= W4_F_PAD;   // (the right three columns of a site's roof)
 		s_pW3HIn = g_pW4M10Height;
-		s_pW3FIn = g_pW4M10Flags;
+		s_pW3FIn = s_pW4Flags;
 		s_pW3C = 0;
 		s_ubFlat = 1;
 	}
@@ -3844,7 +3859,9 @@ _Static_assert(W3_NESTS == W3_NEST_MAX && W3_SITES == BARRACKS_COUNT, "world 3: 
 static inline int16_t w3NestCx(uint8_t i) { return (int16_t)(g_pW3NestX[i] + NEST_W_PX / 2); }
 int16_t logicW3NestCx(uint8_t i) { return i < W3_NEST_MAX ? w3NestCx(i) : 0; }
 int16_t logicW3NestTop(uint8_t i) { return i < W3_NEST_MAX ? (int16_t)(logicW3SurfaceY(w3NestCx(i)) - NEST_H_PX) : 0; }
-uint8_t logicW3OnBasePad(int16_t x) { return (uint8_t)(x >= W3_PAD_X && x < W3_PAD_X + W3_PAD_W && logicW3IsPad(x)); }
+uint8_t logicW3OnBasePad(int16_t x) {
+	if(s_ubFlat) return (uint8_t)(x >= W4_M10_PAD_COL0 * 16 && x < (W4_M10_PAD_COL1 + 1) * 16 && logicW3IsPad(x));   // (world 4: the map's pad bed)
+	return (uint8_t)(x >= W3_PAD_X && x < W3_PAD_X + W3_PAD_W && logicW3IsPad(x)); }
 
 // The chopper's height over the floor under it: the shadow's size, and the world 3 rules (worlds 1 and 2: the ground line)
 int16_t logicAltitude(const tGame *g) {
@@ -3859,7 +3876,16 @@ uint8_t logicNestTell(const tGame *g) { return s_pNestTell[g->difficulty]; }
 
 // The skids' floor in world 3: the terrain's, or a lodge's or the hangar's roof when it is higher (a roof is a floor to stop on, not a landing)
 static int16_t w3Roofs(const tGame *g, int16_t x, int16_t wF, uint8_t *pIsGround) {
-	if(g->beamTest) return wF;   // (the beam level has no buildings)
+	if(g->beamTest) {   // (the beam level has no buildings; world 4's penthouses are floors to stop on, 32 px either way of their centre: the pad bed starts at 24)
+		if(g->world != W4_WORLD) return wF;
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+			if(absw((int16_t)(x - g->pBarracks[b].x)) < 32) {
+				int16_t wY = (int16_t)(logicW3SurfaceY(g->pBarracks[b].x) - W3_LODGE_ROOF);
+				if(wY < wF) { wF = wY; *pIsGround = 0; }
+			}
+		}
+		return wF;
+	}
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
 		if(absw((int16_t)(x - g->pBarracks[b].x)) < 24 + 12) {
 			int16_t wY = (int16_t)(logicW3SurfaceY(g->pBarracks[b].x) - W3_LODGE_ROOF);
@@ -4097,8 +4123,19 @@ COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 // World 3's scenery (SPEC 13.8), the plain copies first (a building is drawn onto an empty buffer): the pads (the slab top is the bed's
 // floor, the skids rest on its second row), the lodges (intact, shot, burning), the hangar; then the nests
 COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
-	if(g->beamTest) return n;   // (the beam level: nothing but the terrain)
 	int16_t cam = g->cam;
+	if(g->beamTest) {   // (the beam level: nothing but the terrain, and in world 4 the penthouses and their pads that are in the window, SPEC 14.15)
+		if(g->world != W4_WORLD) return n;
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+			int16_t sx = (int16_t)(g_pW4M10Sites[b].col * 16 - cam);
+			if(sx > SCREEN_W - 8 || sx < 8 - 104) continue;   // (less than 8 px of the roof and its pad on screen: not drawn)
+			const tBarracks *pB = &g->pBarracks[b];
+			int16_t wS = logicW3SurfaceY(pB->x);
+			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
+			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : 2));
+		}
+		return n;
+	}
 	n = drawAddS(pOut, n, (int16_t)(W3_PAD_X - cam), (int16_t)(logicW3SurfaceY(W3_PAD_X + W3_PAD_W / 2) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
 	for(uint8_t b = 0; b < W3_SITES; ++b) {
 		const tBarracks *pB = &g->pBarracks[b];
