@@ -1,0 +1,42 @@
+# World 4, Harbour City, mission 10: the lit gauntlet (SPEC 14.17). Ctrl+L, W, D starts the level as the game does; the chopper takes off and climbs into the sweep, which is free.
+# A screenshot costs the scenario about 80 game frames after it, so every timed step comes before the next picture. What it shows:
+#   rest 1, caught   a beam reaches the hovering chopper: the engine says "beam rest=40 k=1" (the frames it must keep it, skill 3) and the sweep stops on it; the chopper
+#                    then climbs (the sticks are FREE in world 4) and the beams go warm 40 frames after the rest ("beam caught", "beam lock=90 x= y=");
+#   flare            12 frames after the lock the flare pops where the chopper is then ("flare x= y=": higher than the lock's y, the chopper having climbed);
+#   rest 2           the beam finds the chopper again after the lock: 25 frames in (dwell 40) the beams are still cool: the picture;
+# The unit tests (testW4Lit*) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x22
+wait-serial "AGK world 4 loaded" 525
+wait 60
+press fire 2
+press up 66
+wait-serial "beam rest=40 k=1" 900
+wait-serial "AGK beam caught" 80
+hold up
+wait-serial "AGK flare" 40
+wait 10
+screenshot flare
+expect-color flare 215 57 0xFEC
+release
+wait-serial "AGK beam released" 200
+wait-serial "beam rest=40 k=2" 900
+wait 25
+screenshot rest2
+wait-serial "AGK beam caught" 200
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK beam rest=40 k=1"
+expect-serial "AGK beam rest=40 k=2"
+expect-serial "AGK beam caught"
+expect-serial "beam lock=90"
+expect-serial "AGK flare x="
+expect-serial "AGK beam released"
+expect-no-serial "ERR|missing|not built|overflow"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-max-load 94

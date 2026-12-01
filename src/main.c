@@ -857,6 +857,9 @@ static UWORD s_pBeamGrad[W3_GRAD_WORDS];        // the night: world 3's gradient
 static UWORD s_pBeamHalo[2][BEAM_A_LINES], s_pBeamCore[2][BEAM_A_LINES];   // [lock][line]
 static tBeam s_sBeam[BEAM_N] = {{64, BEAM_TOP + BEAM_A_LINES - 1, BEAM_A_LINES, 0}, {232, BEAM_TOP + BEAM_B_LINES - 1, BEAM_B_LINES, 0}};   // (World 3's night level keeps these two bases; world 4's are its towers, beamLogic)
 _Static_assert(BEAM_N == BEAM_SLOTS, "logic.h: BEAM_SLOTS");
+static UWORD s_uwBeamPhase;     // world 4: the sweep's phase (the frame, held while a beam has the chopper: logicBeamPhase, SPEC 14.17)
+static UBYTE s_ubBeamHeld;      // world 4: a beam had the chopper in its core in the last picture (the sweep rests)
+static UBYTE s_ubFlareUp;       // world 4: the flare was up in the last picture (the serial line says when it pops)
 static UBYTE s_ubBeamHide;      // world 4: the beams hidden now (bit b = beam b; logicW4BeamPlace): parked at the right in the list, with the line's own colour
 static UBYTE s_ubW4NoBeams;     // Ctrl+L, W, H asked for the plain level: the world 4 load does not turn the beams on (cleared by the next world's load)
 typedef struct { UBYTE ubFirst, ubCount, ubTab, isPair; } tBeamRunDef;   // a stretch of lines with one table and one or two beams
@@ -1327,7 +1330,10 @@ static void beamListsFit(UBYTE isBig) {
 __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	if(s_ubBeamDiag == 3) return;
 	if(!s_ubBeamList || !logicBeamsWorld(s_ubWorld) || s_sGame.world != s_ubWorld) return;
-	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : s_sGame.frame, b);
+	UWORD uwPhase = s_sGame.frame;
+	if(s_ubWorld == W4_WORLD) { s_uwBeamPhase = logicBeamPhase(s_uwBeamPhase, s_ubBeamHeld); uwPhase = s_uwBeamPhase; }   // (world 4: the sweep rests while a beam has the chopper)
+	s_ubBeamHeld = 0;
+	for(UBYTE b = 0; b < BEAM_N; ++b) s_sBeam[b].slope = logicBeamSlope(s_ubBeamFreeze ? 0 : uwPhase, b);
 	if(s_ubWorld == W4_WORLD) {   // (world 4: the beams stand on the map's towers and hide when their centre leaves the window; world 3's level keeps its two screen bases)
 		const UBYTE ubHide = logicW4BeamPlace(s_sGame.cam, s_sBeam);
 		if(ubHide != s_ubBeamHide) {
@@ -1338,6 +1344,12 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 			agkState("n", ++s_ubHideN);
 			agkEnd();
 		}
+	}
+	if(s_ubWorld == W4_WORLD) {   // (the flare pops: the tests read where)
+		int16_t wFx, wFy;
+		UBYTE isF = logicLitFlare(&s_sGame, &wFx, &wFy);
+		if(isF && !s_ubFlareUp) { agkState("flare x", wFx); agkState("y", wFy); agkEnd(); }
+		s_ubFlareUp = isF;
 	}
 	if(s_uwBeamLock && !--s_uwBeamLock) {
 		s_ubBeamLockState = 0;
@@ -1352,18 +1364,27 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 	}
 	if(s_sGame.state != GS_PLAY || s_uwBeamLock) return;
 	WORD wX = (WORD)(s_sGame.chop.x - s_sGame.cam), wY = (WORD)(s_sGame.chop.y - 10);
-	for(UBYTE b = 0; b < BEAM_N; ++b) {
+	UBYTE isHit = 0;
+	for(UBYTE b = 0; b < BEAM_N && !isHit; ++b) {
 		if(s_ubBeamHide & (1 << b)) continue;   // (a hidden beam catches nothing)
-		if(logicBeamHit(&s_sBeam[b], wX, wY)) {
-			s_uwBeamLock = 90;
-			s_ubBeamLockState = 1;
-			++s_ubBeamGen;
-			agkPrint("AGK beam caught\n");
-			agkState("beam lock", s_uwBeamLock);
-			agkEnd();
-			return;
-		}
+		isHit = logicBeamHit(&s_sBeam[b], wX, wY);
 	}
+	if(s_ubWorld == W4_WORLD) {   // (world 4: the beam rests on the chopper and counts its skill's dwell; SPEC 14.17)
+		static UBYTE s_ubRest;
+		s_ubBeamHeld = isHit;
+		if(isHit != s_ubRest) { s_ubRest = isHit; if(isHit) { static UBYTE s_ubRestN; agkState("beam rest", logicBeamDwell(s_sGame.difficulty)); agkState("k", ++s_ubRestN); agkEnd(); } }   // (a rare line: a beam has the chopper, and the frames it must keep it)
+		if(!logicLitDwell(&s_sGame, isHit)) return;
+		logicLitStart(&s_sGame);
+	}
+	else if(!isHit) return;
+	s_uwBeamLock = LIT_FRAMES;
+	s_ubBeamLockState = 1;
+	++s_ubBeamGen;
+	agkPrint("AGK beam caught\n");
+	agkState("beam lock", s_uwBeamLock);
+	agkState("x", s_sGame.chop.x);
+	agkState("y", s_sGame.chop.y);
+	agkEnd();
 }
 
 __attribute__((noinline)) static void beamPictureEnd(void) {   // (the beam level, after the swap)
@@ -2475,6 +2496,9 @@ static ULONG s_ulW2MBytes;           // its size (0: none made)
 static UBYTE s_ubMPart = 0xFF;       // the mission (1 or 2) whose part is in s_pW2M; 0xFF: none
 static UBYTE s_ubBmsCommon;          // bobBm stores used by the world's BOBs, the common slice 2 set included: a mission's part follows
 static UBYTE s_ubTplMission;         // the first blit template of a mission's own BOBs
+#define BOB_W4(B, N) bobAdd(B, bobBm(ARENA_OFFS + WORLD4_M10_##N##_OFFS, ART_W4_M10_##N##_BITMAP_W, ART_W4_M10_##N##_H * ART_W4_M10_##N##_FRAMES), \
+	bobBm(ARENA_OFFS + WORLD4_M10_##N##MASK_OFFS, ART_W4_M10_##N##_BITMAP_W, ART_W4_M10_##N##_H * ART_W4_M10_##N##_FRAMES), \
+	ART_W4_M10_##N##_W, ART_W4_M10_##N##_H, ART_W4_M10_##N##_FRAMES)   // (world 4 mission 10's masked BOBs, SPEC 14.17)
 #define BOB_W3(B, N) bobAdd(B, bobBm(ARENA_OFFS + WORLD3_##N##_OFFS, ART_W3_##N##_BITMAP_W, ART_W3_##N##_H * ART_W3_##N##_FRAMES), \
 	bobBm(ARENA_OFFS + WORLD3_##N##MASK_OFFS, ART_W3_##N##_BITMAP_W, ART_W3_##N##_H * ART_W3_##N##_FRAMES), \
 	ART_W3_##N##_W, ART_W3_##N##_H, ART_W3_##N##_FRAMES)
@@ -2577,7 +2601,7 @@ __attribute__((noinline, optimize("Os"))) static void padCompose(void) {
 // same chip and the same templates (worldLoad: after the world's art is in the block)
 __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	s_ubBobBms = 2 * BOB_W1_FIRST;
-	UBYTE b0, b1, isPad = ubWorld == W3_WORLD;   // (the pad's templates: world 3's, and world 4's with its people)
+	UBYTE b0, b1, c0 = BOB_TYPES, isPad = ubWorld == W3_WORLD;   // (c0 .. BOB_TYPES: world 4's own masked BOBs, a second range)   // (the pad's templates: world 3's, and world 4's with its people)
 	if(ubWorld == W3_WORLD) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
 		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
@@ -2587,7 +2611,7 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		BOB_W3(BOB_W3_NEST, NEST);
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD3_PAD64_OFFS, ART_W3_PAD64_BITMAP_W, ART_W3_PAD64_H), 0, ART_W3_PAD64_W, ART_W3_PAD64_H, 1);
 		b0 = BOB_W3_FIRST;
-		b1 = BOB_TYPES;
+		b1 = BOB_W3_NEST + 1;
 	}
 	else if(ubWorld == W4_WORLD) {
 		// (SPEC 14.15: the penthouse, in the lodge's slot and plain like it, and the pad; no mask. The plain level, Ctrl+L, W, H, draws none and keeps its
@@ -2598,8 +2622,10 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
 			ART_W4_M10_PENTHOUSE_W, ART_W4_M10_PENTHOUSE_H, ART_W4_M10_PENTHOUSE_FRAMES);
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
+		BOB_W4(BOB_W4_FLARE, FLARE);
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
+		c0 = BOB_W4_FLARE;
 		isPad = 1;
 	}
 	else if(ubWorld) {
@@ -2632,10 +2658,11 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 bound:;
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
+	for(UBYTE b = c0; b < BOB_TYPES; ++b) t = bobFill(b, t);
 	if(isPad) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
 	if(ubWorld) s_ubTplMission = t;
-	if(s_ubDiskArtLoaded) bobsCrop(b0, b1);   // (the art is in the block: at boot diskArtLoad crops them)
+	if(s_ubDiskArtLoaded) { bobsCrop(b0, b1); bobsCrop(c0, BOB_TYPES); }   // (the art is in the block: at boot diskArtLoad crops them)
 }
 
 // A mission's own BOBs (the ship deck in mission 5; the freighter, the strait destroyer and the whitecaps in mission 6), once their
@@ -4168,6 +4195,8 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(ubWorld == 1) missionSetRead(s_sGame.mission);   // (the mission's own part, in this same skipped picture: a card for mission 5 or 6 starts the game from the debug keys)
 	routeCreate();   // (this world's card map)
 	if(!logicBeamsWorld(ubWorld)) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
+	s_uwBeamPhase = s_sGame.frame;
+	s_ubBeamHeld = s_ubFlareUp = 0;
 	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
 	beamListsFit(logicBeamsWorld(ubWorld) && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
@@ -5115,7 +5144,7 @@ void genericProcess(void) {
 
 	tInput sIn;
 	readInput(&sIn);
-	if(s_uwBeamLock) sIn.dx = sIn.dy = sIn.fire = sIn.fire2 = 0;   // (a beam has the chopper)
+	if(s_uwBeamLock && logicBeamHoldsSticks(s_ubWorld)) sIn.dx = sIn.dy = sIn.fire = sIn.fire2 = 0;   // (a beam has the chopper; not in world 4: SPEC 14.17)
 	{
 		UBYTE ubKey = isEntry ? hiKeyPoll() : HI_KEY_NONE;
 		sIn.key = ubKey == HI_KEY_NONE ? 0 : ubKey;

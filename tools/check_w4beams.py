@@ -9,7 +9,7 @@ Takes the screenshots of tests/w4beams.agk (`agk test -p a500 --only w4beams` le
 `--dir DIR` for an `agk run -o DIR`) and checks, per shot and profile (a500, a500-ks31, a500-aros, a1200):
   1. the model: the engine's beam geometry and writer ported from src/logic.c and src/main.c (logicBeamSlope, logicBeamAcc0 / AccStep, the start table of
      logicBeamStartTab, beamWriteChainC, the five-entry chain: WAIT, halo, core, halo, the line's own colour; a MOVE lands 3 px after its WAIT's x and a chained MOVE
-     lasts 8 px in 3 planes (lines 24-87) and 16 px in 6 planes (88-123)). The frozen shots (still1, caught, locked, freed) are the sweep at frame 0; in the others
+     lasts 8 px in 3 planes (lines 24-87) and 16 px in 6 planes (88-123)). The frozen shot (still1) is the sweep at frame 0 (since SPEC 14.17 the sweep is free in caught, locked and freed: a beam rests on the chopper); in the others
      the sweep's frame (0-511) and the lock state are FOUND from the picture, as the pair with the fewest differing pixels in lines 24-87, and then every pixel must match;
   2. lines 24-87 (nothing there but the backdrop): every pixel is the line's block gradient colour or, inside a chain, exactly the halo / core colour the engine blends
      from that line's colour (12 bits: the OCS words as nibbles x 17; on the A1200 the 24-bit line left of the first chain, the 12-bit colours inside the chains and the
@@ -52,10 +52,10 @@ BEAMS = [A_LINES, B_LINES]                         # lines of the beam of slot 0
 PARK_X, HIDE_MARGIN, SCREEN_W = 500, 12, 320        # a hidden beam's chains are parked at x 500 (the writer's table clamps them right); hidden when its centre is 12 px outside the window (SPEC 14.13)
 SWITCH_I = (FAR_Y - 3 - BEAM_TOP, FAR_Y - 1 - BEAM_TOP)   # the lines (61, 63) whose chain must end before a plane switch
 CORE, HALO, CORE_LOCK, HALO_LOCK = 0xBDF, 0x7AD, 0xFFD, 0xFC8
-CHOPPER = {0x111, 0x445, 0x778, 0xAAB, 0xEEE, 0xD22, 0x811, 0x38D, 0xBEF, 0xF70, 0xFE4, 0xFEC}   # the chopper's colours 17-27 (art/chopper.txt) and the cream of its rotor dots
-FROZEN = {"still1": 0, "caught": 0, "locked": 0, "freed": 0}
+CHOPPER = {0x111, 0x445, 0x778, 0xAAB, 0xEEE, 0xD22, 0x811, 0x38D, 0xBEF, 0xF70, 0xFE4, 0xFEC, 0xFC3}   # (0xFC3: the flare of SPEC 14.17, its rays) the chopper's colours 17-27 (art/chopper.txt) and the cream of its rotor dots
+FROZEN = {"still1": 0}
 LOCKED = {"caught": 1, "locked": 1}
-FREE = ["leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "back", "east1", "east2"]   # the sweep is free: the frame is found from the picture
+FREE = ["caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "back", "east1", "east2"]   # the sweep is free: the frame is found from the picture
 SHOTS = ["still1", "caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "stip", "off", "back", "east1", "east2"]
 GAP = 6                                             # slots between the first chain's first MOVE and the second's, at least (3 MOVEs, the restore, the WAIT, then the MOVE): measured on vAmiga
 
@@ -535,7 +535,7 @@ def main(argv):
             ok(strays == 0, "%s: OCS draws no wisp (channel 6 is the null sprite), and nothing else in the wisp colours: %d stray pixels" % (name, strays))
             continue
         far_alt = [(np.arange(320) + (cam >> 2) + d) % 320 for d in (0, -1, 1, -2, 2, -3, 3)]
-        still = name in ("still1", "freed", "off") or name in FROZEN
+        still = name in ("still1", "caught", "locked", "freed", "off") or name in FROZEN
         for i, (y0, h, item, bx) in enumerate(wisps):
             def observed():
                 out = set()
