@@ -53,6 +53,7 @@ PARK_X, HIDE_MARGIN, SCREEN_W = 500, 12, 320        # a hidden beam's chains are
 SWITCH_I = (FAR_Y - 3 - BEAM_TOP, FAR_Y - 1 - BEAM_TOP)   # the lines (61, 63) whose chain must end before a plane switch
 CORE, HALO, CORE_LOCK, HALO_LOCK = 0xBDF, 0x7AD, 0xFFD, 0xFC8
 CHOPPER = {0x111, 0x445, 0x778, 0xAAB, 0xEEE, 0xD22, 0x811, 0x38D, 0xBEF, 0xF70, 0xFE4, 0xFEC, 0xFC3}   # (0xFC3: the flare of SPEC 14.17, its rays) the chopper's colours 17-27 (art/chopper.txt) and the cream of its rotor dots
+LIT_AFTER = ("locked", "freed", "stip", "off", "back")   # the shots in which a volley's puffs may still be in the air (14.17)
 FROZEN = {"still1": 0}
 LOCKED = {"caught": 1, "locked": 1}
 FREE = ["caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "back", "east1", "east2"]   # the sweep is free: the frame is found from the picture
@@ -370,6 +371,14 @@ def main(argv):
             cov |= far[:, cols] > 0
         return cov
 
+    lit_positions = []   # the flares of the run ("AGK flare x=3472 y=58": world x, the aim point's y): where the volley's puffs burst
+    try:
+        for ln in open(os.path.join(base, "serial.txt")):
+            mm = re.search(r"AGK flare x=(-?\d+) y=(-?\d+)", ln)
+            if mm:
+                lit_positions.append((int(mm.group(1)), int(mm.group(2))))
+    except OSError:
+        pass
     exempt_cols = np.array(sorted(chop | set(wcols)), np.uint8)   # the chopper's and the wisps' colours are not the backdrop's
 
     def exempt_of(a):
@@ -397,6 +406,12 @@ def main(argv):
         win = strip[:, cam:cam + 320]
         cover = far_cover(cam)
         ex = exempt_of(im[24:124])
+        if name in LIT_AFTER:   # the nest's volley (SPEC 14.17): ranging puffs and bursts (smoke and explosion BOBs) around each lit position, in the pictures after a lock: not modelled
+            for fx, fy in lit_positions:
+                x0, x1 = max(0, fx - cam - 44), min(320, fx - cam + 45)
+                y0, y1 = max(24, fy - 44), min(124, fy + 35)
+                if x0 < x1 and y0 < y1:
+                    ex[y0 - 24:y1 - 24, x0:x1] = True
         if name == "stip":
             # the stipple fallback: no beam colour, only pen 4 of PF1 (0xFEC, the cream of STYLE-world4) as dotted lines on the beams' own three lines, +-3 px
             pen4 = rgb12(0xFEC)

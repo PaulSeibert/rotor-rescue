@@ -30,6 +30,11 @@ screenshot still1
 key 0x63
 key 0x28
 wait 5
+key 0x24
+wait 30
+key 0x63
+key 0x28
+wait 5
 key 0x23
 press up 66
 wait-serial "AGK beam caught" 400

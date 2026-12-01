@@ -4,7 +4,7 @@
 #                    then climbs (the sticks are FREE in world 4) and the beams go warm 40 frames after the rest ("beam caught", "beam lock=90 x= y=");
 #   flare            12 frames after the lock the flare pops where the chopper is then ("flare x= y=": higher than the lock's y, the chopper having climbed);
 #   rest 2           the beam finds the chopper again after the lock: 25 frames in (dwell 40) the beams are still cool: the picture;
-# The unit tests (testW4Lit*) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
+# Ghost mode (Ctrl+L, G): the nest's volley comes at the lit position and shows its puffs, and nothing ends the test. The unit tests (testW4Lit*, testW4Volley*) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
@@ -14,6 +14,10 @@ wait 5
 key 0x22
 wait-serial "AGK world 4 loaded" 525
 wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x24
 press fire 2
 press up 66
 wait-serial "beam rest=40 k=1" 900

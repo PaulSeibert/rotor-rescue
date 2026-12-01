@@ -13,6 +13,10 @@ key 0x14
 wait-serial "AGK world 4 loaded" 525
 wait 60
 screenshot card
+key 0x63
+key 0x28
+wait 5
+key 0x24
 press fire 2
 press up 66
 wait-serial "AGK beam caught" 400
