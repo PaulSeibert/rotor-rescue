@@ -24,6 +24,7 @@ uint8_t g_pBobW[BOB_TYPES] = {
 	[BOB_DHULL] = 154, [BOB_DHULL0] = 48, [BOB_DHULL1] = 48, [BOB_DHULL2] = 48, [BOB_DHULL3] = 10, [BOB_TURRET] = 32, [BOB_THIT] = 32, [BOB_AAGUN] = 12,
 	[BOB_BARRAGE] = 24, [BOB_CAP] = 34,
 	[BOB_W3_LODGE] = 52, [BOB_W3_NEST] = 30,
+	[BOB_W4_TBASE] = 18, [BOB_W4_THEAD] = 16, [BOB_W4_CRANE] = 56, [BOB_W4_FLARE] = 16,
 };
 uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_HANGAR] = 40, [BOB_FENCE] = 32, [BOB_BARRACKS] = 28, [BOB_TANK] = 14,
@@ -36,6 +37,7 @@ uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_DHULL] = 44, [BOB_DHULL0] = 44, [BOB_DHULL1] = 44, [BOB_DHULL2] = 44, [BOB_DHULL3] = 44, [BOB_TURRET] = 19, [BOB_THIT] = 19, [BOB_AAGUN] = 12,
 	[BOB_BARRAGE] = 12, [BOB_CAP] = 10,
 	[BOB_W3_LODGE] = 32, [BOB_W3_NEST] = 24,
+	[BOB_W4_TBASE] = 30, [BOB_W4_THEAD] = 14, [BOB_W4_CRANE] = 84, [BOB_W4_FLARE] = 16,
 };
 // (world 2's frames are the ones the floppy set carries: art/tools/make_world_disk.py picks
 // them from the art: one wake frame a facing and the patrol boat's tell a facing, the gunboat's fire frame is its second tell's,
@@ -51,6 +53,7 @@ const uint8_t g_pBobFrames[BOB_TYPES] = {
 	[BOB_DHULL] = 2, [BOB_DHULL0] = 2, [BOB_DHULL1] = 2, [BOB_DHULL2] = 2, [BOB_DHULL3] = 2, [BOB_TURRET] = 4, [BOB_THIT] = 2, [BOB_AAGUN] = 3,
 	[BOB_BARRAGE] = 3, [BOB_CAP] = 3,
 	[BOB_W3_LODGE] = 3, [BOB_W3_NEST] = 3,   // (the lodge: intact, shot, burning)
+	[BOB_W4_TBASE] = 1, [BOB_W4_THEAD] = 5, [BOB_W4_CRANE] = 1, [BOB_W4_FLARE] = 1,
 };
 
 // World 2's islands (logic.h): the tile map's "island" lines (art/world2/tilemap.txt), px
@@ -455,6 +458,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	g->aboard = 0;
 	g->saved = 0;
 	g->killed = 0;
+	g->lit.age = g->lit.dwell = 0;
 	g->spawnTimer = (uint16_t)(700 - ubMission * 150);   // a quiet start
 	g->wxFall = 0x8000;
 	g->wxDrift = 0;
@@ -3945,6 +3949,7 @@ COLD static void w3Respawn(tGame *g) {
 	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) g->nestTell[i] = g->nestFlash[i] = 0;
 	for(uint8_t k = 0; k < FLAK_MAX; ++k) g->pFlak[k].active = 0;
 	g->atkWait = g->aaWait = 0;
+	g->lit.age = g->lit.dwell = 0;
 }
 
 // A nest takes ubDmg (a cannon hit 1, a bomb kills): at 0 it is gone and pays; its site's zone is cleared (+100, the HUD says ZONE CLR)
@@ -4092,6 +4097,65 @@ __attribute__((noinline)) static void nestsUpdate(tGame *g) {
 	}
 }
 
+// ---- World 4 mission 10: the lit gauntlet (SPEC 14.17). A beam that has the chopper in its core rests and counts (logicLitDwell, main.c's beamLogic); at the skill's dwell
+// it locks (logicLitStart): the beams go warm for LIT_FRAMES pictures, 12 pictures later a flare pops at the lit position, and while an AA nest lives it fires a volley of
+// ranging puffs there, one every LIT_VOLLEY_GAP pictures. The puffs are the nest's flak (nestsUpdate bursts them): a chopper that has left the box by then is not hurt.
+static const uint8_t s_pBeamDwell[DIFFICULTY_MAX + 1] = {40, 60, 50, 40, 34, 28};
+uint8_t logicBeamDwell(uint8_t ubSkill) { return s_pBeamDwell[ubSkill]; }
+uint8_t logicLitShots(uint8_t ubSkill) { return ubSkill >= 4 ? 3 : 2; }
+
+uint8_t logicLitDwell(tGame *g, uint8_t isHit) {
+	tLit *l = &g->lit;
+	if(l->age) { l->dwell = 0; return 0; }
+	if(!isHit) { l->dwell = l->dwell > 2 ? (uint8_t)(l->dwell - 2) : 0; return 0; }
+	if(++l->dwell < logicBeamDwell(g->difficulty)) return 0;
+	l->dwell = 0;
+	return 1;
+}
+
+void logicLitStart(tGame *g) {
+	g->lit.age = 1;
+	g->lit.dwell = g->lit.k = g->lit.wait = 0;
+}
+
+uint8_t logicLitFlare(const tGame *g, int16_t *pX, int16_t *pY) {
+	if(g->lit.age < LIT_FLARE_AGE || g->lit.age >= LIT_FLARE_AGE + LIT_FLARE_LIFE) return 0;
+	if(pX) *pX = g->lit.x;
+	if(pY) *pY = g->lit.y;
+	return 1;
+}
+
+void logicLitUpdate(tGame *g) {
+	tLit *l = &g->lit;
+	if(!l->age) return;
+	if(!g->chop.alive) { l->age = l->dwell = 0; return; }
+	if(++l->age > LIT_FRAMES) { l->age = 0; return; }
+	if(l->age == LIT_FLARE_AGE) {   // the flare: where the chopper is now, the aim point (7 above its skids' y, as the nest's ranging puff)
+		l->x = g->chop.x;
+		l->y = (int16_t)(g->chop.y - 7);
+		l->k = l->wait = 0;
+	}
+	if(l->age < LIT_FLARE_AGE) return;
+	uint8_t ubN = logicLitShots(g->difficulty);
+	if(l->k >= ubN) return;
+	if(l->wait) { --l->wait; return; }
+	uint8_t iNest = 0xFF;
+	for(uint8_t i = 0; i < W3_NEST_MAX && iNest == 0xFF; ++i) if(g->nestHp[i]) iNest = i;
+	if(iNest == 0xFF) { l->k = ubN; return; }   // (no nest alive: nobody fires, and the rest of the volley does not come)
+	for(uint8_t k = 0; k < FLAK_MAX; ++k) {
+		tFlak *f = &g->pFlak[k];
+		if(f->active) continue;
+		f->active = 1;
+		f->x = (int16_t)(l->x + (int16_t)(l->k - 1) * LIT_VOLLEY_DX);
+		f->y = l->y;
+		f->life = logicNestTell(g);
+		g->nestFlash[iNest] = AA_FLASH;
+		++l->k;
+		l->wait = LIT_VOLLEY_GAP - 1;
+		break;
+	}
+}
+
 // The lodges let their people out, W3_OUT_MAX at a time (barracksUpdate's loop, for world 3: world 1 and 2's frames keep theirs as it was)
 __attribute__((noinline)) static void w3BarracksUpdate(tGame *g) {
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
@@ -4126,6 +4190,7 @@ __attribute__((noinline)) static void w3WorldUpdate(tGame *g) {
 	hostagesUpdate(g);
 	w3ShotsUpdate(g);
 	nestsUpdate(g);
+	if(g->world == W4_WORLD) logicLitUpdate(g);   // (the lit gauntlet, SPEC 14.17)
 	boomsUpdate(g);
 }
 
@@ -4191,6 +4256,10 @@ COLD static uint8_t logicDrawW3(const tGame *g, tDraw *pOut) {
 		if(sx > SCREEN_W - 8 || sx < 8 - NEST_W_PX) continue;   // (less than 8 px of it on screen: not drawn, a BOB costs about 5 points of a frame)
 		uint8_t f = g->nestFlash[i] ? 2 : g->nestTell[i] ? 1 : 0;
 		n = drawAddS(pOut, n, sx, logicW3NestTop(i), BOB_W3_NEST, f);
+	}
+	if(g->lit.age) {   // (world 4: the flare over the lit position, centred; not drawn off the window)
+		int16_t fx, fy;
+		if(logicLitFlare(g, &fx, &fy) && fx - 8 - cam > -16 && fx - 8 - cam < SCREEN_W) n = drawAddS(pOut, n, (int16_t)(fx - 8 - cam), (int16_t)(fy - 8), BOB_W4_FLARE, 0);
 	}
 	for(uint8_t k = 0; k < g->outCount; ++k) {
 		const tHostage *h = &g->pHostages[g->pOut[k]];

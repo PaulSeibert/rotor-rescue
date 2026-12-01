@@ -7717,6 +7717,135 @@ static void testW4PeopleDraw(void) {
 	CHECK(iPen >= 0 && iPad >= 0 && iPad < iPen && iMen >= 1);
 }
 
+// ---------------------------------------------------------------------------------------------------------- the lit gauntlet (SPEC 14.17)
+// Dwell (the beam rests on the chopper), the lock, the flare 12 frames later, the nest's volley at the lit position.
+static void testW4LitDwellTable(void) {
+	static const uint8_t want[6] = {40, 60, 50, 40, 34, 28};   // [0]: GODMODE plays as normal
+	for(uint8_t s = 0; s <= DIFFICULTY_MAX; ++s) CHECK(logicBeamDwell(s) == want[s]);
+	CHECK(LIT_FRAMES == 90 && LIT_FLARE_DELAY == 12 && LIT_FLARE_LIFE == 30 && LIT_VOLLEY_GAP == 12 && LIT_VOLLEY_DX == 14);   // (the spec's numbers, 14.17: the rest of the tests follow the constants)
+	static const uint8_t shots[6] = {2, 2, 2, 2, 3, 3};
+	for(uint8_t s = 0; s <= DIFFICULTY_MAX; ++s) CHECK(logicLitShots(s) == shots[s]);
+}
+
+static void testW4LitDwellCounts(void) {
+	w4Game();                                       // skill 3: 40 frames
+	for(int i = 0; i < 39; ++i) CHECK(!logicLitDwell(&g, 1));
+	CHECK(g.lit.dwell == 39);
+	CHECK(logicLitDwell(&g, 1));                    // the 40th picture locks
+	CHECK(g.lit.dwell == 0);
+	for(int i = 0; i < 20; ++i) logicLitDwell(&g, 1);
+	for(int i = 0; i < 5; ++i) logicLitDwell(&g, 0);   // 5 pictures out of the core: 10 lost
+	CHECK(g.lit.dwell == 10);
+	for(int i = 0; i < 29; ++i) CHECK(!logicLitDwell(&g, 1));
+	CHECK(logicLitDwell(&g, 1));
+	for(int i = 0; i < 50; ++i) logicLitDwell(&g, 0);
+	CHECK(g.lit.dwell == 0);                        // never below nothing
+	logicSetDifficulty(&g, 5);                      // skill 5: 28 frames
+	for(int i = 0; i < 27; ++i) CHECK(!logicLitDwell(&g, 1));
+	CHECK(logicLitDwell(&g, 1));
+	logicSetDifficulty(&g, 1);                      // skill 1: 60
+	for(int i = 0; i < 59; ++i) CHECK(!logicLitDwell(&g, 1));
+	CHECK(logicLitDwell(&g, 1));
+	logicLitStart(&g);                              // lit: nothing counts
+	CHECK(!logicLitDwell(&g, 1) && g.lit.dwell == 0);
+}
+
+static void testW4LitTimeline(void) {
+	w4Game();                                       // skill 3: 2 shots, tell 22
+	g.nestHp[0] = NEST_HP;
+	flyAt(1000, 120);
+	logicLitStart(&g);
+	CHECK(g.lit.age == 1 && !logicLitFlare(&g, 0, 0));
+	for(int f = 0; f < LIT_FLARE_DELAY - 1; ++f) logicLitUpdate(&g);
+	CHECK(!logicLitFlare(&g, 0, 0));
+	for(int k = 0; k < LIT_FLARE_DELAY; ++k) CHECK(!g.pFlak[0].active && !g.pFlak[1].active);
+	g.chop.x = 1100; g.chop.y = 100;                // the lit position is where the chopper is as the flare pops
+	logicLitUpdate(&g);
+	int16_t fx = 0, fy = 0;
+	CHECK(logicLitFlare(&g, &fx, &fy) && fx == 1100 && fy == 93);
+	CHECK(g.pFlak[0].active && g.pFlak[0].x == 1100 - LIT_VOLLEY_DX && g.pFlak[0].y == 93 && g.pFlak[0].life == logicNestTell(&g));
+	CHECK(g.nestFlash[0] == AA_FLASH);              // the nest's muzzle flash with the first puff
+	g.chop.x = 1400;                                // the chopper leaves: the lit position stays
+	for(int f = 0; f < LIT_VOLLEY_GAP - 1; ++f) logicLitUpdate(&g);
+	CHECK(!g.pFlak[1].active);
+	logicLitUpdate(&g);
+	CHECK(g.pFlak[1].active && g.pFlak[1].x == 1100 && g.pFlak[1].y == 93);
+	g.pFlak[0].active = g.pFlak[1].active = 0;      // (the bursts are nestsUpdate's)
+	for(int f = 0; f < LIT_VOLLEY_GAP * 3; ++f) logicLitUpdate(&g);
+	CHECK(!g.pFlak[0].active && !g.pFlak[1].active);   // 2 shots on skill 3: no more
+	logicLitFlare(&g, &fx, &fy);
+	CHECK(fx == 1100);
+	// the flare stays LIT_FLARE_LIFE pictures, the lit state LIT_FRAMES
+	while(g.lit.age && g.lit.age < LIT_FLARE_DELAY + 1 + LIT_FLARE_LIFE) logicLitUpdate(&g);
+	CHECK(!logicLitFlare(&g, 0, 0));
+	while(g.lit.age) logicLitUpdate(&g);
+	CHECK(g.lit.age == 0);
+}
+
+static void testW4LitVolleyNeedsTheNest(void) {
+	w4Game();                                       // no nest alive: the flare pops and nobody fires
+	flyAt(1000, 120);
+	logicLitStart(&g);
+	for(int f = 0; f < LIT_FLARE_DELAY + 40; ++f) { logicLitUpdate(&g); CHECK(!g.pFlak[0].active && !g.pFlak[1].active); }
+	CHECK(g.lit.age > 0);
+	// the nest shot down between the shots: the rest of the volley does not come
+	logicSetDifficulty(&g, 5);                      // 3 shots
+	g.nestHp[0] = NEST_HP;
+	logicLitStart(&g);
+	for(int f = 0; f < LIT_FLARE_DELAY; ++f) logicLitUpdate(&g);
+	CHECK(g.pFlak[0].active && g.pFlak[0].x == g.chop.x - LIT_VOLLEY_DX);
+	g.pFlak[0].active = 0;
+	g.nestHp[0] = 0;
+	for(int f = 0; f < 3 * LIT_VOLLEY_GAP; ++f) { logicLitUpdate(&g); CHECK(!g.pFlak[0].active && !g.pFlak[1].active); }
+	// 3 shots at -14, 0, +14 when it lives, each when a flak slot is free
+	logicLitStart(&g);
+	g.lit.age = 1;
+	g.nestHp[0] = NEST_HP;
+	g.pFlak[0].active = g.pFlak[1].active = 0;
+	int16_t cx = g.chop.x;
+	int16_t seen[3]; int n = 0;
+	for(int f = 0; f < LIT_FLARE_DELAY + 4 * LIT_VOLLEY_GAP && n < 3; ++f) {
+		logicLitUpdate(&g);
+		for(int k = 0; k < FLAK_MAX; ++k) if(g.pFlak[k].active && g.pFlak[k].life == logicNestTell(&g)) { seen[n++] = g.pFlak[k].x; g.pFlak[k].active = 0; }
+	}
+	CHECK(n == 3 && seen[0] == cx - LIT_VOLLEY_DX && seen[1] == cx && seen[2] == cx + LIT_VOLLEY_DX);
+}
+
+static void testW4LitWorldRules(void) {
+	CHECK(!logicBeamHoldsSticks(W4_WORLD));         // world 4: free sticks (the volley needs a chopper that can leave)
+	CHECK(logicBeamHoldsSticks(W3_WORLD));          // World 3's beam level: dead sticks, as the engine had them
+	CHECK(logicBeamPhase(10, 0) == 11 && logicBeamPhase(10, 1) == 10);   // the sweep rests while a beam has the chopper
+	// a lost chopper clears the lit state
+	w4Game();
+	g.nestHp[0] = NEST_HP;
+	logicLitStart(&g);
+	g.chop.alive = 0;
+	logicLitUpdate(&g);
+	CHECK(g.lit.age == 0 && g.lit.dwell == 0);
+	// a mission start clears it
+	logicLitStart(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	CHECK(g.lit.age == 0 && g.lit.dwell == 0);
+}
+
+static void testW4LitFlareDraw(void) {
+	w4Game();
+	flyAt(1000, 120);
+	g.cam = 900;
+	logicLitStart(&g);
+	tDraw d[DRAW_MAX];
+	uint8_t n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_FLARE);
+	for(int f = 0; f < LIT_FLARE_DELAY; ++f) logicLitUpdate(&g);
+	n = logicDraw(&g, d);
+	int iF = -1;
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_FLARE) iF = i;
+	CHECK(iF >= 0 && d[iF].x == 1000 - 8 - 900 && d[iF].y == 113 - 8);   // centred on the lit position (7 above the chopper's y)
+	g.cam = 1400;                                                         // off the window: not drawn
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_FLARE);
+}
+
 int main(void) {
 	testW4TowersTable();
 	testW4PeopleSites();
@@ -7728,6 +7857,12 @@ int main(void) {
 	testW4PeopleOpen();
 	testW4PeopleDraw();
 	testW4PeopleNoPeopleLevel();
+	testW4LitDwellTable();
+	testW4LitDwellCounts();
+	testW4LitTimeline();
+	testW4LitVolleyNeedsTheNest();
+	testW4LitWorldRules();
+	testW4LitFlareDraw();
 	testW4BeamPlaceFollowsTheCamera();
 	testW4BeamHidesWhenItsCentreLeavesTheWindow();
 	testW4BeamParkIsInsideTheWritersTable();

@@ -141,6 +141,7 @@ enum {
 	BOB_DECK,                                                                                   // (mission 5's part, loaded at its card)
 	BOB_FRTR, BOB_SPRAY, BOB_DHULL, BOB_DHULL0, BOB_DHULL1, BOB_DHULL2, BOB_DHULL3, BOB_TURRET, BOB_THIT, BOB_AAGUN, BOB_BARRAGE, BOB_CAP,   // (mission 6's part)
 	BOB_W3_LODGE, BOB_W3_NEST,   // world 3's own (its pad is BOB_PAD64 again, in its own art), after the missions' parts so world 2's ranges stay whole
+	BOB_W4_TBASE, BOB_W4_THEAD, BOB_W4_CRANE, BOB_W4_FLARE,   // world 4 mission 10's own (SPEC 14.17): a tower's base and head, the dock crane, the flare; bound with the beams only
 	BOB_TYPES
 };
 #define BOB_M5_FIRST BOB_DECK        // mission 5's own BOBs: BOB_DECK only
@@ -148,6 +149,7 @@ enum {
 #define BOB_W1_FIRST BOB_FENCE       // world 1's own BOBs: BOB_FENCE .. BOB_FLAG
 #define BOB_W2_FIRST BOB_W2_BARRACKS // world 2's: BOB_W2_BARRACKS .. BOB_CAP (the jet is world 1's, a copy in the set; from BOB_M5_FIRST a mission's own)
 #define BOB_W3_FIRST BOB_W3_LODGE    // world 3's: BOB_W3_LODGE, BOB_W3_NEST (and BOB_PAD64)
+#define BOB_W4_FIRST BOB_W4_TBASE    // world 4 mission 10's: BOB_W4_TBASE .. BOB_W4_FLARE (and the lodge slot's penthouse, the nest, BOB_PAD64)
 // The chopper's shadow on the track: frame = size * 2 + dither phase (x & 1),
 // size 0 (on the ground) .. SHADOW_SIZES - 1 (high up)
 #define SHADOW_Y (GROUND_Y + 1)
@@ -376,7 +378,9 @@ enum { THIT_SMOKING, THIT_DEAD };
 enum { AA_IDLE, AA_TELL, AA_PUFF };
 enum { HULL_OK, HULL_LIST };
 extern const int16_t g_pTurretDx[DEST_TURRETS];   // the turrets' top-left x on the hull: forward -7, aft 122 (y 11)
-typedef struct { int16_t x, y; uint8_t life, active; } tFlak;   // a flak shot's ranging puff: where it will burst, frames to go
+typedef struct { int16_t x, y; uint8_t life, active; } tFlak;
+// World 4 mission 10: the lit gauntlet (SPEC 14.17). dwell: the beam's count on the chopper; age: 1 + pictures since the lock (0: not lit); x, y: the lit position (set as the flare pops); k: volley shots fired; wait: pictures to the next
+typedef struct { int16_t x, y; uint8_t dwell, age, k, wait; } tLit;   // a flak shot's ranging puff: where it will burst, frames to go
 extern const uint8_t g_pFrtrFloor[FRTR_STAGES];   // the skids' floor over the hold by stage (the coaming's top): 230 230 230 229
 #define SOCK_DX 60               // a windsock stands this far right of each island's pad centre
 
@@ -537,6 +541,7 @@ typedef struct {
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
+	tLit lit;                        // the lit gauntlet: world 4 mission 10 only (logicLitDwell, logicLitStart, logicLitUpdate); zero elsewhere
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
 
@@ -1180,5 +1185,23 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 	if(!isPair) return (uint8_t)(ubMask & 1);
 	return ubGroup ? (uint8_t)(ubMask != 0) : (uint8_t)(ubMask == 3);
 }
+
+// ---- World 4 mission 10: the lit gauntlet (SPEC 14.17) ----
+#define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
+#define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
+#define LIT_FLARE_AGE (LIT_FLARE_DELAY + 1)   // ... as age (1 + pictures since the lock)
+#define LIT_FLARE_LIFE 30      // pictures the flare stays
+#define LIT_VOLLEY_GAP 12      // pictures between a volley's shots
+#define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
+uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)
+uint8_t logicLitShots(uint8_t ubSkill);    // shots of the nest's volley: 2 (skill 1-3), 3 (skill 4-5)
+uint8_t logicLitDwell(tGame *g, uint8_t isHit);   // one picture: the beam has (1) or has not (0) the chopper in its core; 1 when the count reaches the dwell (the lock). Not counted while lit
+void logicLitStart(tGame *g);              // the lock
+void logicLitUpdate(tGame *g);             // each picture: the lit state's clock, the flare, the volley's puffs (the nest's flak slots)
+uint8_t logicLitFlare(const tGame *g, int16_t *pX, int16_t *pY);   // the flare is up: its lit position (the nulls are fine)
+// World 3's beam level holds the chopper while it is lit (dead sticks, the engine's rule); world 4's does not (a volley at the lit position is only fair to a chopper that can leave it)
+static inline uint8_t logicBeamHoldsSticks(uint8_t ubWorld) { return (uint8_t)(ubWorld != W4_WORLD); }
+// The sweep's phase: it rests (does not advance) while a beam has the chopper (world 4: the dwell needs a beam that stays)
+static inline uint16_t logicBeamPhase(uint16_t uwPhase, uint8_t isHeld) { return isHeld ? uwPhase : (uint16_t)(uwPhase + 1); }
 
 #endif // _LOGIC_H_
