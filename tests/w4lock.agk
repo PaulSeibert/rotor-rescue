@@ -4,6 +4,7 @@
 #                    then climbs (the sticks are FREE in world 4) and the beams go warm 40 frames after the rest ("beam caught", "beam lock=90 x= y=");
 #   flare            12 frames after the lock the flare pops where the chopper is then ("flare x= y=": higher than the lock's y, the chopper having climbed);
 #   rest 2           the beam finds the chopper again after the lock: 25 frames in (dwell 40) the beams are still cool: the picture;
+#   the flash        (SPEC 14.19) the chopper's colours 55 % toward white for the lock's first 40 pictures ("chopper flash=1", then "=0"): the flare picture shows it;
 # Ghost mode (Ctrl+L, G): the nest's volley comes at the lit position and shows its puffs, and nothing ends the test. The unit tests (testW4Lit*, testW4Volley*) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
 wait-serial "AGK t0" 1000
 key 0x63
@@ -27,6 +28,7 @@ wait-serial "AGK flare" 40
 wait 10
 screenshot flare
 expect-color flare 215 57 0xFEC
+expect-color flare 208 42 0xE99   # (SPEC 14.19: the chopper flashed, its red stripe 0xD22 55 % toward white; 0xD22 without the flash)
 release
 wait-serial "AGK beam released" 200
 wait-serial "beam rest=40 k=2" 900
@@ -40,6 +42,8 @@ expect-serial "AGK beam caught"
 expect-serial "beam lock=90"
 expect-serial "AGK flare x="
 expect-serial "AGK beam released"
+expect-serial "AGK chopper flash=1"
+expect-serial "AGK chopper flash=0"
 expect-no-serial "ERR|missing|not built|overflow"
 expect-no-dropped-frames
 expect-min-chip-free 96

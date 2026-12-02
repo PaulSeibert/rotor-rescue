@@ -24,15 +24,16 @@ BR_STEPA	equ	16
 BR_ACCB		equ	20
 BR_STEPB	equ	24
 BR_COUNT	equ	28		; UWORD: lines
-GROUP_BYTES	equ	20		; a chain is 5 copper instructions: the second beam's follows the first's
+BR_GROUP	equ	30		; UWORD: bytes from a line's first chain to its second (20: 5 entries; 12: world 4's 3 in the 6-plane lines, SPEC 14.19)
 
 		section	.text,code
 		xdef	_beamPairAsm
 		xdef	_beamSoloAsm
 
 _beamPairAsm:
-		movem.l	d2-d7/a2-a3,-(sp)
+		movem.l	d2-d7/a2-a4,-(sp)
 		movea.l	a0,a3
+		movea.w	BR_GROUP(a3),a4
 		movea.l	BR_LIST(a3),a0
 		movea.l	BR_OFF(a3),a1
 		movea.l	BR_TAB(a3),a2
@@ -54,13 +55,14 @@ _beamPairAsm:
 		bcc.s	.pord			; B is not left of A
 		exg	d5,d6
 .pord:		move.b	d5,1(a0,d4.w)		; the leftmost chain's WAIT byte
-		move.b	d6,GROUP_BYTES+1(a0,d4.w)
+		add.w	a4,d4			; the second chain
+		move.b	d6,1(a0,d4.w)
 		add.l	d1,d0
 		add.l	d3,d2
 		dbra	d7,.ploop
 .pdone:		move.l	d0,BR_ACCA(a3)
 		move.l	d2,BR_ACCB(a3)
-		movem.l	(sp)+,d2-d7/a2-a3
+		movem.l	(sp)+,d2-d7/a2-a4
 		rts
 
 _beamSoloAsm:

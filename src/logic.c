@@ -4434,9 +4434,11 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 
 // World 4 M10's towers (SPEC 14.13): world x of the beam's base, the map's building it stands on (g_pW4M10Buildings), the beam slot. The start's pair
 // (T0 on the 88 px tower beside the pad, T1 at the east end of the pad's building: A leans right, B leans left, crossing over the start), then T2 mid-map.
-// The lens line (SPEC 14.19): the head art's lens row on a head that stands on the 30 px base on the roof (T0's roof 148, T1's 200); T2's roof is at 152 and its tower
-// is 4 px taller, so slot A's two towers share one lens line (the copper list has one base line a slot). The art job's towers in the strip match these lines.
-static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107}, {3560, 23, 1, 159}, {2160, 10, 0, 107}};
+// The lens line (SPEC 14.19): the head art's lens row (W4_HEAD_LENS_ROW) on a head on the 30 px base on the roof for T0 (roof 148: lens 107); T2's roof is at 152 and
+// its tower is 4 px taller, so slot A's two towers share one lens line (the copper list has one base line a slot); T1 stands on the base roof (200) and is a 93 px mast
+// (lens 110): a lens lower than 110 makes the 68000 writer run beam B's extra lines in the 6-plane lines, measured +7 points a picture (SPEC 14.19). The art job's
+// towers in the strip match these lines.
+static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107}, {3560, 23, 1, 110}, {2160, 10, 0, 107}};
 COLD uint8_t logicW4TowerCount(void) { return 3; }
 COLD const tW4Tower *logicW4Tower(uint8_t i) { return &g_pW4M10Towers[i]; }
 COLD uint8_t logicW4BeamBase(uint8_t ubSlot) { return g_pW4M10Towers[ubSlot].lens; }   // (towers 0 and 1 are slots 0 and 1: testW4TowersTable)

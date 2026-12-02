@@ -1,4 +1,5 @@
-# World 4, Harbour City, mission 10: the searchlight beams on the map's towers (SPEC 14.11, 14.13; docs/W4-BEAM-SPIKE.md, the World 3 engine). Ctrl+L, W, D starts the stripped
+# World 4, Harbour City, mission 10: the searchlight beams on the map's towers (SPEC 14.11, 14.13, 14.19: each beam ends on its tower's lens, A lines 24-107, B 24-110, a 16 px core
+# in the 6-plane lines, colours from the smoothed sky; docs/W4-BEAM-SPIKE.md, the World 3 engine). Ctrl+L, W, D starts the stripped
 # level as the game does, with the beams on (its default; Ctrl+L, W, B is the same, Ctrl+L, W, H the same level without them: tests/w4strip.agk and tests/w4sky.agk). Two copper beams
 # in lines 24-123 over the BLOCK's own sky and haze, on the A500 and the A1200 alike; the sky's wisps (sprite channel 6) behind them, as in tests/w4sky.agk. The bases are the
 # towers of the map (logic.c g_pW4M10Towers: the pair T0 / T1 at the start, T2 mid-map) and a beam whose centre is outside the window is hidden. What it shows:
@@ -94,7 +95,7 @@ expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK world=4 mission=10"
 expect-serial "AGK beam mode=copper"
 expect-serial "AGK w4 wisps=[01]"
-expect-serial "world4 copper_used=(1566|2268) copper_max=(1596|2275)"
+expect-serial "world4 copper_used=(1400|2102) copper_max=(1596|2275)"   # (SPEC 14.19: the chains to the lenses take 769 of the 935 reserved entries)
 expect-serial "AGK beam freeze=1"
 expect-serial "AGK beam caught"
 expect-serial "beam lock=90"

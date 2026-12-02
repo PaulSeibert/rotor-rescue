@@ -9,7 +9,9 @@ Takes the screenshots of tests/w4beams.agk (`agk test -p a500 --only w4beams` le
 `--dir DIR` for an `agk run -o DIR`) and checks, per shot and profile (a500, a500-ks31, a500-aros, a1200):
   1. the model: the engine's beam geometry and writer ported from src/logic.c and src/main.c (logicBeamSlope, logicBeamAcc0 / AccStep, the start table of
      logicBeamStartTab, beamWriteChainC, the five-entry chain: WAIT, halo, core, halo, the line's own colour; a MOVE lands 3 px after its WAIT's x and a chained MOVE
-     lasts 8 px in 3 planes (lines 24-87) and 16 px in 6 planes (88-123)). The frozen shot (still1) is the sweep at frame 0 (since SPEC 14.17 the sweep is free in caught, locked and freed: a beam rests on the chopper); in the others
+     lasts 8 px in 3 planes (lines 24-87) and 16 px in 6 planes (88 on)). Since SPEC 14.19 each beam ends on its towers' lens line (g_pW4M10Towers: A lines 24-107,
+     B 24-159, B alone below A's lens, through the strip's palette line 129 and the haze), a chain in a 6-plane line is three entries (WAIT, the core, the line's own
+     colour: 16 px of core), and the halo and core are blended from the smoothed sky (logicBeamSmoothBg) with the falloff full from A's lens down. The frozen shot (still1) is the sweep at frame 0 (since SPEC 14.17 the sweep is free in caught, locked and freed: a beam rests on the chopper); in the others
      the sweep's frame (0-511) and the lock state are FOUND from the picture, as the pair with the fewest differing pixels in lines 24-87, and then every pixel must match;
   2. lines 24-87 (nothing there but the backdrop): every pixel is the line's block gradient colour or, inside a chain, exactly the halo / core colour the engine blends
      from that line's colour (12 bits: the OCS words as nibbles x 17; on the A1200 the 24-bit line left of the first chain, the 12-bit colours inside the chains and the
@@ -48,10 +50,10 @@ AGA_PX = 1                                          # px: on the A1200 every cha
 CELL_MIN, TAB_CELLS = -96, 288
 FAR_Y = 88
 STRIP_Y, ROWS = 130, 126
-BEAMS = [A_LINES, B_LINES]                         # lines of the beam of slot 0 (A) and 1 (B); yBase = BEAM_TOP + lines - 1
 PARK_X, HIDE_MARGIN, SCREEN_W = 500, 12, 320        # a hidden beam's chains are parked at x 500 (the writer's table clamps them right); hidden when its centre is 12 px outside the window (SPEC 14.13)
 SWITCH_I = (FAR_Y - 3 - BEAM_TOP, FAR_Y - 1 - BEAM_TOP)   # the lines (61, 63) whose chain must end before a plane switch
 CORE, HALO, CORE_LOCK, HALO_LOCK = 0xBDF, 0x7AD, 0xFFD, 0xFC8
+SKY_ROWS = 106                                      # beam lines 0-105 are sky lines (24-129); 106 on are the haze's (130-)
 CHOPPER = {0x111, 0x445, 0x778, 0xAAB, 0xEEE, 0xD22, 0x811, 0x38D, 0xBEF, 0xF70, 0xFE4, 0xFEC, 0xFC3}   # (0xFC3: the flare of SPEC 14.17, its rays) the chopper's colours 17-27 (art/chopper.txt) and the cream of its rotor dots
 LIT_AFTER = ("locked", "freed", "stip", "off", "back")   # the shots in which a volley's puffs may still be in the air (14.17)
 FROZEN = {"still1": 0}
@@ -59,6 +61,7 @@ LOCKED = {"caught": 1, "locked": 1}
 FREE = ["caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "back", "east1", "east2"]   # the sweep is free: the frame is found from the picture
 SHOTS = ["still1", "caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "stip", "off", "back", "east1", "east2"]
 GAP = 6                                             # slots between the first chain's first MOVE and the second's, at least (3 MOVEs, the restore, the WAIT, then the MOVE): measured on vAmiga
+GAP_N = 4                                           # the same for world 4's narrow chain in a 6-plane line (the core, the restore, the WAIT, then the MOVE): SPEC 14.19
 
 
 def defines(path):
@@ -107,13 +110,20 @@ def start_byte(cell, half, mx):
 
 
 def load_towers():
-    """g_pW4M10Towers of src/logic.c: (world x, building, slot)."""
+    """g_pW4M10Towers of src/logic.c: (world x, building, slot, lens line)."""
     src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
     m = re.search(r"g_pW4M10Towers\[\d+\] = \{(.*?)\};", src, re.S)
-    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+)\}", m.group(1))]
+    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+)\}", m.group(1))]
 
 
 TOWERS = load_towers()
+LENS = [min(t[3] for t in TOWERS if t[2] == s) for s in range(2)]
+assert all(t[3] == LENS[t[2]] for t in TOWERS)       # one base line a slot (logicW4BeamBase)
+BEAMS = [LENS[s] - BEAM_TOP + 1 for s in range(2)]   # world 4's lines of beam A and B (SPEC 14.19: 84 and 136)
+PAIR, ALL = min(BEAMS), max(BEAMS)
+SOLO = 1 if BEAMS[1] > BEAMS[0] else 0
+SWITCH_I = SWITCH_I + (STRIP_Y - 1 - BEAM_TOP,)     # (and line 129: the strip's pointer switch after the chain)
+FALL = PAIR                                          # the falloff: full from the pair's base (A's lens) down
 
 
 def load_sites():
@@ -133,7 +143,7 @@ def place(frame, cam):
     for s in range(2):
         sl = slope(frame, s)
         best = None
-        for tx, _bld, slot in TOWERS:
+        for tx, _bld, slot, _lens in TOWERS:
             if slot != s:
                 continue
             x0 = tx - cam
@@ -154,7 +164,7 @@ def place(frame, cam):
 def group_hidden(mask, g, pair):
     """logicBeamGroupHidden: is chain g of a line drawn in the line's own colour."""
     if not pair:
-        return bool(mask & 1)
+        return bool((mask >> SOLO) & 1)
     return mask != 0 if g else mask == 3
 
 
@@ -169,20 +179,21 @@ def chains(frame, cam):
         acc.append(((x0 + 2 - PX_OFF) << 14) + (((BEAMS[b] - 1) * s) << 8))
         st.append(-(s << 8))
     out = []
-    for i in range(A_LINES):
+    for i in range(ALL):
         six = i >= SIX_AT
-        half = 12 if six else 6
+        half = 4 if six else 6   # (world 4: the narrow chain in the 6-plane lines, BEAM_CH_HALF6N)
         mx = HP_SWITCH if i in SWITCH_I else HP_MAX
-        ba = start_byte(acc[0] >> 16, half, mx)
-        acc[0] += st[0]
-        if i < B_LINES:
+        if i < PAIR:
+            ba = start_byte(acc[0] >> 16, half, mx)
+            acc[0] += st[0]
             bb = start_byte(acc[1] >> 16, half, mx)
             acc[1] += st[1]
             if bb < ba:
                 ba, bb = bb, ba
             out.append([(ba, 0), (bb, 1)])
         else:
-            out.append([(ba, 0)])
+            out.append([(start_byte(acc[SOLO] >> 16, half, mx), 0)])
+            acc[SOLO] += st[SOLO]
     return out, mask
 
 
@@ -210,8 +221,22 @@ def advance(x, q, xf=XF):
     return x + (xf - x) + (q - (xf - x)) // 2
 
 
+def smooth12(bg):
+    """logicBeamSmoothBg: per nibble the rounded mean of lines i - 4 .. i + 3, clamped at the ends."""
+    n = len(bg)
+    out = []
+    for i in range(n):
+        w = 0
+        for sh in (0, 4, 8):
+            sm = sum((bg[min(max(k, 0), n - 1)] >> sh) & 15 for k in range(i - 4, i + 4))
+            w |= ((sm + 4) >> 3) << sh
+        out.append(w)
+    return out
+
+
 def span_colours(i, lock, bg12):
-    t = falloff(A_LINES - 1 - i, A_LINES)
+    """the halo and core of beam line i, from its smoothed sky colour bg12"""
+    t = falloff(FALL - 1 - i if i < FALL else 0, FALL)
     h = blend12(bg12, HALO_LOCK if lock else HALO, t)
     c = blend12(bg12, CORE_LOCK if lock else CORE, t)
     return h, c
@@ -241,48 +266,53 @@ class Sky:
             self.hi12 = sky + haze
             self.lines = np.array([rgb12(c) for c in self.hi12], np.uint8)
         self.blob, self.D = blob, D
+        self.sm12 = smooth12(self.hi12[:ALL])   # (the engine smooths the beam lines' own 12-bit words: sky, then haze)
 
     def hi_img(self):
-        """The backdrop of lines 24-123 with every line in its high nibbles x 17 (what a LOCT-clear restore leaves)."""
-        return np.array([[rgb12(self.hi12[i])] * 320 for i in range(A_LINES)], np.uint8)
+        """The backdrop of the beam lines with every line in its high nibbles x 17 (what a LOCT-clear restore leaves)."""
+        return np.array([[rgb12(self.hi12[i])] * 320 for i in range(ALL)], np.uint8)
 
-    def predict(self, frame, lock, nrows=A_LINES, cam=0):
+    def predict(self, frame, lock, nrows=ALL, cam=0):
         """-> (img, judged): img[y - 24] for lines 24 .. 24 + 99 as a (100, 320, 3) array of the colours the backdrop shows, judged[y - 24, x] False where two chains
         collide (not predicted); the camera places the towers' beams, a hidden beam's chain has the line's own colour (SPEC 14.13)."""
-        ch, mask = chains(frame, cam) if frame is not None else ([[] for _ in range(A_LINES)], 0)
-        img = np.zeros((A_LINES, 320, 3), np.uint8)
-        judged = np.ones((A_LINES, 320), bool)
+        ch, mask = chains(frame, cam) if frame is not None else ([[] for _ in range(ALL)], 0)
+        img = np.zeros((ALL, 320, 3), np.uint8)
+        judged = np.ones((ALL, 320), bool)
         for i in range(nrows):
             q = Q6 if i >= SIX_AT else Q3
             base = self.lines[i].copy()
             img[i, :] = base
             hi_rgb = rgb12(self.hi12[i])
-            h, c = span_colours(i, lock, self.hi12[i])
-            hid = [group_hidden(mask, g, i < B_LINES) for _b, g in ch[i]]
+            h, c = span_colours(i, lock, self.sm12[i])
+            hid = [group_hidden(mask, g, i < PAIR) for _b, g in ch[i]]
+            nar = i >= SIX_AT   # (world 4: one MOVE of core, then the restore)
             p0s = [((b & 0xFE) - HP0) * 2 + PX_OFF for b, _g in ch[i]]
             ps = [land(p0, i >= SIX_AT) + (AGA_PX if self.aga else 0) for p0 in p0s]
             if self.aga and i == 0 and ps and ps[0] < AGA_MIN_PX:
                 ps[0] = AGA_MIN_PX   # the line's four sky MOVEs are still being made: a chain wanted left of the window lands here
-            if len(ps) == 2 and ps[1] < ps[0] + GAP * q:
-                ps[1] = ps[0] + GAP * q   # the copper is still busy with the first chain: restore MOVE, the second WAIT (met at once), then its first MOVE: 3 + 3 slots after the first's first
+            gap = GAP_N if nar else GAP
+            if len(ps) == 2 and ps[1] < ps[0] + gap * q:
+                ps[1] = ps[0] + gap * q   # the copper is still busy with the first chain: its MOVEs, the restore, the second WAIT (met at once), then its first MOVE
+            nm = 1 if nar else 3
             for k, p in enumerate(ps):
                 xs = [p]
-                for _j in range(3):
+                for _j in range(nm):
                     xs.append(advance(xs[-1], q, XF + (AGA_PX if self.aga else 0)))   # (where each MOVE lands: 16 px apart in 6 planes, 8 px once the bitplane fetch has ended)
-                for j, col in enumerate((self.hi12[i],) * 3 if hid[k] else (h, c, h)):   # (a hidden beam's chain: three MOVEs of the line's own 12-bit colour)
+                cols = (c,) if nar else (h, c, h)
+                for j, col in enumerate((self.hi12[i],) * nm if hid[k] else cols):   # (a hidden beam's chain: MOVEs of the line's own 12-bit colour)
                     x0, x1 = xs[j], xs[j + 1]
                     x0, x1 = max(0, x0), min(320, x1)
                     if x0 < x1:
                         img[i, x0:x1] = rgb12(col)
-                end = max(0, min(320, xs[3]))
+                end = max(0, min(320, xs[nm]))
                 if self.aga and i == SIX_AT and p0s[k] < 0:
                     # (A1200, the first 6-plane line, a chain whose WAIT is left of the window, a beam pinned at the left edge: the first MOVE lands one 8 px slot earlier than the
                     # model says on this one line; not judged there, SPEC 14.14)
-                    judged[i, :max(0, min(320, xs[3] + 16))] = False
+                    judged[i, :max(0, min(320, xs[nm] + 16))] = False
                 if i >= SIX_AT and p0s[k] >= 0 and p0s[k] % 8 == 3:
                     # (a WAIT at x = 3 mod 8 in a 6-plane line: the first MOVE lands on the 8 px grid slot at p0 + 4 or the next one, p0 + 12, line by line: measured on two
                     # lines with the same WAIT byte; the chain's own pixels, the slot before and after, are not judged there: SPEC 14.14)
-                    judged[i, max(0, xs[0] - 8):max(0, min(320, xs[3] + 16))] = False
+                    judged[i, max(0, xs[0] - 8):max(0, min(320, xs[nm] + 16))] = False
                 if self.aga:   # the restore is a LOCT-clear write: both nibbles from the high ones, until the next line's own pair
                     img[i, end:] = hi_rgb
                 # (OCS: the restore is the line's own colour, already there)
@@ -341,7 +371,7 @@ def main(argv):
     src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
     mt = re.search(r"g_pW4Wisp\[W4_WISP_COUNT\] = \{(.*?)\};", src)
     wisps = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (-?\d+)\}", mt.group(1))]   # (y, h, item, base x)
-    chop = {rgb12(c) for c in CHOPPER}
+    chop = {rgb12(c) for c in CHOPPER} | {rgb12(blend12(c, 0xFFF, 140)) for c in CHOPPER}   # (and the lock's flash: 55 % toward white, SPEC 14.19)
     base = base or os.path.join(root, "build", "agk", profile, "w4beams")
     fails = 0
     masks_seen = set()   # the hidden masks the shots were found to have (SPEC 14.13: every state of the towers is looked at)
@@ -405,11 +435,11 @@ def main(argv):
         cam = camera(im)
         win = strip[:, cam:cam + 320]
         cover = far_cover(cam)
-        ex = exempt_of(im[24:124])
+        ex = exempt_of(im[24:24 + ALL])
         if name in LIT_AFTER:   # the nest's volley (SPEC 14.17): ranging puffs and bursts (smoke and explosion BOBs) around each lit position, in the pictures after a lock: not modelled
             for fx, fy in lit_positions:
                 x0, x1 = max(0, fx - cam - 44), min(320, fx - cam + 45)
-                y0, y1 = max(24, fy - 44), min(124, fy + 35)
+                y0, y1 = max(24, fy - 44), min(24 + ALL, fy + 35)
                 if x0 < x1 and y0 < y1:
                     ex[y0 - 24:y1 - 24, x0:x1] = True
         if name == "stip":
@@ -457,10 +487,10 @@ def main(argv):
             ok(len(seen) >= 40, "%s: the stipple draws its dotted pen-4 lines in lines 24-123 (%d pixels)" % (name, len(seen)))
             ok(best[0] == 0, "%s: every pen-4 pixel lies on one of the beams' three lines (sweep frame %d, %d stray)" % (name, best[1], best[0]))
             img0, judged0 = sky.predict(None, 0)
-            bad = mismatch(im, img0, judged0, (0, A_LINES), cover, ex)
+            bad = mismatch(im, img0, judged0, (0, SKY_ROWS), cover, ex)
             if sky.aga:   # (the chains stay in the list with the line's own colour: right of one the sky is the line's high nibbles x 17: either is the sky)
-                bad &= mismatch(im, sky.hi_img(), judged0, (0, A_LINES), cover, ex)
-            pen4mask = np.array([[tuple(int(v) for v in im[24 + y, x]) == pen4 for x in range(320)] for y in range(A_LINES)])
+                bad &= mismatch(im, sky.hi_img(), judged0, (0, SKY_ROWS), cover, ex)
+            pen4mask = np.array([[tuple(int(v) for v in im[24 + y, x]) == pen4 for x in range(320)] for y in range(SKY_ROWS)])
             bad &= ~pen4mask
             ok(int(bad.sum()) == 0, "%s: lines 24-123 are the block's sky but for the stipple: no beam colour, %d pixels differ" % (name, int(bad.sum())))
         else:
@@ -479,7 +509,7 @@ def main(argv):
                 if n == 0 and len(cands) > 1 and False:
                     break
             n, f, lk = best
-            img, judged = sky.predict(f, lk, A_LINES, cam)
+            img, judged = sky.predict(f, lk, ALL, cam)
             hide = chains(f, cam)[1] if f is not None else 3   # (the hidden mask at the found sweep frame and camera: the towers' beams outside the window)
             if f is not None:
                 masks_seen.add(hide)
@@ -488,44 +518,43 @@ def main(argv):
             if sky.aga and f is None:
                 bad &= mismatch(im, sky.hi_img(), judged, (0, 64), None, ex)
             ok(int(bad.sum()) == 0, "%s (camera %d, %s): lines 24-87 are the block's sky and the beams' chains, %d of %d pixels differ" % (name, cam, what, int(bad.sum()), 64 * 320))
-            bad = mismatch(im, img, judged, (64, A_LINES), cover, ex)
+            bad = mismatch(im, img, judged, (64, SKY_ROWS), cover, ex)
             if sky.aga and f is None:
-                bad &= mismatch(im, sky.hi_img(), judged, (64, A_LINES), cover, ex)
+                bad &= mismatch(im, sky.hi_img(), judged, (64, SKY_ROWS), cover, ex)
             if sky.aga and f is not None and hide:
                 # (A1200, a beam hidden: its parked chain's restore MOVE, LOCT clear, is late enough to land in the start of the next line, so line 88's first 16 px are the
                 # line's high nibbles x 17 until the line's own 24-bit MOVE: the deferred AGA edge of SPEC 14.11 point 6, one line, 16 px, one level of green)
-                bad[0, :16] &= mismatch(im, sky.hi_img(), judged, (64, A_LINES), cover, ex)[0, :16]
+                bad[0, :16] &= mismatch(im, sky.hi_img(), judged, (64, SKY_ROWS), cover, ex)[0, :16]
             if bad.any() and os.environ.get("W4B_VERBOSE"):
                 for yy, xx in list(zip(*np.nonzero(bad)))[:60]:
                     print("   line %d x %d seen %s predicted %s" % (88 + yy, xx, tuple(int(v) for v in im[88 + yy, xx]), tuple(int(v) for v in img[64 + yy, xx])))
-            ok(int(bad.sum()) == 0, "%s: lines 88-123 (the beams over the far skyline's gaps) %d pixels differ" % (name, int(bad.sum())))
+            ok(int(bad.sum()) == 0, "%s: lines 88-129 (the beams over the far skyline's gaps) %d pixels differ" % (name, int(bad.sum())))
             if f is not None:
                 # a chain really is there: in the lines where a beam is predicted the beam's core colour appears (a checker that predicts nothing proves nothing)
-                core_px = sum(int(((im[24 + i] == rgb12(span_colours(i, lk, sky.hi12[i])[1])).all(axis=1)).sum()) for i in range(A_LINES))
-                core_model = sum(int(((img[i] == rgb12(span_colours(i, lk, sky.hi12[i])[1])).all(axis=1)).sum()) for i in range(A_LINES))
+                core_px = sum(int(((im[24 + i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in range(SKY_ROWS))
+                core_model = sum(int(((img[i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in range(SKY_ROWS))
                 if hide == 3:   # both beams hidden: nothing of a beam anywhere (the parked chains have the line's own colour)
-                    ok(core_px == 0 and core_model == 0, "%s: both beams hidden: %d core-coloured pixels in lines 24-123 (none)" % (name, core_px))
+                    ok(core_px == 0 and core_model == 0, "%s: both beams hidden: %d core-coloured pixels in lines 24-129 (none)" % (name, core_px))
                 else:
                     ok(core_model >= 40 and core_px >= min(200, core_model * 6 // 10),
-                       "%s: %d core-coloured pixels in lines 24-123 (the model has %d; at least 60 %% of it, up to 200)" % (name, core_px, core_model))
-        # below the beams: lines 124-129 and the haze are the line's own colour (where the far skyline and the terrain are not)
+                       "%s: %d core-coloured pixels in lines 24-129 (the model has %d; at least 60 %% of it, up to 200)" % (name, core_px, core_model))
+        # the haze (lines 130-255) where the terrain is empty: beam B's chains down to its lens (the model), then the line's own colour; nothing below the lens
         lines = sky.lines
-        rows = im[124:130]
-        exp = np.broadcast_to(lines[100:106, None, :], rows.shape)
-        bad = (rows != exp).any(axis=2)
-        for r in range(6):
-            line = 124 + r
-            if line - FAR_Y < cover.shape[0]:
-                bad[r] &= ~cover[line - FAR_Y]
-        for yy, xx in zip(*np.nonzero(bad)):
-            c = tuple(int(v) for v in rows[yy, xx])
-            if c in chop or c in wcols:
-                bad[yy, xx] = False
-        ok(int(bad.sum()) == 0, "%s: lines 124-129 are the sky's own, no beam under its last line: %d pixels differ" % (name, int(bad.sum())))
         hz = im[STRIP_Y:256]
-        hexp = np.broadcast_to(lines[M.SKY_LINES:, None, :], hz.shape)
+        hexp = np.array(np.broadcast_to(lines[M.SKY_LINES:, None, :], hz.shape))
+        if name in ("off", "stip"):
+            hmod, hjud = None, None
+        else:
+            hmod, hjud = sky.predict(f, lk, ALL, cam)
+            hexp[:ALL - SKY_ROWS] = hmod[SKY_ROWS:]
         empty = win == 0
         bad = (hz != hexp).any(axis=2) & empty
+        if hjud is not None:
+            bad[:ALL - SKY_ROWS] &= hjud[SKY_ROWS:]
+        if name == "stip" or name == "off":   # (no beam colour: the chains carry the line's own colour; on the A1200 right of a chain the high nibbles)
+            if sky.aga:
+                hi = np.array([[rgb12(sky.hi12[SKY_ROWS + r])] * 320 for r in range(ALL - SKY_ROWS)], np.uint8)
+                bad[:ALL - SKY_ROWS] &= (hz[:ALL - SKY_ROWS] != hi).any(axis=2)
         for yy, xx in zip(*np.nonzero(bad)):
             c = tuple(int(v) for v in hz[yy, xx])
             if c in wcols or c in chop:
@@ -533,14 +562,14 @@ def main(argv):
         for col in SITES:   # a penthouse and its pad bed (BOBs, 104 px from the roof's first column) stand over the terrain's empty rows: not the haze's
             x0 = col * 16 - cam
             bad[:, max(0, x0):max(0, min(320, x0 + 104))] = False
-        ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines: %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
+        ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines and beam B's chains to its lens (159): %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
         # the wisps
-        img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, A_LINES, cam)
+        img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, ALL, cam)
         def bgp(line, x):
-            return tuple(int(v) for v in (img_for_wisp[line - 24, x] if line - 24 < A_LINES else lines[line - 24]))
+            return tuple(int(v) for v in (img_for_wisp[line - 24, x] if line - 24 < ALL else lines[line - 24]))
 
         if not wisps_on:
-            full = np.concatenate([img_for_wisp, np.broadcast_to(lines[A_LINES:, None, :], (232 - A_LINES, 320, 3))])   # the backdrop of lines 24-255
+            full = np.concatenate([img_for_wisp, np.broadcast_to(lines[ALL:, None, :], (232 - ALL, 320, 3))])   # the backdrop of lines 24-255
             is_w = np.zeros((232, 320), bool)
             for c in wcols:
                 is_w |= (im[24:256] == np.array(c, np.uint8)).all(axis=2)

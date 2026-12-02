@@ -1147,7 +1147,7 @@ typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 #define BEAM_B_LINES 87        // the second tower's beam (lines 24-110 have both, 111-123 only beam A)
 #define BEAM_TOP PLAY_TOP      // a beam's tip line: both beams' first line (World 3 and world 4)
 #define BEAM_SIX_AT 64         // the first line index (from BEAM_TOP) with 6 planes: line 88, the far skyline
-#define BEAM_LINES_MAX 136     // world 4's beam B: lines 24-159, to T1's lens (SPEC 14.19); the writer's arrays are this long
+#define BEAM_LINES_MAX BEAM_A_LINES   // the longest beam of either world (World 3's A, 100 lines; world 4's are 84 and 87, SPEC 14.19): the writer's arrays are this long
 #define BEAM_COP_RESERVE (5 * (BEAM_A_LINES + BEAM_B_LINES))   // 935: the entries a beam list is made bigger by (World 3's 187 chains of 5)
 #define BEAM_Q3 8              // px a chained MOVE lasts, 3 bitplanes (the copper's pace: 4 colour clocks)
 #define BEAM_Q6 16             // ...6 bitplanes (8 colour clocks)

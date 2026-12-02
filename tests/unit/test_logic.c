@@ -7504,17 +7504,16 @@ static void testW4BeamLensTable(void) {
 	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
 		const tW4Tower *t = logicW4Tower(i);
 		const int16_t wS = logicW3SurfaceY(t->x);
-		// the lens is the head art's row W4_HEAD_LENS_ROW, the head on the 30 px base on the roof (44 px up); a baked tower may be up to 8 px taller, never shorter
-		CHECK(t->lens <= wS - 44 + W4_HEAD_LENS_ROW && t->lens >= wS - 44 - 8 + W4_HEAD_LENS_ROW);
+		// the lens is the head art's row W4_HEAD_LENS_ROW, the head on its tower on the roof: at least the 30 px base under the 14 px head (44 px up), or a taller mast
+		CHECK(t->lens <= wS - 44 + W4_HEAD_LENS_ROW && t->lens >= BEAM_TOP + BEAM_SIX_AT);
 		CHECK(t->lens == logicW4BeamBase(t->slot));   // one base line a slot: the copper list has one
 	}
 	CHECK(W4_HEAD_LENS_ROW == 3);
 	CHECK(logicW4Tower(0)->lens == logicW3SurfaceY(logicW4Tower(0)->x) - 44 + 3);   // T0 and T1: the head as the BOB draws it
-	CHECK(logicW4Tower(1)->lens == logicW3SurfaceY(logicW4Tower(1)->x) - 44 + 3);
-	CHECK(logicW4BeamBase(0) == 107 && logicW4BeamBase(1) == 159);   // the spec's numbers
+	CHECK(logicW3SurfaceY(logicW4Tower(1)->x) - logicW4Tower(1)->lens + 3 == 93);   // T1: a 93 px mast on the base roof (its lens on B's base line of 6c, 110: the frame budget)
+	CHECK(logicW4BeamBase(0) == 107 && logicW4BeamBase(1) == 110);   // the spec's numbers
 	// the beams fit the engine: from line 24 (the tips) down to the lens, inside the writer's arrays
 	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) CHECK(logicW4BeamBase(s) - BEAM_TOP + 1 <= BEAM_LINES_MAX);
-	CHECK(logicW4BeamBase(1) - BEAM_TOP + 1 == BEAM_LINES_MAX);
 	CHECK(logicW4BeamBase(0) >= BEAM_TOP + BEAM_SIX_AT);   // (the pair's last line is a 6-plane line: the narrow chains start at line 88 in both)
 	// the towers' debug BOBs: the head at the lens - 3
 	logicW4Towers(&g, 1);
@@ -7530,12 +7529,12 @@ static void testW4BeamLensTable(void) {
 static void testW4BeamCopperFitsTheReservation(void) {
 	// World 3: 187 chains of 5 entries, the beam list's reservation
 	CHECK(logicBeamCopEntries(BEAM_A_LINES, BEAM_B_LINES, 0) == 935 && BEAM_COP_RESERVE == 935);
-	// world 4: A to its lens (84 lines), B to its lens (136): pair lines 24-87 of 10 entries, 88-107 of 6, B alone 108-159 of 3
+	// world 4: A to its lens (84 lines), B to its lens (87): pair lines 24-87 of 10 entries, 88-107 of 6, B alone 108-110 of 3
 	const uint8_t a = (uint8_t)(logicW4BeamBase(0) - BEAM_TOP + 1), b = (uint8_t)(logicW4BeamBase(1) - BEAM_TOP + 1);
-	CHECK(a == 84 && b == 136);
-	CHECK(logicBeamCopEntries(a, b, 1) == 64 * 10 + 20 * 6 + 52 * 3);
+	CHECK(a == 84 && b == 87);
+	CHECK(logicBeamCopEntries(a, b, 1) == 64 * 10 + 20 * 6 + 3 * 3);
 	CHECK(logicBeamCopEntries(a, b, 1) <= BEAM_COP_RESERVE);
-	CHECK(logicBeamCopEntries(a, b, 0) > BEAM_COP_RESERVE);   // (the wide chains would not fit: the narrow ones are what makes the lens affordable)
+	CHECK(logicBeamCopEntries(84, 136, 0) > BEAM_COP_RESERVE && logicBeamCopEntries(84, 136, 1) <= BEAM_COP_RESERVE);   // (a lens on line 159: only the narrow chains fit; measured too slow, SPEC 14.19)
 }
 
 static int beamReversals(const uint16_t *p, int n) {   // how often a nibble's direction turns along the beam (a striped beam turns at every line)
@@ -7556,7 +7555,7 @@ static void testW4BeamSmoothTints(void) {
 	CHECK(loadW4Block());
 	const uint8_t n = BEAM_LINES_MAX, fall = (uint8_t)(logicW4BeamBase(0) - BEAM_TOP + 1);
 	uint16_t pBg[BEAM_LINES_MAX], pSm[BEAM_LINES_MAX], pHalo[2][BEAM_LINES_MAX], pCore[2][BEAM_LINES_MAX], pOldH[2][BEAM_LINES_MAX], pOldC[2][BEAM_LINES_MAX];
-	for(int i = 0; i < n; ++i) {   // the block's OCS lines under the beams: the sky (lines 24-129), then the haze (130-)
+	for(int i = 0; i < n; ++i) {   // the block's OCS lines under the beams: the sky (lines 24-129), then the haze (130-; not reached by 100 lines)
 		uint32_t o = i < 106 ? WORLD4_M10_SKYOCS_OFFS + 2 * i : WORLD4_M10_HAZEOCS_OFFS + 2 * (i - 106);
 		pBg[i] = (uint16_t)((s_pW4Blk[o] << 8) | s_pW4Blk[o + 1]);
 	}
@@ -7576,7 +7575,7 @@ static void testW4BeamSmoothTints(void) {
 		CHECK(pCore[0][i] == logicBeamBlend12(pSm[i], BEAM_CORE, t) && pHalo[0][i] == logicBeamBlend12(pSm[i], BEAM_HALO, t));
 		CHECK(pCore[1][i] == logicBeamBlend12(pSm[i], BEAM_CORE_LOCK, t) && pHalo[1][i] == logicBeamBlend12(pSm[i], BEAM_HALO_LOCK, t));
 	}
-	CHECK(pCore[0][fall - 1] == BEAM_CORE && pCore[0][n - 1] == BEAM_CORE);
+	CHECK(pCore[0][fall - 1] == BEAM_CORE && pCore[0][n - 1] == BEAM_CORE && fall == 84);
 	// not striped: from the smoothed sky the beam's colours hardly turn back along it; from the dithered lines they turn at almost every step
 	logicBeamTints(pBg, BEAM_CORE, BEAM_HALO, n, fall, &pOldH[0][0], &pOldC[0][0]);
 	CHECK(beamReversals(pOldC[0], n) >= 10 && beamReversals(pOldH[0], n) >= 10);
