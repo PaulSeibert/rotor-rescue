@@ -85,7 +85,7 @@ MISSION_SPECS = [("m10", 0, "far_a_0", 0, 40), ("m11", 1, "far_a_1", 40, 41), ("
 
 # column flags (g_pW4Flags*)
 F_PAD, F_WATER, F_PIER, F_RAIL, F_RUIN, F_SHIP, F_BOAT, F_STREET = 1, 2, 4, 8, 16, 32, 64, 128
-TOP_FLAG = {"pad_bed": F_PAD, "water_a": F_WATER, "water_b": F_WATER, "water_d": F_WATER, "buoy": F_WATER, "pile": F_WATER, "pier_a": F_PIER,
+TOP_FLAG = {"pad_bed": F_PAD, "pad_post": F_PAD, "pad_chev_r": F_PAD, "pad_chev_l": F_PAD, "pad_h_l": F_PAD, "pad_h_r": F_PAD, "water_a": F_WATER, "water_b": F_WATER, "water_d": F_WATER, "buoy": F_WATER, "pile": F_WATER, "pier_a": F_PIER,
             "roof_rail": F_RAIL, "ruin_a": F_RUIN, "ruin_b": F_RUIN, "ruin_c": F_RUIN, "ship_bow": F_SHIP, "ship_deck": F_SHIP,
             "ship_bridge": F_SHIP, "ship_stern": F_SHIP, "boat_a": F_BOAT, "boat_b": F_BOAT, "street": F_STREET, "street_lamp": F_STREET,
             "quayL": F_STREET, "quayR": F_STREET}
@@ -412,7 +412,7 @@ def map_common():
 
 
 BLINK_WIN_N, BLINK_BEACON_N = 36, 24          # (SPEC 14.24) how many window and beacon blinks the table of M10 holds
-BLINK_SKIP_COLS = set(range(61, 64)) | {135, 208, 221, 222}   # the baked crane, the towers' lamp and head tiles, the hangar door: tiles the engine blits over (tell swap)
+BLINK_SKIP_COLS = set(range(61, 64)) | set(range(213, 221)) | {135, 208, 221, 222}   # the baked crane, the towers' lamp and head tiles, the hangar door: tiles the engine blits over (tell swap)
 
 
 def blink_tables(strip):

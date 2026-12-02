@@ -127,6 +127,14 @@ def main(argv):
         check(not (A_ != B_)[24:].any(), "burn A/B identical in rows 24-29 (the building's foot does not move)")
         n_a, n_b = int((A_ > 0).sum()), int((B_ > 0).sum())
         check(abs(n_a - n_b) <= 0.12 * n_a, "burn B coverage %d vs A %d within 12 percent" % (n_b, n_a))
+        # the home pad (SPEC 14.23): 8 baked columns, a lit lip two rows over the roof, posts with a hot lamp at both ends, amber chevrons and the H between
+        r0 = city.surface[K.PAD_COLS[0]] - B.SURF
+        lip = L.STRIP_Y + r0 + 10
+        check(all(px(c, lip, x) == 4 for c in K.PAD_COLS for x in range(16)) and all(city.surface[c] == city.surface[K.PAD_COLS[0]] for c in K.PAD_COLS), "home pad: one level bed of 8 columns, the lit lip (pen 4) on line %d, two rows over the roof" % lip)
+        check(all(tops[n].any() for n in K.PAD_NAMES) and all(city.topname[c] == n for c, n in zip(K.PAD_COLS, K.PAD_LAYOUT)), "home pad: the layout post, 2 chevrons, H, 2 chevrons, post is in the strip")
+        check(all((tops[n] == 7).any() for n in ("pad_post",)) and (tops["pad_h_l"] == 6).any() and (tops["pad_h_r"] == 6).any() and (tops["pad_chev_r"] == 5).any() and (tops["pad_chev_l"] == 5).any(), "home pad: hot lamp pen 7, H pen 6, chevrons pen 5")
+        check(np.array_equal((tops["pad_chev_l"] == 5), (tops["pad_chev_r"] == 5)[:, ::-1]), "home pad: the left chevron is the right one mirrored")
+        check(all(not tops[n][:10].any() for n in K.PAD_NAMES if n != "pad_post"), "home pad: only the posts rise above the slab (tile rows 0-9)")
         # splash
         fr = K.splash_frames()
         check(len(fr) == 3 and all(f.shape == (16, 16) and f.max() <= 7 for f in fr), "splash: 3 frames of 16 x 16, pens <= 7")

@@ -34,7 +34,10 @@ LENS_LINE = {"T0": 138, "T1": 160, "T2": 142}
 DECK_LINE = 147                    # the crane's counterweight deck, lit top row
 DECK_TOP_ROW = CRANE_TOP_ROW + 14  # 17
 
-TOP_NAMES = ["crane_0", "crane_1", "crane_2", "lamp", "lamp_tell", "sl_head", "sl_head_tell", "hangar"]
+PAD_COLS = tuple(range(213, 221))   # the home pad bed (the map's widest, 8 columns, x 3408-3535; its centre is the chopper's start x 3472)
+PAD_LAYOUT = ["pad_post", "pad_chev_r", "pad_chev_r", "pad_h_l", "pad_h_r", "pad_chev_l", "pad_chev_l", "pad_post"]   # a post at each end, ">> H <<" between (SPEC 14.23)
+PAD_NAMES = ["pad_post", "pad_chev_r", "pad_chev_l", "pad_h_l", "pad_h_r"]
+TOP_NAMES = ["crane_0", "crane_1", "crane_2", "lamp", "lamp_tell", "sl_head", "sl_head_tell", "hangar"] + PAD_NAMES
 TELL_NAMES = ("lamp_tell", "sl_head_tell")     # stored for the engine's tell blit, not placed by the map
 FILL_NAMES = ["CRANE0", "CRANE1", "CRANE2", "MAST"]
 FILL_ROW0_OF = {"CRANE0": 27, "CRANE1": 27, "CRANE2": 27, "MAST": 50}
@@ -222,6 +225,37 @@ def _hangar():
     return _on_flat(f)
 
 
+def _pad_tile(kind):
+    """one 16 px tile of the home pad bed, baked (SPEC 14.23; it was a 64 x 46 BOB, 5 points, behind Ctrl+L, W, P): the bed's plank face ('pad_bed', parapet row 12) with a raised slab
+    over it, its lit lip on row 10 (two rows over the roof: the BOB's slab top, where the skids rest), a face with the marking in rows 11-16, the old underside from row 17.
+    kind: post (a lamp post 10 px high with a hot lamp, at the bed's two ends), chev_r / chev_l (an amber chevron), h_l / h_r (the two halves of the H, lit)"""
+    a = _tops()["pad_bed"].copy()
+    a[:12] = 0
+    R(a, 4, 0, 10, 15, 10)                           # the lit lip: the landing floor
+    R(a, 3, 0, 11, 15, 16)                           # the slab face: dark steel, the amber marking lit on it
+    R(a, 1, 0, 17, 15, 17)                           # its underside line
+    P(a, 2, [(x, 16) for x in range(0, 16, 4)])      # plank joints
+    if kind == "post":
+        R(a, 2, 5, 9, 10, 9)                         # foot
+        R(a, 4, 7, 3, 7, 8)                          # the pole, lit side
+        R(a, 3, 8, 3, 8, 8)
+        R(a, 1, 5, 2, 10, 2)                         # lamp cap
+        R(a, 7, 6, 0, 9, 1)                          # the hot lamp (pen 7: the beacon colour of the roofs), 4 x 2
+        P(a, 5, [(5, 1), (10, 1), (5, 0), (10, 0)])
+    elif kind in ("chev_r", "chev_l"):
+        pts = [(3, 11), (4, 11), (5, 12), (6, 12), (7, 13), (8, 13), (9, 13), (7, 14), (8, 14), (9, 14), (5, 15), (6, 15), (3, 16), (4, 16)]
+        if kind == "chev_l":
+            pts = [(15 - x, y) for x, y in pts]
+        P(a, 5, pts)
+    elif kind == "h_l":
+        R(a, 6, 8, 11, 9, 16)
+        R(a, 6, 10, 13, 15, 14)
+    elif kind == "h_r":
+        R(a, 6, 6, 11, 7, 16)
+        R(a, 6, 0, 13, 5, 14)
+    return a
+
+
 def _crane_tile_fill(i):
     """column i of the crane (0-2): the tile = art rows 0-23, the fill = rows 24-75 over the container roof, stored from ring row 27"""
     art = crane_art()
@@ -254,6 +288,8 @@ def build():
     tops["lamp"] = _housing(False)
     tops["lamp_tell"] = _housing(True)
     tops["hangar"] = _hangar()
+    for nm in PAD_NAMES:
+        tops[nm] = _pad_tile(nm[4:])
     for nm, art in (("sl_head", t1_art()), ("sl_head_tell", t1_art_tell())):
         t = np.zeros((TOP_H, 16), np.uint8)
         t[:] = art[:TOP_H]
@@ -289,6 +325,7 @@ def apply(city):
     plan = [(c, "crane_%d" % i, "CRANE%d" % i, CRANE_ROW0 + SURF) for i, c in enumerate(CRANE_COLS)]
     plan += [(T2_COL, "lamp", city.fillname[T2_COL], None), (T0_COL, "lamp", city.fillname[T0_COL], None),
              (HANGAR_COL, "hangar", city.fillname[HANGAR_COL], None), (T1_COL, "sl_head", "MAST", T1_TOP_ROW + SURF)]
+    plan += [(c, nm, city.fillname[c], None) for c, nm in zip(PAD_COLS, PAD_LAYOUT)]
     for c, top, fill, art_row in plan:
         row = art_row if art_row is not None else city.surface[c]
         r0 = row - SURF

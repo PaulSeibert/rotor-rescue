@@ -8018,8 +8018,8 @@ static void testW4NestOnTheCrane(void) {
 	CHECK(W4_CRANE_X == 976 && W4_CRANE_W == 48);                             // SPEC 14.23: the baked crane's columns 61-63
 	int16_t cx = logicW3NestCx(0), top = logicW3NestTop(0);
 	CHECK(cx == 998 + NEST_W_PX / 2);                                         // x 998-1027 as before, the deck's left part
-	CHECK(top == 209 - 76 + 14 - 24 && top == 123);                           // the counterweight deck: lit top line 147 = the nest's bottom
-	CHECK(top + NEST_H_PX == 147);
+	CHECK(top == (W4_NEST_DECK ? 123 : 185));                                 // the counterweight deck (lit top line 147 = the nest's bottom) or the quay roof (SPEC 14.23's switch)
+	CHECK(top + NEST_H_PX == (W4_NEST_DECK ? 147 : 209));
 	CHECK(logicW3SurfaceY(W4_CRANE_X + 24) == 209);                           // the crane stands on the 27 px quay roof
 	// the crane's feet on level ground: its three columns have one height; the bed is no pad
 	for(int c = 61; c <= 63; ++c) CHECK(w4H(c) == w4H(61) && w4H(c) == 27);
@@ -8038,7 +8038,7 @@ static void testW4NestOnTheCrane(void) {
 	CHECK(!g.nestHp[0]);
 	logicW4Plain(&g, 0);
 	CHECK(g.nestHp[0] == NEST_HP);
-	CHECK(logicW3NestTop(0) == 123);                                            // (no flag: the deck is the nest's only place)
+	CHECK(logicW3NestTop(0) == (W4_NEST_DECK ? 123 : 185));
 	logicStartAt(&g, W3_WORLD, 0);                                              // World 3 keeps its own nests
 	CHECK(logicW3NestCx(1) == 833 + NEST_W_PX / 2);
 	CHECK(logicW3NestTop(1) == logicW3SurfaceY(833 + NEST_W_PX / 2) - NEST_H_PX);
@@ -8066,7 +8066,7 @@ static void testW4NestDraw(void) {
 	uint8_t n = logicDraw(&g, d);
 	int iN = -1;
 	for(uint8_t i = 0; i < n; ++i) { CHECK(w4BobOk(d[i].bob)); if(d[i].bob == BOB_W3_NEST) iN = i; }   // (no crane BOB: the crane is the strip's)
-	CHECK(iN >= 0 && d[iN].x == 998 - g.cam && d[iN].y == 123 && d[iN].frame == 0);   // the nest on the baked deck
+	CHECK(iN >= 0 && d[iN].x == 998 - g.cam && d[iN].y == (W4_NEST_DECK ? 123 : 185) && d[iN].frame == 0);   // the nest on the baked deck (or the roof)
 	g.nestTell[0] = 5;
 	n = logicDraw(&g, d);
 	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_NEST) CHECK(d[i].frame == 1);
@@ -8204,13 +8204,13 @@ static void testW4BlinkPick(void) {
 // ---------------------------------------------------------------------------------------------------------- the hangar door is a tile (SPEC 14.23)
 static void testW4HangarDoor(void) {
 	CHECK(W4_M10_HANGAR_X == 221 * 16);                                        // the door tile's column 221 starts at the stair head the people run to
-	CHECK(W4_M10_HANGAR_X + 12 >= 221 * 16 && W4_M10_HANGAR_X + 12 < 222 * 16);   // they are saved at x 3,548: inside that column, in the door
+	CHECK(W4_M10_DOOR_X == 3544 && W4_M10_DOOR_X >= 221 * 16 && W4_M10_DOOR_X < 222 * 16);   // they are saved at x 3,544: the door's centre, inside that column (SPEC 14.23; the stair head's 3,548 was 4 px right of it)
 	w4Game();
 	logicHostageOut(&g, 0, HS_TO_HANGAR, W4_M10_HANGAR_X - 20);
 	uint8_t saved = g.saved;
 	for(int f = 0; f < 60 && g.saved == saved; ++f) step(NONE, 1);
 	CHECK(g.saved == saved + 1 && g.pHostages[0].state == HS_SAVED);          // the rule that ended at the stair head still ends there
-	CHECK(g.pHostages[0].x >= W4_M10_HANGAR_X + 12 && g.pHostages[0].x < 222 * 16);
+	CHECK(g.pHostages[0].x >= W4_M10_DOOR_X && g.pHostages[0].x <= W4_M10_DOOR_X + 1);   // (2 px a frame: saved on the first picture at or past the door's centre, not before)
 }
 
 // The volley end to end: a lock, the flare, the nest's puffs on the lit position and the chopper that stayed is hit, the one that left is not

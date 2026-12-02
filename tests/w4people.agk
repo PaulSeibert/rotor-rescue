@@ -4,7 +4,8 @@
 #   Ctrl+L, J       hovers 30 px over the next site's pad bed, facing left (the four sites in turn, then home), the camera pans to it and the chopper lands:
 #   site0           the dock shed's penthouse (x 672, 28 px up): two cannon hits open it, its 16 people come out (4 at a time), stay on the roof and board;
 #   site1..site3    the three tower roofs (75, 76, 78 px up): the pad bed, the penthouse closed, no beam in the window (the towers are 400 px or more away);
-#   home            the home pad bed under the beams: the 16 unload, run into the base roof's stair head: 16 saved, the beams may lock the chopper meanwhile.
+#   home            the home pad bed (baked since SPEC 14.23: posts, chevrons and the H are strip tiles) under the beams: the 16 unload and run into the baked hangar door at x 3,544;
+#   door            some of them on their way, others already gone into the door (they are saved at its centre); 16 saved, the beams may lock the chopper meanwhile.
 # The unit tests (testW4People*) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
 wait-serial "AGK t0" 1000
 key 0x63
@@ -71,6 +72,8 @@ wait 300
 press down 40
 wait 10
 screenshot home
+wait 20
+screenshot door
 wait-serial "saved=16" 900
 wait 30
 screenshot saved

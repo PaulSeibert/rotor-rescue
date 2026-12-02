@@ -50,13 +50,13 @@ static const uint8_t g_pW4M10Flags[224] = {
 };
 #define W4_M10_TELLS 3
 static const uint8_t g_pW4M10Tells[3][4] = {   // column, plain tile, tell tile, the tile's ring row
-	{135, 30, 31, 10},
-	{208, 30, 31, 6},
-	{222, 32, 33, 26},
+	{135, 29, 30, 10},
+	{208, 29, 30, 6},
+	{222, 31, 32, 26},
 };
 #define W4_M10_BLINK_WINDOWS 29      // the windows' blinks come first, then the beacons' (SPEC 14.24)
-#define W4_M10_BLINKS 43
-static const uint8_t g_pW4M10Blinks[43][5] = {   // column, first ring row, rows | pen << 4, pixel mask (16 bits, bit 15 = the column's first pixel)
+#define W4_M10_BLINKS 42
+static const uint8_t g_pW4M10Blinks[42][5] = {   // column, first ring row, rows | pen << 4, pixel mask (16 bits, bit 15 = the column's first pixel)
 	{7, 58, 99, 24, 0},
 	{24, 98, 97, 7, 0},
 	{28, 113, 97, 1, 128},
@@ -84,8 +84,8 @@ static const uint8_t g_pW4M10Blinks[43][5] = {   // column, first ring row, rows
 	{189, 98, 99, 0, 252},
 	{196, 98, 99, 0, 252},
 	{207, 98, 99, 0, 252},
-	{214, 98, 99, 0, 252},
-	{220, 98, 99, 0, 252},
+	{211, 80, 99, 96, 0},
+	{223, 97, 99, 0, 96},
 	{11, 97, 113, 1, 128},
 	{27, 95, 113, 1, 128},
 	{76, 96, 113, 1, 128},
@@ -99,7 +99,6 @@ static const uint8_t g_pW4M10Blinks[43][5] = {   // column, first ring row, rows
 	{160, 96, 113, 1, 128},
 	{171, 96, 113, 1, 128},
 	{186, 96, 113, 1, 128},
-	{213, 96, 113, 1, 128},
 };
 #define W4_M10_BUILDINGS 24
 static const uint8_t g_pW4M10Buildings[24][4] = {   // col0, col1, parapet row, stepped

@@ -759,6 +759,7 @@ uint8_t logicPadAt(const tGame *g, int16_t x);
 // when the skill changes (it is asked every frame, by the landing, the unloading and the drawing)
 static inline uint8_t logicPadPx(const tGame *g, uint8_t ubIsland) { return g->padPx[ubIsland]; }
 // World 2's hangar and base pad, or world 1's: where the people run to, and the unloading
+#define W4_M10_DOOR_X (W4_M10_HANGAR_X + 8)   // the baked hangar door's centre (the tile's door frame is x 3-12): the people run into it and are saved there, SPEC 14.23
 #define W4_M10_HANGAR_X 3536   // world 4 mission 10: the base roof's stair head, right of the home pad bed (columns 213-220); no hangar BOB (SPEC 14.15)
 static inline int16_t logicHangarX(const tGame *g) { return g->world ? (g->world >= W3_WORLD ? (g->world == W4_WORLD ? W4_M10_HANGAR_X : W3_HANGAR_X) : W2_HANGAR_X) : HANGAR_X; }
 uint8_t logicOnBasePad(const tGame *g, int16_t x);
@@ -1239,6 +1240,7 @@ uint8_t logicW4BlinkVisible(uint8_t i, int16_t wCam);     // the entry's column 
 uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam);   // the next visible entry of that kind after entry ubAfter (0xFF: none yet), cyclic; 0xFF: none visible
 uint8_t logicW4BlinkDark(uint8_t isBeacon, uint8_t i);    // pictures an entry stays dark
 uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between the starts of two blinks of a kind
+#define W4_NEST_DECK 1       // 1: the AA nest stands on the baked crane's counterweight deck (top 123), 0: on the quay roof (top 185, as before the bake). SPEC 14.23: the deck's nest straddles line 130, the band edge
 #define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.23)
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock

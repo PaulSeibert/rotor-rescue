@@ -425,7 +425,7 @@ static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};
 // World 4 mission 10's AA nest (SPEC 14.17, 14.23): left edge and top of the box, world px: on the baked dock crane's counterweight deck (the crane's left edge + 22,
 // the deck's lit top line 147 = the 76 px crane's top + 14, the nest's 24 rows above it)
 static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 22};
-static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {209 - 76 + 14 - 24};   // (the crane stands 27 px up: its surface is y 209)
+static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {W4_NEST_DECK ? 209 - 76 + 14 - 24 : 209 - 24};   // (the crane stands 27 px up: its surface is y 209)
 COLD uint8_t logicW4SiteCount(void) { return BARRACKS_COUNT; }
 COLD const tW4Site *logicW4Site(uint8_t i) { return &g_pW4M10Sites[i]; }
 static const uint8_t g_pW4M10FlagsP[W4_MAP_COLS] = {   // g_pW4M10Flags plus W4_F_PAD on the right three columns of each site (the test checks it against the sites; a loop over the map at the world load cost 10 points of that picture)
@@ -1096,7 +1096,7 @@ __attribute__((noinline)) static void hostagesUpdate(tGame *g) {
 			case HS_TO_HANGAR: {
 				h->x = (int16_t)(h->x + (g->world ? 2 : 1));   // (worlds 2 and 3: a quicker run, fewer people on screen at once)
 				h->anim = (uint8_t)(MAN_RUN0 + ((g->frame >> 2) & 1));
-				if(h->x >= logicHangarX(g) + 12) {
+				if(h->x >= logicHangarX(g) + (g->world == W4_WORLD ? W4_M10_DOOR_X - W4_M10_HANGAR_X : 12)) {   // (world 4: the door of the baked hangar tile)
 					h->state = HS_SAVED;
 					++g->saved;
 					++g->savedTotal;

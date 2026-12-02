@@ -353,7 +353,7 @@ def main(argv):
         eh, ef = M.mission_map(A, city)
         ok(heights == eh and flags == ef and len(heights) == M.STRIP_COLS, "%s map: heights and flags equal the art's surface rows and tiles" % key)
         pad_cols = [c for c in range(M.STRIP_COLS) if flags[c] & M.F_PAD]
-        ok(len(pad_cols) > 0 and all(city.topname[c] == "pad_bed" for c in pad_cols), "%s map: pad flags only on pad beds (%d columns)" % (key, len(pad_cols)))
+        ok(len(pad_cols) > 0 and all(city.topname[c] in ("pad_bed", "pad_post", "pad_chev_r", "pad_chev_l", "pad_h_l", "pad_h_r") for c in pad_cols), "%s map: pad flags only on pad beds (%d columns)" % (key, len(pad_cols)))
         ok(max(heights) <= M.PEAK, "%s map: heights <= %d px" % (key, M.PEAK), "(max %d)" % max(heights))
     ok(M.STRIP_COLS == 224, "maps are 224 columns (3584 px)")
     print("FAILS", fails)
