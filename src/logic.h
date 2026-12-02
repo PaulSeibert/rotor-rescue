@@ -1231,7 +1231,7 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 // ---- World 4 mission 10: the windows' and beacons' blinks (SPEC 14.24) ----
 // A table of the converter's: lit-window rectangles (pen 6) and rooftop beacons (pen 7) inside one strip column. The engine pokes one of each kind dark (pen 1) in the ring
 // and back, a few pictures at a time; a column that streams in is drawn clean. W4_BLINKS 0 builds without them (the frame budget's switch, SPEC 14.24).
-#define W4_BLINKS 1
+#define W4_BLINKS 0   // measured +1 point on every w4 picture (SPEC 14.24): OFF while w4people stands at its limit 87 of 87
 typedef struct { uint8_t col, row, hp, maskHi, maskLo; } tW4Blink;   // hp: rows (low nibble) | the pen (high nibble: 6 a window, 7 a beacon); the mask's bit 15 is the column's first pixel
 uint8_t logicW4BlinkCount(void);                          // all entries: the windows first, then the beacons
 uint8_t logicW4BlinkWindows(void);
@@ -1240,7 +1240,7 @@ uint8_t logicW4BlinkVisible(uint8_t i, int16_t wCam);     // the entry's column 
 uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam);   // the next visible entry of that kind after entry ubAfter (0xFF: none yet), cyclic; 0xFF: none visible
 uint8_t logicW4BlinkDark(uint8_t isBeacon, uint8_t i);    // pictures an entry stays dark
 uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between the starts of two blinks of a kind
-#define W4_NEST_DECK 1       // 1: the AA nest stands on the baked crane's counterweight deck (top 123), 0: on the quay roof (top 185, as before the bake). SPEC 14.23: the deck's nest straddles line 130, the band edge
+#define W4_NEST_DECK 0       // 1: the AA nest stands on the baked crane's counterweight deck (top 123), 0: on the quay roof (top 185, as before the bake). SPEC 14.24: on the deck the nest straddles line 130, the band edge, and w4people measured 88 (limit 87): OFF
 #define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.23)
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
