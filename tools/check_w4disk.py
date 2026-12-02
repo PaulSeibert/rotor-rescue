@@ -228,7 +228,11 @@ def main(argv):
                 bad_sweep += int((r.window(cam) != art_strip[:, cam:cam + 320]).sum())
                 checks += 1
         ok(bad_sweep == 0, "%s strip: one streamed sweep, %d checked windows: 0 differing pixels" % (key, checks), "(%d differ)" % bad_sweep)
-        ok(not art_strip[:6].any(), "%s strip rows 0-5 empty (seam rows)" % key)
+        if key == "m10":   # (SPEC 14.21: the baked crane's mast tip is the one thing in the seam rows 3-5, its columns 61-63 only; rows 0-2 stay empty everywhere)
+            ok(not art_strip[:3].any(), "%s strip rows 0-2 empty (seam rows)" % key)
+            ok(not np.delete(art_strip[3:6], np.s_[61 * 16:64 * 16], axis=1).any(), "%s strip rows 3-5 empty outside the crane's columns 61-63" % key)
+        else:
+            ok(not art_strip[:6].any(), "%s strip rows 0-5 empty (seam rows)" % key)
         # ---- far
         far_art = A.S.far_plane(Mi, rawfar, shift)
         far640 = unplanar(ms.blob, ms.off("far"), M.FAR_H, M.FAR_W)

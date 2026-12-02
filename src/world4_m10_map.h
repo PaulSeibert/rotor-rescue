@@ -48,6 +48,12 @@ static const uint8_t g_pW4M10Flags[224] = {
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0,
 };
+#define W4_M10_TELLS 3
+static const uint8_t g_pW4M10Tells[3][4] = {   // column, plain tile, tell tile, the tile's ring row
+	{135, 30, 31, 10},
+	{208, 30, 31, 6},
+	{222, 32, 33, 26},
+};
 #define W4_M10_BUILDINGS 24
 static const uint8_t g_pW4M10Buildings[24][4] = {   // col0, col1, parapet row, stepped
 	{72, 73, 66, 0},

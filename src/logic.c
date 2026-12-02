@@ -24,7 +24,7 @@ uint8_t g_pBobW[BOB_TYPES] = {
 	[BOB_DHULL] = 154, [BOB_DHULL0] = 48, [BOB_DHULL1] = 48, [BOB_DHULL2] = 48, [BOB_DHULL3] = 10, [BOB_TURRET] = 32, [BOB_THIT] = 32, [BOB_AAGUN] = 12,
 	[BOB_BARRAGE] = 24, [BOB_CAP] = 34,
 	[BOB_W3_LODGE] = 52, [BOB_W3_NEST] = 30,
-	[BOB_W4_TBASE] = 18, [BOB_W4_THEAD] = 16, [BOB_W4_CRANE] = 56, [BOB_W4_FLARE] = 16,
+	[BOB_W4_FLARE] = 16, [BOB_W4_SPLASH] = 16,
 };
 uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_HANGAR] = 40, [BOB_FENCE] = 32, [BOB_BARRACKS] = 28, [BOB_TANK] = 14,
@@ -37,7 +37,7 @@ uint8_t g_pBobH[BOB_TYPES] = {
 	[BOB_DHULL] = 44, [BOB_DHULL0] = 44, [BOB_DHULL1] = 44, [BOB_DHULL2] = 44, [BOB_DHULL3] = 44, [BOB_TURRET] = 19, [BOB_THIT] = 19, [BOB_AAGUN] = 12,
 	[BOB_BARRAGE] = 12, [BOB_CAP] = 10,
 	[BOB_W3_LODGE] = 32, [BOB_W3_NEST] = 24,
-	[BOB_W4_TBASE] = 30, [BOB_W4_THEAD] = 14, [BOB_W4_CRANE] = 84, [BOB_W4_FLARE] = 16,
+	[BOB_W4_FLARE] = 16, [BOB_W4_SPLASH] = 16,
 };
 // (world 2's frames are the ones the floppy set carries: art/tools/make_world_disk.py picks
 // them from the art: one wake frame a facing and the patrol boat's tell a facing, the gunboat's fire frame is its second tell's,
@@ -53,7 +53,7 @@ const uint8_t g_pBobFrames[BOB_TYPES] = {
 	[BOB_DHULL] = 2, [BOB_DHULL0] = 2, [BOB_DHULL1] = 2, [BOB_DHULL2] = 2, [BOB_DHULL3] = 2, [BOB_TURRET] = 4, [BOB_THIT] = 2, [BOB_AAGUN] = 3,
 	[BOB_BARRAGE] = 3, [BOB_CAP] = 3,
 	[BOB_W3_LODGE] = 3, [BOB_W3_NEST] = 3,   // (the lodge: intact, shot, burning)
-	[BOB_W4_TBASE] = 1, [BOB_W4_THEAD] = 5, [BOB_W4_CRANE] = 1, [BOB_W4_FLARE] = 1,
+	[BOB_W4_FLARE] = 1, [BOB_W4_SPLASH] = 3,
 };
 
 // World 2's islands (logic.h): the tile map's "island" lines (art/world2/tilemap.txt), px
@@ -422,11 +422,10 @@ COLD static void boatsPlace(tGame *g) {
 static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
 _Static_assert(W4_HOME_X0 == W4_M10_PAD_COL0 * 16 && W4_HOME_X1 == (W4_M10_PAD_COL1 + 1) * 16 - 1 && W4_HOME_CX == W4_M10_START_X, "logic.h's home pad is the map's");
 static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
-// World 4 mission 10's AA nest (SPEC 14.17): left edge and top of the box, world px: on the dock crane's counterweight deck (the crane's left edge + 26, its top + 14 - 24)
-static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 26};
-static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {209 - 84 + 14 - 24};   // (the crane stands 27 px up: its surface is y 209)
-static const int16_t g_pW4M10NestTopGround[W3_NEST_MAX] = {209 - 24};      // (without the crane's BOB, SPEC 14.18: the nest on the quay roof)
-static uint8_t s_ubCraneUp;   // the crane's BOB is on (tGame.w4Towers): the nest stands on its deck
+// World 4 mission 10's AA nest (SPEC 14.17, 14.21): left edge and top of the box, world px: on the baked dock crane's counterweight deck (the crane's left edge + 22,
+// the deck's lit top line 147 = the 76 px crane's top + 14, the nest's 24 rows above it)
+static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 22};
+static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {209 - 76 + 14 - 24};   // (the crane stands 27 px up: its surface is y 209)
 COLD uint8_t logicW4SiteCount(void) { return BARRACKS_COUNT; }
 COLD const tW4Site *logicW4Site(uint8_t i) { return &g_pW4M10Sites[i]; }
 static const uint8_t g_pW4M10FlagsP[W4_MAP_COLS] = {   // g_pW4M10Flags plus W4_F_PAD on the right three columns of each site (the test checks it against the sites; a loop over the map at the world load cost 10 points of that picture)
@@ -482,7 +481,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
 		}
 	}
-	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Towers = g->w4Pad = 0; s_ubCraneUp = 0; }
+	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Pad = 0; }
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -548,7 +547,6 @@ COLD void logicStartGame(tGame *g) {
 // The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
 // pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
 COLD void logicW4Pad(tGame *g, uint8_t ubOn) { g->w4Pad = ubOn; }
-COLD void logicW4Towers(tGame *g, uint8_t ubOn) { g->w4Towers = s_ubCraneUp = ubOn; }
 
 COLD void logicW4Plain(tGame *g, uint8_t ubOn) {
 	g->w4Plain = ubOn;
@@ -2590,11 +2588,6 @@ static void hintUpdate(tGame *g) {
 	g->hintT = HINT_FRAMES;
 }
 
-// (SPEC 14.19) an open penthouse flickers: burning (frame 2) with a dark group (frame 1, shot) in two of every eight groups of 8 frames; the same BOB, no new art
-uint8_t logicW4BurnFrame(uint16_t uwFrame) {
-	return (uint8_t)((0xDBu >> ((uwFrame >> 3) & 7)) & 1 ? 2 : 1);
-}
-
 uint8_t logicHint(const tGame *g) {
 	return g->hint;
 }
@@ -3952,7 +3945,7 @@ _Static_assert(W3_NESTS == W3_NEST_MAX && W3_SITES == BARRACKS_COUNT, "world 3: 
 static inline int16_t w3NestX(uint8_t i) { return s_ubFlat ? g_pW4M10NestX[i] : g_pW3NestX[i]; }   // (world 4's map in: its own nest table)
 static inline int16_t w3NestCx(uint8_t i) { return (int16_t)(w3NestX(i) + NEST_W_PX / 2); }
 int16_t logicW3NestCx(uint8_t i) { return i < W3_NEST_MAX ? w3NestCx(i) : 0; }
-int16_t logicW3NestTop(uint8_t i) { return i >= W3_NEST_MAX ? 0 : s_ubFlat ? (s_ubCraneUp ? g_pW4M10NestTop[i] : g_pW4M10NestTopGround[i]) : (int16_t)(logicW3SurfaceY(w3NestCx(i)) - NEST_H_PX); }
+int16_t logicW3NestTop(uint8_t i) { return i >= W3_NEST_MAX ? 0 : s_ubFlat ? g_pW4M10NestTop[i] : (int16_t)(logicW3SurfaceY(w3NestCx(i)) - NEST_H_PX); }
 uint8_t logicW3OnBasePad(int16_t x) {
 	if(s_ubFlat) return (uint8_t)(x >= W4_M10_PAD_COL0 * 16 && x < (W4_M10_PAD_COL1 + 1) * 16 && logicW3IsPad(x));   // (world 4: the map's pad bed)
 	return (uint8_t)(x >= W3_PAD_X && x < W3_PAD_X + W3_PAD_W && logicW3IsPad(x)); }
@@ -4287,20 +4280,11 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			const tBarracks *pB = &g->pBarracks[b];
 			int16_t wS = logicW3SurfaceY(pB->x);
 			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : logicW4BurnFrame(g->frame)));   // (open: it flickers, SPEC 14.19)
+			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : logicW4Flame(g->frame)));   // (burning: the flames' two drawings, SPEC 14.21)
 		}
 		int16_t sxh = (int16_t)(W4_M10_START_X - 32 - cam);   // (the home pad's marker while somebody is aboard: the block's pad, centred on the bed; SPEC 14.19)
 		if(g->w4Pad && g->aboard && sxh <= SCREEN_W - 8 && sxh >= 8 - 64) n = drawAddS(pOut, n, sxh, (int16_t)(logicW3SurfaceY(W4_M10_START_X) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-		int16_t sxc = (int16_t)(W4_CRANE_X - cam);   // (the dock crane: scenery, the nest stands on it; drawn while 8 px or more of it are in the window)
-		if(g->w4Towers && sxc <= SCREEN_W - 8 && sxc >= 8 - 56) n = drawAddS(pOut, n, sxc, (int16_t)(logicW3SurfaceY(W4_CRANE_X + 28) - 84), BOB_W4_CRANE, 0);
-		for(uint8_t i = 0; g->w4Towers && i < logicW4TowerCount(); ++i) {   // (SPEC 14.17, 14.18: off by default, the BOBs cost 10 points a tower; a tower's base on its roof and its head on the base: the lens looks the way the beam leans, red while lit)
-			const tW4Tower *t = logicW4Tower(i);
-			int16_t sx = (int16_t)(t->x - 9 - cam);
-			if(sx > SCREEN_W - 8 || sx < 8 - 18) continue;   // (less than 8 px of it on screen: not drawn)
-			int16_t wS = logicW3SurfaceY(t->x);
-			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W4_TBASE, 0);
-			n = drawAddS(pOut, n, (int16_t)(sx + 1), (int16_t)(t->lens - W4_HEAD_LENS_ROW), BOB_W4_THEAD, g->lit.age ? 3 : t->slot ? 0 : 2);   // (the head at its lens line, SPEC 14.19)
-		}
+		if(g->wet) n = drawAddS(pOut, n, (int16_t)(g->chop.x - 8 - cam), W4_SPLASH_Y, BOB_W4_SPLASH, logicW4SplashFrame(g->splashTimer, g->frame));   // (SPEC 14.21: only while the skids are wet, centred on the chopper)
 		return n;
 	}
 	n = drawAddS(pOut, n, (int16_t)(W3_PAD_X - cam), (int16_t)(logicW3SurfaceY(W3_PAD_X + W3_PAD_W / 2) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
@@ -4384,10 +4368,14 @@ __attribute__((noinline)) static void w3ChopperTerrain(tGame *g, int16_t wPrevX)
 		c->fy = 0;
 		if(c->vy < 0) c->vy = 0;
 	}
-	if(g->world == W4_WORLD && !g->wet && c->y >= GROUND_Y && logicW4OnWater(c->x)) {   // (the crossing's water: a soft stop and one splash a touch, as World 2's sea; the floor clamp follows, SPEC 14.17)
-		g->wet = 1;
-		g->splashX = c->x;
-		g->events2 |= EV2_SPLASH;
+	if(g->world == W4_WORLD) {
+		if(g->splashTimer) --g->splashTimer;                                                 // (the splash's age: SPEC 14.21; world 2's boatsUpdate counts its own)
+		if(!g->wet && c->y >= GROUND_Y && logicW4OnWater(c->x)) {   // (the crossing's water: a soft stop and one splash a touch, as World 2's sea; the floor clamp follows, SPEC 14.17)
+			g->wet = 1;
+			g->splashX = c->x;
+			g->splashTimer = SPLASH_FRAMES;
+			g->events2 |= EV2_SPLASH;
+		}
 	}
 }
 
@@ -4438,7 +4426,23 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 // its tower is 4 px taller, so slot A's two towers share one lens line (the copper list has one base line a slot); T1 stands on the base roof (200) and is a 93 px mast
 // (lens 110): a lens lower than 110 makes the 68000 writer run beam B's extra lines in the 6-plane lines, measured +7 points a picture (SPEC 14.19). The art job's
 // towers in the strip match these lines.
-static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107}, {3560, 23, 1, 110}, {2160, 10, 0, 107}};
+// Baked art (SPEC 14.23): T2 stands at its column's centre, 2160 + 8; `lens` is the beam's END line (job 6f, 107 / 110 / 107, kept: moving it to the baked lens costs +4..+7 points),
+// `bakedLens` is the lens line of the head baked into the strip (138 / 160 / 142, the strip starts at line 130): logicW4TowerLens. A later amiga-hw job reconciles the two.
+static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107, 138}, {3560, 23, 1, 110, 160}, {2168, 10, 0, 107, 142}};
+COLD int16_t logicW4TowerLens(uint8_t i) { return i < 3 ? g_pW4M10Towers[i].bakedLens : 0; }
+COLD uint8_t logicW4TellCount(void) { return W4_M10_TELLS; }
+COLD const tW4Tell *logicW4Tell(uint8_t i) { return (const tW4Tell *)g_pW4M10Tells[i]; }
+COLD uint8_t logicW4TellTile(int16_t col, uint8_t isLit) {
+	for(uint8_t i = 0; i < W4_M10_TELLS; ++i) if(g_pW4M10Tells[i][0] == col) return isLit ? g_pW4M10Tells[i][2] : g_pW4M10Tells[i][1];
+	return 0xFF;
+}
+COLD uint8_t logicW4Flame(uint16_t uwFrame) { return (uint8_t)(((uwFrame / 7) & 1) ? 3 : 2); }
+COLD uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame) {
+	if(!ubTimer) return (uint8_t)(1 + ((uwFrame >> 3) & 1));
+	uint8_t age = (uint8_t)(SPLASH_FRAMES - ubTimer);
+	return age < 18 ? (uint8_t)(age / 6) : 2;
+}
+
 COLD uint8_t logicW4TowerCount(void) { return 3; }
 COLD const tW4Tower *logicW4Tower(uint8_t i) { return &g_pW4M10Towers[i]; }
 COLD uint8_t logicW4BeamBase(uint8_t ubSlot) { return g_pW4M10Towers[ubSlot].lens; }   // (towers 0 and 1 are slots 0 and 1: testW4TowersTable)

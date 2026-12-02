@@ -1,9 +1,9 @@
 # World 4, Harbour City, mission 10: the dock crane's AA nest and the water crossing (SPEC 14.17). Ctrl+L, W, D starts the level as the game does, Ctrl+L, G is ghost mode (a burst
 # or a beam never ends the test), Ctrl+L, J hovers the chopper over the next site's pad bed (the dock shed's, x 744; the crane stands 228 px east of it, out of its picture).
 # What it shows:
-#   nest             the chopper flies east to the nest on the quay roof (the crane's BOB is off by default, SPEC 14.18: tests/w4towers.agk shows the crane with the nest on its deck);
+#   nest             the chopper flies east to the nest on the baked crane's counterweight deck (the crane is strip tiles since SPEC 14.21);
 #   dead             three cannon hits take the nest down (100 points, no zone bonus: it guards no site);
-#   water            flying west over the crossing and down: the skids stop on the water softly, one splash (no damage, no landing).
+#   water            flying west over the crossing and down: the skids stop on the water softly, one splash (no damage, no landing), and the splash BOB is drawn while the skids are wet (SPEC 14.21).
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28

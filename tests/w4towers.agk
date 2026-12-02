@@ -1,15 +1,15 @@
-# World 4, Harbour City, mission 10: the towers' BOBs (SPEC 14.17, 14.18), OFF in the game for now (the frame budget: 10 points a tower on a beam level that peaks at 86 of its
-# 90): Ctrl+L, W, T starts the level as the game does with the towers' base and head drawn on the map's three towers. What it shows:
-#   card, base       the start: T0 and T1 at the pad, each a lattice base and a head on it, the lens looking the way the beam leans (A leans right: R, B leans left: L);
-#   lit              the chopper climbs into the sweep, rests and is locked ("beam caught"): the heads' red lens;
-# The worst picture is the card's and the first seconds of the flight (the BOBs of both towers and the templates bound at the world load).
+# World 4, Harbour City, mission 10: the baked towers (SPEC 14.21; they were BOBs behind Ctrl+L, W, T until job 6c3, 10 points a tower on a beam level that peaked at 86 of its 94).
+# Ctrl+L, W, D starts the level as the game does; the towers' lamp housings and mast head are strip tiles now. The same flight as the old BOB scenario, so its frame numbers compare:
+#   card, base       the start: T0 (the 12 px lamp housing on the 88 px tower) and T1 (the 44 px mast on the pad building) in the strip, no BOB;
+#   lit              the chopper climbs into the sweep, rests and is locked ("beam caught"): the tell tiles (amber lens, four rim lamps) are swapped in at the three towers;
+# The old worst picture (the card's and the first seconds of the flight) was 99-100 with both towers' BOBs on.
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
 wait 5
 key 0x11
 wait 5
-key 0x14
+key 0x22
 wait-serial "AGK world 4 loaded" 525
 wait 60
 screenshot card
@@ -27,4 +27,5 @@ expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK beam caught"
 expect-no-serial "ERR|missing|not built|overflow"
 expect-min-chip-free 96
-# (no expect-max-load: the level peaks over 100 % at the start with the towers on, SPEC 14.18; that is why they are off)
+expect-no-dropped-frames
+expect-max-load 94

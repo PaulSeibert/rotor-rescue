@@ -443,11 +443,6 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			w4Start(2);
 			return;
 		}
-		if(keyUse(KEY_T)) {   // (the same with the towers' BOBs: off by default, SPEC 14.18)
-			s_ubWorldKeyWait = 0;
-			w4Start(3);
-			return;
-		}
 		if(keyUse(KEY_P)) {   // (the same with the home pad's BOB while somebody is aboard: off by default, SPEC 14.20)
 			s_ubWorldKeyWait = 0;
 			w4Start(4);
@@ -874,7 +869,6 @@ static UWORD s_uwBeamPhase;     // world 4: the sweep's phase (the frame, held w
 static UBYTE s_ubBeamHeld;      // world 4: a beam had the chopper in its core in the last picture (the sweep rests)
 static UBYTE s_ubFlareUp;       // world 4: the flare was up in the last picture (the serial line says when it pops)
 static UBYTE s_ubBeamHide;      // world 4: the beams hidden now (bit b = beam b; logicW4BeamPlace): parked at the right in the list, with the line's own colour
-static UBYTE s_ubW4Towers;      // Ctrl+L, W, T asked for the towers' BOBs (bound at the world load: SPEC 14.18; cleared by the next world's load)
 static UBYTE s_ubW4NoBeams;     // Ctrl+L, W, H asked for the plain level: the world 4 load does not turn the beams on (cleared by the next world's load)
 typedef struct { UBYTE ubFirst, ubCount, ubTab, isPair, ubGroup; } tBeamRunDef;   // a stretch of lines with one table and one or two beams; ubGroup: bytes from a line's first chain to its second
 static tBeamRunDef s_pBeamRuns[12];
@@ -1327,7 +1321,7 @@ static void beamStart(void) {
 }
 
 // Ctrl+L, W, H: world 4's mission 10, the stripped level (SPEC 14.7); its art loads at the card, as world 3's
-__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   // 0: the plain level (H), 1: the beams, set before the load (B), 2: as the game starts it (D: the load decides, SPEC 14.13), 3: as D with the towers' BOBs (T)
+__attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   // 0: the plain level (H), 1: the beams, set before the load (B), 2: as the game starts it (D: the load decides, SPEC 14.13)
 	const UBYTE isBeams = ubMode == 1;
 #if !W4_BEAM
 	if(ubMode) { agkPrint("AGK beam not built\n"); return; }
@@ -1340,8 +1334,6 @@ __attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   
 		agkPerfSkip();
 	}
 	if(ubMode < 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
-	s_ubW4Towers = ubMode == 3;
-	logicW4Towers(&s_sGame, ubMode == 3);
 	logicW4Pad(&s_sGame, ubMode == 4);   // (the home pad's BOB: off by default, SPEC 14.20)
 	s_ubW4NoBeams = ubMode == 0;   // (the world 4 load turns the beams on by itself, SPEC 14.13, unless this asked for none)
 	if(!ubMode) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
@@ -2223,14 +2215,37 @@ __attribute__((noinline, optimize("Os"))) static void stripColumn3(WORD j) {
 }
 
 // World 4's column (SPEC 14.7): the same nine blits as world 3's, from the mission block's own tables (logicStripCol4: the plan, the tile table, the fill table)
+static UBYTE s_ubTellOn;   // the towers' tell tiles are in the ring (a lock is on: tLit.age; SPEC 14.21)
+__attribute__((noinline, optimize("Os"))) static UWORD tellTileOffs(UBYTE ubTile) {
+	const UBYTE *pT = s_pW3TileTab + 4 * (UWORD)ubTile;
+	return (UWORD)((pT[0] << 8) | pT[1]);
+}
 __attribute__((noinline, optimize("Os"))) static void stripColumn4(WORD j) {
 	tW4Col c;
 	logicStripCol4(j, s_pW3Plan, s_pW3TileTab, s_pW4FillTab, &c);
+	if(s_ubTellOn && s_ubWorld == W4_WORLD) {   // (a tower's column that streams in while a lock is on takes its tell tile)
+		UBYTE ubT = logicW4TellTile(j, 1);
+		if(ubT != 0xFF && c.tileRows) c.tileOffs = tellTileOffs(ubT);
+	}
 	for(UBYTE p = 0; p < 3; ++p) {
 		UBYTE *pCol = (UBYTE *)s_sStrip.Planes[p] + 2 * j;
 		if(c.clear) stripBlit3(USED, 0, pCol, 0, c.clear);
 		if(c.tileRows) stripBlit3(USEA | USED | MINTERM_A, s_pW3Tiles + c.tileOffs + 2 * p, pCol + (UWORD)(c.clear * STRIP_RB), 6 - 2, c.tileRows);
 		if(c.fillFrom < STRIP3_ROWS) stripBlit3(USEA | USED | MINTERM_A, s_pW3Fills + c.fillBias + (UWORD)(c.fillFrom * 6) + 2 * p, pCol + (UWORD)(c.fillFrom * STRIP_RB), 6 - 2, (UWORD)(STRIP3_ROWS - c.fillFrom));
+	}
+}
+
+// The lock's tell (SPEC 14.21): the three baked towers' lamp and head tiles are swapped for their tell tiles (amber lens, four rim lamps) when a lock starts and
+// swapped back when it ends: one 24-row tile a tower and plane (three blits) for each tower whose column is in the ring, nothing a picture.
+__attribute__((noinline, optimize("Os"))) static void stripTell(UBYTE ubOn) {
+	s_ubTellOn = ubOn;
+	if(s_ubStripFill != STRIP_SPAN) return;   // (the ring is still filling: the columns still to come take the new state, stripColumn4)
+	for(UBYTE i = 0; i < logicW4TellCount(); ++i) {
+		const tW4Tell *t = logicW4Tell(i);
+		if(t->col < s_wStripLo || t->col >= s_wStripLo + STRIP_SPAN) continue;
+		const UBYTE *pTile = s_pW3Tiles + tellTileOffs(ubOn ? t->tell : t->plain);
+		for(UBYTE p = 0; p < 3; ++p)
+			stripBlit3(USEA | USED | MINTERM_A, pTile + 2 * p, (UBYTE *)s_sStrip.Planes[p] + 2 * t->col + (UWORD)(t->row * STRIP_RB), 6 - 2, W4_TILE_ROWS);
 	}
 }
 
@@ -2247,6 +2262,7 @@ static void stripNew(WORD wLo, WORD wOld) {
 }
 
 __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
+	if(s_ubWorld == W4_WORLD && (s_sGame.lit.age != 0) != s_ubTellOn) stripTell((UBYTE)(s_sGame.lit.age != 0));
 	WORD wFirst = (WORD)((wCam - 1) >> 4);   // logicScrollByteOffset's word
 	WORD wStep = (WORD)(wFirst - s_wStripFirst);
 	UBYTE isJump = wStep > 1 || wStep < -1;
@@ -2683,7 +2699,7 @@ __attribute__((noinline, optimize("Os"))) static void padCompose(void) {
 // same chip and the same templates (worldLoad: after the world's art is in the block)
 __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 	s_ubBobBms = 2 * BOB_W1_FIRST;
-	UBYTE b0, b1, c0 = BOB_TYPES, c1 = BOB_TYPES, d0 = BOB_TYPES, isPad = ubWorld == W3_WORLD;   // (c0 .. BOB_TYPES: world 4's own masked BOBs, a second range)   // (the pad's templates: world 3's, and world 4's with its people)
+	UBYTE b0, b1, c0 = BOB_TYPES, c1 = BOB_TYPES, isPad = ubWorld == W3_WORLD;   // (c0 .. BOB_TYPES: world 4's own masked BOBs, a second range)   // (the pad's templates: world 3's, and world 4's with its people)
 	if(ubWorld == W3_WORLD) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
 		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
@@ -2706,16 +2722,11 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
 		BOB_W4(BOB_W3_NEST, NEST);   // (the block's nest, World 3's copy: the same 30 x 24 x 3, in World 3's slot)
 		BOB_W4(BOB_W4_FLARE, FLARE);
+		BOB_W4(BOB_W4_SPLASH, SPLASH);   // (SPEC 14.21: the 16 x 16 x 3 splash, drawn only while the skids are wet; the crane and the towers are strip tiles)
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
 		c0 = BOB_W3_NEST;
-		c1 = BOB_W4_FLARE + 1;
-		if(s_ubW4Towers) {   // (the crane and the towers' base and head: Ctrl+L, W, T only, SPEC 14.18)
-			BOB_W4(BOB_W4_CRANE, CRANE);
-			BOB_W4(BOB_W4_TBASE, SLBASE);
-			BOB_W4(BOB_W4_THEAD, SLHEAD);
-			d0 = BOB_W4_CRANE;
-		}
+		c1 = BOB_W4_SPLASH + 1;
 		isPad = 1;
 	}
 	else if(ubWorld) {
@@ -2749,11 +2760,10 @@ bound:;
 	UBYTE t = s_ubTplWorld;
 	for(UBYTE b = b0; b < b1; ++b) t = bobFill(b, t);
 	for(UBYTE b = c0; b < c1; ++b) t = bobFill(b, t);
-	for(UBYTE b = d0; b < BOB_TYPES; ++b) t = bobFill(b, t);
 	if(isPad) t = bobFill(BOB_PAD64, t);
 	if(t >= TPL_MAX) agkPrint("AGK ERR too many BOB frames: raise TPL_MAX\n");
 	if(ubWorld) s_ubTplMission = t;
-	if(s_ubDiskArtLoaded) { bobsCrop(b0, b1); bobsCrop(c0, c1); bobsCrop(d0, BOB_TYPES); }   // (the art is in the block: at boot diskArtLoad crops them)
+	if(s_ubDiskArtLoaded) { bobsCrop(b0, b1); bobsCrop(c0, c1); }   // (the art is in the block: at boot diskArtLoad crops them)
 }
 
 // A mission's own BOBs (the ship deck in mission 5; the freighter, the strait destroyer and the whitecaps in mission 6), once their
@@ -4293,7 +4303,7 @@ __attribute__((noinline, optimize("Os"))) static void worldLoad(UBYTE ubWorld) {
 	if(!logicBeamsWorld(ubWorld)) { s_ubBeamList = 0; s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }   // (the beam level ends with its world)
 	s_uwBeamPhase = s_sGame.frame;
 	s_ubBeamHeld = s_ubFlareUp = 0;
-	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = s_ubW4Towers = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
+	if(ubWorld != W4_WORLD) { s_ubW4NoBeams = 0; s_ubBeamHide = 0; }   // (world 4's request for no beams, and its hidden beams, end with it)
 	beamListsFit(logicBeamsWorld(ubWorld) && s_ubBeamList);   // (the beam level's lists have room for the chains; the OS is on here)
 	s_ubWorld = ubWorld;
 	s_ubRasterOff = 2;   // (counted down at the start of each picture: on again when both lists are this world's)

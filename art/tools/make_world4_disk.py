@@ -65,7 +65,7 @@ class Art:
         self.dir = art
 
 
-BAKE = False     # `--bake` (job 6c2, default OFF): M10's crane, towers and hangar door as strip tiles (art/world4/tools/w4bake.py) instead of BOBs, penthouse frame B, the splash
+BAKE = True      # job 6c3, ON by default (`--no-bake` builds the plain plan, check_bake.py's red run): M10's crane, towers and hangar door as strip tiles (art/world4/tools/w4bake.py) instead of BOBs, penthouse frame B, the splash
 
 
 # ------------------------------------------------------------------------------------------------ constants (the layout)
@@ -290,6 +290,7 @@ def build_mission(A, spec, city, full_bank):
         fill_names += [n for n in A.K.FILL_NAMES if n in used_f]
     if len(B.TOP_NAMES) > 40 or len(top_names) > 40:
         raise SystemExit("make_world4_disk: more than 40 top tiles in the bank or the mission (SPEC 14)")
+    city.tile_index = {n: i for i, n in enumerate(top_names)}      # (the map header names the tell tiles by these)
     tiletab, tiledata, off = bytearray(), bytearray(), 0
     for n in top_names:
         t = tops[n]
@@ -442,6 +443,19 @@ def map_header(A, cities, spec):
     for i in range(0, STRIP_COLS, 16):
         o.append("\t" + ", ".join(str(v) for v in flags[i:i + 16]) + ",")
     o.append("};")
+    if getattr(city, "bake", None) and key == "m10":
+        # the baked towers' tell: the engine swaps the plain tile for the tell tile over the lock (SPEC 14.21): column, plain tile, tell tile, the tile's ring row (a 24-row tile)
+        KK, SURF = A.K, A.B.SURF
+        rows = []
+        for c, plain, tell in [(KK.T2_COL, "lamp", "lamp_tell"), (KK.T0_COL, "lamp", "lamp_tell"), (KK.T1_COL, "sl_head", "sl_head_tell")]:
+            assert city.topname[c] == plain, (c, city.topname[c])
+            r0 = city.artrow.get(c, city.surface[c]) - SURF
+            rows.append((c, city.tile_index[plain], city.tile_index[tell], r0))
+        o.append("#define W4_%s_TELLS %d" % (K, len(rows)))
+        o.append("static const uint8_t g_pW4%sTells[%d][4] = {   // column, plain tile, tell tile, the tile's ring row" % (K.title(), len(rows)))
+        for r in rows:
+            o.append("	{%d, %d, %d, %d}," % r)
+        o.append("};")
     b = city.buildings
     o.append("#define W4_%s_BUILDINGS %d" % (K, len(b)))
     o.append("static const uint8_t g_pW4%sBuildings[%d][4] = {   // col0, col1, parapet row, stepped" % (K.title(), len(b)))
@@ -564,7 +578,7 @@ def arena_report(blocks, facts):
 # ------------------------------------------------------------------------------------------------ main
 def build_all(argv):
     global BAKE
-    BAKE = "--bake" in argv
+    BAKE = "--no-bake" not in argv
     art = find_art(argv)
     A = Art(art)
     full_bank = "--full-bank" in argv

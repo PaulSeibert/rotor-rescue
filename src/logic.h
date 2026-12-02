@@ -141,7 +141,7 @@ enum {
 	BOB_DECK,                                                                                   // (mission 5's part, loaded at its card)
 	BOB_FRTR, BOB_SPRAY, BOB_DHULL, BOB_DHULL0, BOB_DHULL1, BOB_DHULL2, BOB_DHULL3, BOB_TURRET, BOB_THIT, BOB_AAGUN, BOB_BARRAGE, BOB_CAP,   // (mission 6's part)
 	BOB_W3_LODGE, BOB_W3_NEST,   // world 3's own (its pad is BOB_PAD64 again, in its own art), after the missions' parts so world 2's ranges stay whole
-	BOB_W4_FLARE, BOB_W4_CRANE, BOB_W4_TBASE, BOB_W4_THEAD,   // world 4 mission 10's own (SPEC 14.17): a tower's base and head, the dock crane, the flare; bound with the beams only
+	BOB_W4_FLARE, BOB_W4_SPLASH,   // world 4 mission 10's own (SPEC 14.17, 14.21): the flare and the splash; bound with the beams only (the crane and the towers are strip tiles since 14.21)
 	BOB_TYPES
 };
 #define BOB_M5_FIRST BOB_DECK        // mission 5's own BOBs: BOB_DECK only
@@ -149,7 +149,7 @@ enum {
 #define BOB_W1_FIRST BOB_FENCE       // world 1's own BOBs: BOB_FENCE .. BOB_FLAG
 #define BOB_W2_FIRST BOB_W2_BARRACKS // world 2's: BOB_W2_BARRACKS .. BOB_CAP (the jet is world 1's, a copy in the set; from BOB_M5_FIRST a mission's own)
 #define BOB_W3_FIRST BOB_W3_LODGE    // world 3's: BOB_W3_LODGE, BOB_W3_NEST (and BOB_PAD64)
-#define BOB_W4_FIRST BOB_W4_FLARE    // world 4 mission 10's: BOB_W4_FLARE .. BOB_W4_THEAD (the towers last: bound only on request, Ctrl+L, W, T) (and the lodge slot's penthouse, the nest, BOB_PAD64)
+#define BOB_W4_FIRST BOB_W4_FLARE    // world 4 mission 10's: BOB_W4_FLARE, BOB_W4_SPLASH (and the lodge slot's penthouse, the nest, BOB_PAD64)
 // The chopper's shadow on the track: frame = size * 2 + dither phase (x & 1),
 // size 0 (on the ground) .. SHADOW_SIZES - 1 (high up)
 #define SHADOW_Y (GROUND_Y + 1)
@@ -539,7 +539,6 @@ typedef struct {
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
 	uint8_t w4Pad;                   // world 4 mission 10: the home pad's BOB is drawn while somebody is aboard (Ctrl+L, W, P; OFF by default, SPEC 14.20: +5 points at home, over the stop rule)
-	uint8_t w4Towers;                // world 4 mission 10: the towers' BOBs and the crane's BOB are drawn (Ctrl+L, W, T; OFF by default, SPEC 14.18: +20 points of the start's picture, about +20 at the crane); the nest stands on the crane's deck with them, on the quay roof without
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
@@ -1110,7 +1109,6 @@ uint8_t logicHint(const tGame *g);
 /** The line to show, HINT_KEY_*: HINT_BOMB alternates its two wordings every HINT_ALT_FRAMES. */
 uint8_t logicHintKey(const tGame *g);
 /** World 4 (SPEC 14.19): the frame of an open penthouse, 1 (shot, dark) or 2 (burning): two 8-frame groups of eight dark, a period of 64 frames. */
-uint8_t logicW4BurnFrame(uint16_t uwFrame);
 /** Its text (at most 40 letters; "" for HINT_KEY_NONE). */
 const char *logicHintText(uint8_t ubKey);
 
@@ -1198,18 +1196,25 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 #define BEAM_SLOTS 2
 #define BEAM_HIDE_MARGIN 12    // px: the halo's half width at half a beam (hh at dy 50 = 12)
 #define BEAM_PARK_X 500        // px: where a hidden beam's chains are parked (the writer's table clamps them at the right edge)
-typedef struct { int16_t x; uint8_t building, slot, lens; } tW4Tower;   // lens: the screen line of the head's lens, the beam's base (SPEC 14.19; the art job's towers match it)
+typedef struct { int16_t x; uint8_t building, slot, lens, bakedLens; } tW4Tower;   // lens: the beam's END line (job 6f, SPEC 14.19); bakedLens: the lens line of the head baked into the strip (SPEC 14.23)
 #define W4_HEAD_LENS_ROW 3     // the tower head art's lens row (16 x 14): the head is drawn at the lens line - 3
 uint8_t logicW4BeamBase(uint8_t ubSlot);   // world 4: the lens line of the slot's towers, its beam's base line (all towers of a slot share it)
+// The baked towers' tell (SPEC 14.21): the strip column, the plain tile and the tell tile (amber lens, four rim lamps lit) to swap in over a lock, the tile's ring row (24 rows)
+typedef struct { uint8_t col, plain, tell, row; } tW4Tell;
 // World 4 mission 10's four penthouse sites (SPEC 14.15): col = the first of six level roof columns; the penthouse (48 px) stands on the left three, the pad bed (48 px) is the right three
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
 const tW4Site *logicW4Site(uint8_t i);
 void logicW4Pad(tGame *g, uint8_t ubOn);
-void logicW4Towers(tGame *g, uint8_t ubOn);   // 1: draw the towers' base and head BOBs and the dock crane (the art is bound at the world load: Ctrl+L, W, T); kept until another world starts
 void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);
+int16_t logicW4TowerLens(uint8_t i);        // the baked head's lens line of tower i (T0 138, T1 160, T2 142; 0 past the last): where a beam's base belongs (SPEC 14.21; the copper is job 6f's)
+uint8_t logicW4TellCount(void);
+const tW4Tell *logicW4Tell(uint8_t i);
+uint8_t logicW4TellTile(int16_t col, uint8_t isLit);   // the tile to show in strip column col: a tower's plain tile, or its tell tile while lit; 0xFF where no tower stands
+uint8_t logicW4Flame(uint16_t uwFrame);      // the burning penthouse's frame (2 or 3), the flames' two drawings alternating every 7 pictures (SPEC 14.21)
+uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame);   // the splash's frame (0-2): the touch's three, 6 pictures each, then 1 and 2 every 8 while the skids stay wet
 // Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).
 uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam);
 // Is a chain of this group on a line to be drawn in the line's own colour? Pair lines have two chains, sorted left to right by the writer, so a parked one
@@ -1220,7 +1225,9 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 }
 
 // ---- World 4 mission 10: the lit gauntlet (SPEC 14.17) ----
-#define W4_CRANE_X 972         // the dock crane (56 x 84): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck, 26 px in
+#define W4_CRANE_X 976         // the dock crane (48 x 76, strip tiles since SPEC 14.21): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck (x 998)
+#define W4_CRANE_W 48
+#define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.21)
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
 #define LIT_FLARE_AGE (LIT_FLARE_DELAY + 1)   // ... as age (1 + pictures since the lock)

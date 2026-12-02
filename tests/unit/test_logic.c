@@ -7436,6 +7436,36 @@ static void testW4TowersTable(void) {
 	}
 	CHECK(logicW4Tower(0)->slot == 0 && logicW4Tower(1)->slot == 1);   // the start's pair: A leans right from the left tower, B left from the right one
 	CHECK(logicW4Tower(0)->x < logicW4Tower(1)->x);
+	// SPEC 14.21: the hand-over's x (T2 moves to its column's centre, 2160 -> 2168) and the lens lines of the baked heads
+	CHECK(logicW4Tower(0)->x == 3336 && logicW4Tower(1)->x == 3560 && logicW4Tower(2)->x == 2168);
+	CHECK(logicW4TowerLens(0) == 138 && logicW4TowerLens(1) == 160 && logicW4TowerLens(2) == 142);
+	CHECK(logicW4TowerLens(3) == 0);   // (no fourth tower)
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
+		int16_t wS = (int16_t)(236 - g_pW4M10Height[logicW4Tower(i)->x >> 4]);   // (the logic roof: the art's head stands on it, the lens is a fixed number of lines above)
+		CHECK(logicW4TowerLens(i) == wS - (i == 1 ? 40 : 10));                 // T1: the 44 px mast, the others the 12 px lamp housing
+		CHECK(logicW4TowerLens(i) >= 130 + 3);                                 // (inside the strip, below the band rule's three empty rows)
+	}
+}
+
+// SPEC 14.21: the tell is a tile swap; the table says which column, which two tiles and which ring row
+static void testW4TellTable(void) {
+	CHECK(logicW4TellCount() == 3);
+	for(uint8_t i = 0; i < logicW4TellCount(); ++i) {
+		const tW4Tell *t = logicW4Tell(i);
+		int iTower = -1;
+		for(uint8_t k = 0; k < logicW4TowerCount(); ++k) if(logicW4Tower(k)->x >> 4 == t->col) iTower = k;
+		CHECK(iTower >= 0);                                                    // a tower stands in the tell's column
+		CHECK(t->plain != t->tell && t->plain < W4_M10_TILE_COUNT && t->tell < W4_M10_TILE_COUNT);
+		CHECK(t->row + 24 <= W4_RING_ROWS);                                    // the 24-row tile fits the ring
+		if(iTower >= 0) CHECK(t->row == (iTower == 1 ? 26 : (236 - g_pW4M10Height[logicW4Tower(iTower)->x >> 4]) - 12 - 130));   // T1: the head tile's own row; T0, T2: 12 above the roof
+	}
+	CHECK(logicW4Tell(0)->col == 135 && logicW4Tell(0)->row == 10);            // T2 (lamp)
+	CHECK(logicW4Tell(1)->col == 208 && logicW4Tell(1)->row == 6);             // T0 (lamp)
+	CHECK(logicW4Tell(2)->col == 222 && logicW4Tell(2)->row == 26);            // T1 (the head)
+	CHECK(logicW4Tell(0)->plain == logicW4Tell(1)->plain && logicW4Tell(0)->tell == logicW4Tell(1)->tell && logicW4Tell(2)->plain != logicW4Tell(0)->plain);   // one lamp tile for T0 and T2
+	CHECK(logicW4TellTile(135, 0) == logicW4Tell(0)->plain && logicW4TellTile(135, 1) == logicW4Tell(0)->tell);   // unlit / lit
+	CHECK(logicW4TellTile(222, 1) == logicW4Tell(2)->tell && logicW4TellTile(222, 0) == logicW4Tell(2)->plain);
+	CHECK(logicW4TellTile(100, 1) == 0xFF && logicW4TellTile(221, 1) == 0xFF && logicW4TellTile(223, 0) == 0xFF);   // no tower in these columns (221 is the hangar door)
 }
 
 static void testW4BeamPlaceFollowsTheCamera(void) {
@@ -7821,7 +7851,7 @@ static void testW4PeopleDraw(void) {
 	n = logicDraw(&g, d);
 	int iPen = -1, iPad = -1, iMen = 0;
 	for(uint8_t i = 0; i < n; ++i) {
-		if(d[i].bob == BOB_W3_LODGE) { iPen = i; CHECK(d[i].x == t->col * 16 - g.cam && d[i].y == logicW3SurfaceY(g.pBarracks[1].x) - 30 && d[i].frame == logicW4BurnFrame(g.frame)); }
+		if(d[i].bob == BOB_W3_LODGE) { iPen = i; CHECK(d[i].x == t->col * 16 - g.cam && d[i].y == logicW3SurfaceY(g.pBarracks[1].x) - 30 && d[i].frame == (g.pBarracks[1].hp == 2 ? 0 : g.pBarracks[1].hp == 1 ? 1 : logicW4Flame(g.frame))); }
 		if(d[i].bob == BOB_PAD64) { iPad = i; CHECK(d[i].x == t->col * 16 + 48 - 8 - g.cam); }
 		if(d[i].bob == BOB_HOSTAGE) { ++iMen; CHECK(d[i].y == logicW3SurfaceY((int16_t)(d[i].x + 8 + g.cam)) - 12); }
 	}
@@ -7958,50 +7988,26 @@ static void testW4LitFlareDraw(void) {
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_FLARE);
 }
 
-// ---------------------------------------------------------------------------------------------------------- the tower BOBs (SPEC 14.17)
-static void testW4TowerDraw(void) {
+// ---------------------------------------------------------------------------------------------------------- no tower or crane BOB (SPEC 14.21)
+// World 4's BOB set is the penthouse, the pad, the nest, the flare and the splash (and the shared ones): the crane and the towers are strip tiles now.
+_Static_assert(BOB_W4_SPLASH + 1 == BOB_TYPES && BOB_W4_FLARE + 1 == BOB_W4_SPLASH, "world 4's own BOBs end with the flare and the splash: no crane, no tower base or head");
+static int w4BobOk(uint8_t b) {
+	return b == BOB_W3_LODGE || b == BOB_PAD64 || b == BOB_W3_NEST || b == BOB_W4_FLARE || b == BOB_W4_SPLASH || b == BOB_HOSTAGE || b == BOB_SMOKE ||
+		b == BOB_SHOT || b == BOB_BOMB || b == BOB_BOOM || b == BOB_SHADOW;
+}
+static void testW4NoTowerOrCraneBob(void) {
 	w4Game();
 	tDraw d[DRAW_MAX];
-	const tW4Tower *t0 = logicW4Tower(0), *t1 = logicW4Tower(1);
-	g.cam = (int16_t)(t0->x - 60);
-	uint8_t n0 = logicDraw(&g, d);   // off by default (SPEC 14.18): no tower BOB
-	for(uint8_t i = 0; i < n0; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
-	logicW4Towers(&g, 1);                  // T0 60 px in; T1 (x 3560) 224 px right of it: both in the window
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {                       // a camera on each tower: nothing but the allowed BOBs
+		g.cam = (int16_t)(logicW4Tower(i)->x - 160);
+		logicLitStart(&g);
+		uint8_t n = logicDraw(&g, d);
+		for(uint8_t k = 0; k < n; ++k) CHECK(w4BobOk(d[k].bob));
+		g.lit.age = 0;
+	}
+	g.cam = (int16_t)(W4_CRANE_X - 100);                                     // the crane
 	uint8_t n = logicDraw(&g, d);
-	int iB0 = -1, iH0 = -1, iB1 = -1, iH1 = -1;
-	for(uint8_t i = 0; i < n; ++i) {
-		if(d[i].bob == BOB_W4_TBASE) { if(d[i].x == 60 - 9) iB0 = i; else iB1 = i; }
-		if(d[i].bob == BOB_W4_THEAD) { if(d[i].x == 60 - 9 + 1) iH0 = i; else iH1 = i; }
-	}
-	CHECK(iB0 >= 0 && iH0 >= 0 && iB1 >= 0 && iH1 >= 0);
-	int16_t wS0 = logicW3SurfaceY(t0->x);
-	CHECK(d[iB0].y == wS0 - 30 && d[iH0].y == wS0 - 44);                       // the base on the roof, the head on the base
-	CHECK(d[iB1].x == t1->x - 9 - g.cam && d[iH1].x == d[iB1].x + 1);
-	CHECK(d[iH0].frame == 2 && d[iH1].frame == 0);                             // slot 0 (beam A) leans right: the lens looks right; slot 1 looks left
-	logicLitStart(&g);
-	n = logicDraw(&g, d);
-	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_THEAD) CHECK(d[i].frame == 3);   // locked: the red lens
-	g.lit.age = 0;
-	g.cam = 0;                                       // no tower within the window
-	n = logicDraw(&g, d);
-	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
-	// 8 px of a tower in the window or it is not drawn
-	static const int dx[4] = {SCREEN_W - 7, SCREEN_W - 8, -11, -10};   // the base's left edge on screen: 7 px in at the right, 8, 7 px in at the left, 8
-	for(int k = 0; k < 4; ++k) {
-		g.cam = (int16_t)(logicW4Tower(2)->x - 9 - dx[k]);
-		n = logicDraw(&g, d);
-		int iSeen = 0;
-		for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_TBASE) iSeen = 1;
-		CHECK(iSeen == (k == 1 || k == 3));
-	}
-	logicW4Plain(&g, 1);                             // the plain level: no BOB
-	g.cam = (int16_t)(t0->x - 60);
-	logicStartAt(&g, W3_WORLD, 0);                   // another world clears the request
-	CHECK(!g.w4Towers);
-	logicStartAt(&g, W4_WORLD, 0);
-	CHECK(!g.w4Towers);
-	n = logicDraw(&g, d);
-	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_TBASE && d[i].bob != BOB_W4_THEAD);
+	for(uint8_t k = 0; k < n; ++k) CHECK(w4BobOk(d[k].bob));
 }
 
 // ---------------------------------------------------------------------------------------------------------- the crane's AA nest (SPEC 14.17)
@@ -8009,33 +8015,30 @@ static void testW4NestOnTheCrane(void) {
 	w4Game();
 	CHECK(g.nestHp[0] == NEST_HP);
 	for(int i = 1; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);                 // one nest in the level
+	CHECK(W4_CRANE_X == 976 && W4_CRANE_W == 48);                             // SPEC 14.21: the baked crane's columns 61-63
 	int16_t cx = logicW3NestCx(0), top = logicW3NestTop(0);
-	CHECK(cx == W4_CRANE_X + 26 + NEST_W_PX / 2);                             // the crane's right edge
-	int16_t craneTop = (int16_t)(logicW3SurfaceY(W4_CRANE_X + 28) - 84);
-	CHECK(top == logicW3SurfaceY(cx) - NEST_H_PX);                            // without the crane's BOB (the default): on the quay roof
-	logicW4Towers(&g, 1);
-	CHECK(logicW3NestTop(0) == craneTop - 10);                                // with it: on the counterweight deck, row 14 of the 84: the nest (24 high) stands on it
-	logicW4Towers(&g, 0);
-	CHECK(logicW3NestTop(0) == top);
+	CHECK(cx == 998 + NEST_W_PX / 2);                                         // x 998-1027 as before, the deck's left part
+	CHECK(top == 209 - 76 + 14 - 24 && top == 123);                           // the counterweight deck: lit top line 147 = the nest's bottom
+	CHECK(top + NEST_H_PX == 147);
+	CHECK(logicW3SurfaceY(W4_CRANE_X + 24) == 209);                           // the crane stands on the 27 px quay roof
 	// the crane's feet on level ground: its three columns have one height; the bed is no pad
-	int c0 = W4_CRANE_X / 16 + 1, c1 = (W4_CRANE_X + 56 - 1) / 16;
-	for(int c = c0; c <= c1 - 1; ++c) CHECK(w4H(c) == w4H(c0));
-	CHECK(!logicW3IsPad((int16_t)(W4_CRANE_X + 28)));
+	for(int c = 61; c <= 63; ++c) CHECK(w4H(c) == w4H(61) && w4H(c) == 27);
+	CHECK(W4_CRANE_X == 61 * 16 && W4_CRANE_X + W4_CRANE_W == 64 * 16);
+	CHECK(!logicW3IsPad((int16_t)(W4_CRANE_X + 24)));
 	// no site's picture holds the crane or the nest: 8 px of either on screen while the chopper is on a site's bed (its window is 320 px)
 	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
-		int16_t padCx = (int16_t)(g.pBarracks[b].x + 48);
 		for(int dx = 24; dx <= 61; ++dx) {                                      // a landing is 34-61 px right of the penthouse's centre: the whole range
 			int16_t camLo = (int16_t)(g.pBarracks[b].x + dx - SCREEN_W / 2);    // the camera centres the chopper (clamped only at the map's ends)
 			if(camLo < 0) camLo = 0;
-			CHECK(W4_CRANE_X - camLo >= SCREEN_W - 7 || W4_CRANE_X + 56 - camLo <= 7);
+			CHECK(W4_CRANE_X - camLo >= SCREEN_W - 7 || W4_CRANE_X + W4_CRANE_W - camLo <= 7);
+			CHECK(998 - camLo >= SCREEN_W - 7 || 998 + NEST_W_PX - camLo <= 7);
 		}
-		(void)padCx;
 	}
-	CHECK(!g.nestHp[0] == 0);
 	logicW4Plain(&g, 1);                                                        // the plain level: no nest
 	CHECK(!g.nestHp[0]);
 	logicW4Plain(&g, 0);
 	CHECK(g.nestHp[0] == NEST_HP);
+	CHECK(logicW3NestTop(0) == 123);                                            // (no flag: the deck is the nest's only place)
 	logicStartAt(&g, W3_WORLD, 0);                                              // World 3 keeps its own nests
 	CHECK(logicW3NestCx(1) == 833 + NEST_W_PX / 2);
 	CHECK(logicW3NestTop(1) == logicW3SurfaceY(833 + NEST_W_PX / 2) - NEST_H_PX);
@@ -8061,40 +8064,110 @@ static void testW4NestDraw(void) {
 	tDraw d[DRAW_MAX];
 	g.cam = (int16_t)(W4_CRANE_X - 100);
 	uint8_t n = logicDraw(&g, d);
-	int iC = -1, iN = -1;
-	for(uint8_t i = 0; i < n; ++i) { CHECK(d[i].bob != BOB_W4_CRANE); if(d[i].bob == BOB_W3_NEST) iN = i; }   // (the crane's BOB is off by default)
-	CHECK(iN >= 0 && d[iN].x == 100 + 26 && d[iN].y == logicW3SurfaceY(W4_CRANE_X + 26 + NEST_W_PX / 2) - NEST_H_PX);
-	logicW4Towers(&g, 1);
-	n = logicDraw(&g, d);
-	for(uint8_t i = 0; i < n; ++i) { if(d[i].bob == BOB_W4_CRANE) iC = i; if(d[i].bob == BOB_W3_NEST) iN = i; }
-	CHECK(iC >= 0 && iN >= 0 && iC < iN);                                       // the crane first, the nest on it
-	CHECK(d[iC].x == 100 && d[iC].y == logicW3SurfaceY(W4_CRANE_X + 28) - 84);
-	CHECK(d[iN].x == 100 + 26 && d[iN].y == logicW3NestTop(0) && d[iN].frame == 0);
+	int iN = -1;
+	for(uint8_t i = 0; i < n; ++i) { CHECK(w4BobOk(d[i].bob)); if(d[i].bob == BOB_W3_NEST) iN = i; }   // (no crane BOB: the crane is the strip's)
+	CHECK(iN >= 0 && d[iN].x == 998 - g.cam && d[iN].y == 123 && d[iN].frame == 0);   // the nest on the baked deck
 	g.nestTell[0] = 5;
 	n = logicDraw(&g, d);
 	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_NEST) CHECK(d[i].frame == 1);
-	g.nestHp[0] = 0;                                                            // shot down: the crane stays, the nest goes
+	g.nestTell[0] = 0;
+	g.nestHp[0] = 0;                                                            // shot down: the nest goes
 	n = logicDraw(&g, d);
-	iC = iN = 0;
-	for(uint8_t i = 0; i < n; ++i) { iC += d[i].bob == BOB_W4_CRANE; iN += d[i].bob == BOB_W3_NEST; }
-	CHECK(iC == 1 && iN == 0);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W3_NEST);
+	g.nestHp[0] = NEST_HP;
 	g.cam = 0;                                                                  // far off: not drawn
 	n = logicDraw(&g, d);
-	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_CRANE);
-	// 8 px of the crane in the window or it is not drawn: 7 px in at the right, 8, 7 px in at the left, 8
-	logicW4Towers(&g, 1);
-	static const int dxc[4] = {SCREEN_W - 7, SCREEN_W - 8, 7 - 56, 8 - 56};
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W3_NEST);
+	// 8 px of the nest in the window or it is not drawn: 7 px in at the right, 8, 7 px in at the left, 8
+	static const int dxc[4] = {SCREEN_W - 7, SCREEN_W - 8, 7 - NEST_W_PX, 8 - NEST_W_PX};
 	for(int k = 0; k < 4; ++k) {
-		g.cam = (int16_t)(W4_CRANE_X - dxc[k]);
+		g.cam = (int16_t)(998 - dxc[k]);
 		n = logicDraw(&g, d);
 		int iSeen = 0;
-		for(uint8_t i = 0; i < n; ++i) iSeen += d[i].bob == BOB_W4_CRANE;
+		for(uint8_t i = 0; i < n; ++i) iSeen += d[i].bob == BOB_W3_NEST;
 		CHECK(iSeen == (k == 1 || k == 3));
 	}
 	// the plain level, as a start: no nest
 	logicW4Plain(&g, 1);
 	logicStartAt(&g, W4_WORLD, 0);
 	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
+}
+
+// ---------------------------------------------------------------------------------------------------------- the burn flicker (SPEC 14.21)
+static void testW4Flame(void) {
+	for(uint16_t f = 0; f < 200; ++f) {                                        // frames 2 and 3 only, 7 pictures each, A first
+		uint8_t want = (uint8_t)(((f / 7) & 1) ? 3 : 2);
+		CHECK(logicW4Flame(f) == want);
+	}
+	CHECK(logicW4Flame(6) == 2 && logicW4Flame(7) == 3 && logicW4Flame(13) == 3 && logicW4Flame(14) == 2);
+	w4Game();
+	tDraw d[DRAW_MAX];
+	const tW4Site *t = logicW4Site(1);
+	g.cam = (int16_t)(t->col * 16 - 100);
+	for(int hp = 2; hp >= 0; --hp) {                                           // closed 0, shot 1 (they do not flicker), burning 2 / 3
+		g.pBarracks[1].hp = (uint8_t)hp;
+		for(uint16_t f = 0; f < 30; f += 7) {
+			g.frame = f;
+			uint8_t n = logicDraw(&g, d);
+			int iL = -1;
+			for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_LODGE && d[i].x == t->col * 16 - g.cam) iL = i;
+			CHECK(iL >= 0);
+			if(iL < 0) continue;
+			if(hp == 2) CHECK(d[iL].frame == 0);
+			else if(hp == 1) CHECK(d[iL].frame == 1);
+			else CHECK(d[iL].frame == logicW4Flame(f));
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------- the splash (SPEC 14.21)
+static void testW4SplashFrame(void) {
+	CHECK(logicW4SplashFrame(SPLASH_FRAMES, 0) == 0 && logicW4SplashFrame(SPLASH_FRAMES - 5, 0) == 0);   // the touch: the column, 6 pictures
+	CHECK(logicW4SplashFrame(SPLASH_FRAMES - 6, 0) == 1 && logicW4SplashFrame(SPLASH_FRAMES - 11, 0) == 1);   // the crown
+	CHECK(logicW4SplashFrame(SPLASH_FRAMES - 12, 0) == 2 && logicW4SplashFrame(SPLASH_FRAMES - 17, 0) == 2);   // the drops
+	for(uint16_t f = 0; f < 64; ++f) CHECK(logicW4SplashFrame(0, f) == (((f >> 3) & 1) ? 2 : 1));        // then 1 and 2 every 8 while wet
+	for(uint8_t tm = 0; tm <= SPLASH_FRAMES; ++tm) CHECK(logicW4SplashFrame(tm, 5) < 3);
+}
+
+static void testW4SplashDraw(void) {
+	w4Game();
+	tDraw d[DRAW_MAX];
+	flyAt(26 * 16 + 8, 150);                                                   // over the open water (column 26), airborne: nothing
+	g.cam = 0;
+	uint8_t n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
+	tInput down = {0};
+	down.dy = 1;
+	CHECK(logicW4OnWater(g.chop.x));
+	for(int f = 0; f < 200 && !g.wet; ++f) step(down, 1);
+	CHECK(g.wet);                                                              // the skids touched the water
+	n = logicDraw(&g, d);
+	int cnt = 0, iS = -1;
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_SPLASH) { ++cnt; iS = i; }
+	CHECK(cnt == 1);                                                           // one splash while wet
+	if(iS >= 0) {
+		CHECK(d[iS].x == g.chop.x - 8 - g.cam && d[iS].y == 226 && d[iS].frame < 3);   // centred on the chopper, 13 rows above the water line (lines 226-241)
+	}
+	g.wet = 0;                                                                 // dry again: drawn no more
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
+	g.wet = 1;
+	logicStartAt(&g, W3_WORLD, 0);                                             // another world: not drawn
+	g.wet = 1;
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
+}
+
+// ---------------------------------------------------------------------------------------------------------- the hangar door is a tile (SPEC 14.21)
+static void testW4HangarDoor(void) {
+	CHECK(W4_M10_HANGAR_X == 221 * 16);                                        // the door tile's column 221 starts at the stair head the people run to
+	CHECK(W4_M10_HANGAR_X + 12 >= 221 * 16 && W4_M10_HANGAR_X + 12 < 222 * 16);   // they are saved at x 3,548: inside that column, in the door
+	w4Game();
+	logicHostageOut(&g, 0, HS_TO_HANGAR, W4_M10_HANGAR_X - 20);
+	uint8_t saved = g.saved;
+	for(int f = 0; f < 60 && g.saved == saved; ++f) step(NONE, 1);
+	CHECK(g.saved == saved + 1 && g.pHostages[0].state == HS_SAVED);          // the rule that ended at the stair head still ends there
+	CHECK(g.pHostages[0].x >= W4_M10_HANGAR_X + 12 && g.pHostages[0].x < 222 * 16);
 }
 
 // The volley end to end: a lock, the flare, the nest's puffs on the lit position and the chopper that stayed is hit, the one that left is not
@@ -8302,31 +8375,6 @@ static void testW4HintBombPromptStopsOnlyItself(void) {
 	CHECK(g.hint == HINT_NONE);
 }
 
-static void testW4BurnFrame(void) {
-	int iDark = 0;
-	for(int f = 0; f < 128; ++f) {
-		uint8_t b = logicW4BurnFrame((uint16_t)f);
-		CHECK(b == 1 || b == 2);
-		CHECK(b == logicW4BurnFrame((uint16_t)(f + 64)));                        // (a period of 64 frames)
-		CHECK(b == ((((f >> 3) & 7) == 2 || ((f >> 3) & 7) == 5) ? 1 : 2));     // (two 8-frame groups dark of eight)
-		iDark += b == 1;
-	}
-	CHECK(iDark == 32);
-	w4Game();
-	tDraw d[DRAW_MAX];
-	for(int hp = 2; hp >= 0; --hp) {
-		g.pBarracks[1].hp = (uint8_t)hp;
-		for(int f = 0; f < 70; ++f) {
-			step(NONE, 1);
-			g.cam = (int16_t)(logicW4Site(1)->col * 16 - 100);
-			uint8_t n = logicDraw(&g, d);
-			int iFound = 0;
-			for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_LODGE) { iFound = 1; CHECK(d[i].frame == (hp == 2 ? 0 : hp == 1 ? 1 : logicW4BurnFrame(g.frame))); }
-			CHECK(iFound);
-		}
-	}
-}
-
 static void testW4HomePadMarker(void) {
 	w4Game();
 	tDraw d[DRAW_MAX];
@@ -8366,7 +8414,6 @@ int main(void) {
 	testW4HintLandShowsThreeTimes();
 	testW4HintHome();
 	testW4HintBombPromptStopsOnlyItself();
-	testW4BurnFrame();
 	testHintTextsAreInTheFont();
 	testW4HomePadMarker();
 	testW4TowersTable();
@@ -8385,7 +8432,12 @@ int main(void) {
 	testW4LitVolleyNeedsTheNest();
 	testW4LitWorldRules();
 	testW4LitFlareDraw();
-	testW4TowerDraw();
+	testW4NoTowerOrCraneBob();
+	testW4TellTable();
+	testW4Flame();
+	testW4SplashFrame();
+	testW4SplashDraw();
+	testW4HangarDoor();
 	testW4NestOnTheCrane();
 	testW4NestShotDownAndScore();
 	testW4NestDraw();
