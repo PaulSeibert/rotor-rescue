@@ -458,8 +458,8 @@ typedef struct {
 	// the first-use bomb prompt (hintUpdate): what shows now (HINT_*), its frames left, the spacing, and
 	// the shows and bombs dropped so far (over the game: a continue keeps them, a new game resets them)
 	uint8_t hint, hintT, hintHold;
-	uint16_t hintCoolB, hintCoolS;
-	uint8_t hintShowsB, hintShowsS, bombUses;
+	uint16_t hintCoolB, hintCoolS, hintCoolL, hintCoolH;   // (the bomb prompt's two kinds, then world 4's landing prompts)
+	uint8_t hintShowsB, hintShowsS, hintShowsL, hintShowsH, bombUses;
 	// the hall of fame, and a new entry
 	tHiTable hi;
 	tHiEdit edit;        // the initials being typed (edit.ubPos: the letter being chosen)
@@ -538,6 +538,7 @@ typedef struct {
 	uint8_t nestCool[W3_NEST_MAX];   // frames to the next tell
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
+	uint8_t w4Pad;                   // world 4 mission 10: the home pad's BOB is drawn while somebody is aboard (Ctrl+L, W, P; OFF by default, SPEC 14.20: +5 points at home, over the stop rule)
 	uint8_t w4Towers;                // world 4 mission 10: the towers' BOBs and the crane's BOB are drawn (Ctrl+L, W, T; OFF by default, SPEC 14.18: +20 points of the start's picture, about +20 at the crane); the nest stands on the crane's deck with them, on the quay roof without
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
@@ -637,11 +638,19 @@ typedef struct {
 #define HINT_NONE 0
 #define HINT_BOMB 1          // a target ahead, the cannon: how to get to the bombs
 #define HINT_STANCE 2        // in the bomb stance: fire bombs, up + fire is the cannon
+#define HINT_LAND 3          // world 4 (SPEC 14.19): an open penthouse with people to board, the chopper within HINT_LAND_RANGE of its bed: where and how to land
+#define HINT_HOME 4          // world 4: somebody aboard, airborne: where home is (the key tells how far)
 // logicHintKey: what the line says (0: nothing). The first two alternate every HINT_ALT_FRAMES
 #define HINT_KEY_NONE 0
 #define HINT_KEY_DOWN 1      // HOLD DOWN, THEN FIRE: BOMB   (the stick and the keys)
 #define HINT_KEY_BUTTON 2    // BTN 2, THEN FIRE: BOMB       (the second button)
 #define HINT_KEY_STANCE 3
+#define HINT_KEY_LAND 4          // LAND ON THE BED, THEN HOLD
+#define HINT_KEY_HOME_FAR 5      // FLY HOME >>> LAND ON THE HOME PAD   (home is more than HINT_LAND_RANGE to the right)
+#define HINT_KEY_HOME_HERE 6     // LAND ON THE HOME PAD
+#define HINT_LAND_RANGE 200      // px either side of the bed's centre (a site's, or home's)
+#define HINT_LAND_SHOWS 3        // landing prompts of each kind in a game (the bomb prompt's HINT_SHOWS is 4)
+#define HINT_HOME_SHOWS 4
 #define HINT_USES 3          // bombs dropped in a game after which the prompts stop
 #define HINT_SHOWS 4         // timed prompts of each kind in a game
 #define HINT_FRAMES 150      // how long one lasts
@@ -1015,6 +1024,12 @@ static inline uint8_t logicRadarX(int16_t x) { return (uint8_t)(x >> 4); }
 static inline uint8_t logicRadarX2(int16_t x) { return (uint8_t)(((uint32_t)(uint16_t)x * 2731u) >> 16); }
 // And world 3's 4096 px at 3 / 64 (192 px for the whole map; x * 3 fits 16 bits): x in 0..W3_W-1
 static inline uint8_t logicRadarX3(int16_t x) { return (uint8_t)(((uint16_t)x * 3u) >> 6); }
+// And world 4's 3584 px at 3500 / 65536 (192 px for the whole map: x 3583 is 191); the camera's brackets are 320 px = RADAR4_CAM_W (SPEC 14.19)
+static inline uint8_t logicRadarX4(int16_t x) { return (uint8_t)(((uint32_t)(uint16_t)x * 3500u) >> 16); }
+#define RADAR4_CAM_W 17
+#define W4_HOME_X0 3408          // mission 10's home pad bed (world4_m10_map.h: columns 213-220, start x 3472; logic.c asserts it)
+#define W4_HOME_X1 3535
+#define W4_HOME_CX 3472
 
 // Mission palettes: sky gradient and band colours (copper)
 #define SKY_LINES 172
@@ -1094,6 +1109,8 @@ uint8_t logicIsMenu(const tGame *g);                        // the title or the 
 uint8_t logicHint(const tGame *g);
 /** The line to show, HINT_KEY_*: HINT_BOMB alternates its two wordings every HINT_ALT_FRAMES. */
 uint8_t logicHintKey(const tGame *g);
+/** World 4 (SPEC 14.19): the frame of an open penthouse, 1 (shot, dark) or 2 (burning): two 8-frame groups of eight dark, a period of 64 frames. */
+uint8_t logicW4BurnFrame(uint16_t uwFrame);
 /** Its text (at most 40 letters; "" for HINT_KEY_NONE). */
 const char *logicHintText(uint8_t ubKey);
 
@@ -1176,6 +1193,7 @@ typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
 const tW4Site *logicW4Site(uint8_t i);
+void logicW4Pad(tGame *g, uint8_t ubOn);
 void logicW4Towers(tGame *g, uint8_t ubOn);   // 1: draw the towers' base and head BOBs and the dock crane (the art is bound at the world load: Ctrl+L, W, T); kept until another world starts
 void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);

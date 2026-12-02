@@ -7710,7 +7710,7 @@ static void testW4PeopleDraw(void) {
 	n = logicDraw(&g, d);
 	int iPen = -1, iPad = -1, iMen = 0;
 	for(uint8_t i = 0; i < n; ++i) {
-		if(d[i].bob == BOB_W3_LODGE) { iPen = i; CHECK(d[i].x == t->col * 16 - g.cam && d[i].y == logicW3SurfaceY(g.pBarracks[1].x) - 30 && d[i].frame == 2); }
+		if(d[i].bob == BOB_W3_LODGE) { iPen = i; CHECK(d[i].x == t->col * 16 - g.cam && d[i].y == logicW3SurfaceY(g.pBarracks[1].x) - 30 && d[i].frame == logicW4BurnFrame(g.frame)); }
 		if(d[i].bob == BOB_PAD64) { iPad = i; CHECK(d[i].x == t->col * 16 + 48 - 8 - g.cam); }
 		if(d[i].bob == BOB_HOSTAGE) { ++iMen; CHECK(d[i].y == logicW3SurfaceY((int16_t)(d[i].x + 8 + g.cam)) - 12); }
 	}
@@ -8049,7 +8049,205 @@ static void testW4WaterIsASoftStop(void) {
 	CHECK(logicOnWater(g_pIslands[0].x1 + 40) && !logicOnWater((g_pIslands[0].x0 + g_pIslands[0].x1) / 2));
 }
 
+// ---------------------------------------------------------------------------------------------------------- the radar, the landing hints and the burn (SPEC 14.19)
+static void testW4RadarScale(void) {
+	CHECK(logicRadarX4(0) == 0 && logicRadarX4(W4_W - 1) == RADAR_W - 1 && logicRadarX4(1792) == 95);
+	uint8_t ubPrev = 0;
+	for(int x = 0; x < W4_W; ++x) { uint8_t r = logicRadarX4((int16_t)x); CHECK(r >= ubPrev && r - ubPrev <= 1 && r < RADAR_W); ubPrev = r; }
+	CHECK(RADAR4_CAM_W == 17 && logicRadarX4(W4_W - SCREEN_W) + RADAR4_CAM_W <= RADAR_W - 1);   // (the camera's brackets stay in the strip at the east end)
+}
+
+// the marks of the static rows do not overlap: 4 penthouses 2 px, 3 towers 1 px, the home bed 7 px
+static void testW4RadarMarks(void) {
+	uint8_t pLo[16], pHi[16], n = 0;
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) { uint8_t x = logicRadarX4((int16_t)(logicW4Site(b)->col * 16 + 24)); pLo[n] = x; pHi[n++] = (uint8_t)(x + 1); }
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) { uint8_t x = logicRadarX4(logicW4Tower(i)->x); pLo[n] = pHi[n] = x; ++n; }
+	pLo[n] = logicRadarX4(W4_M10_PAD_COL0 * 16); pHi[n++] = logicRadarX4((W4_M10_PAD_COL1 + 1) * 16 - 1);
+	CHECK(n == 8 && pHi[n - 1] - pLo[n - 1] == 6);
+	for(uint8_t i = 0; i < n; ++i) {
+		CHECK(pHi[i] < RADAR_W);
+		for(uint8_t j = (uint8_t)(i + 1); j < n; ++j) CHECK(pHi[i] < pLo[j] || pHi[j] < pLo[i]);
+	}
+}
+
+// a game in mission 10 with the bomb prompt off (HINT_USES bombs dropped) and the start's hold over: only the landing hints can show
+static void w4HintGame(void) {
+	w4Game();
+	g.bombUses = HINT_USES;
+	step(NONE, HINT_HOLD + 2);
+}
+static void w4Hover(int16_t x) { m7Hold(x, 100, (int16_t)(x - 160)); step(NONE, 1); }
+
+static void testW4HintLandWhereAndWhen(void) {
+	CHECK(HINT_LAND_RANGE == 200 && HINT_LAND_SHOWS == 3 && HINT_HOME_SHOWS == 4);
+	w4HintGame();
+	CHECK(g.hint == HINT_NONE);                                                  // (on the home pad: nothing to say, nobody aboard)
+	int16_t cx = w4PadCx(1);
+	for(int f = 0; f < 5; ++f) w4Hover((int16_t)(cx - 100));
+	CHECK(g.hint == HINT_NONE);                                                  // a closed penthouse: the bomb prompt's, not this
+	g.pBarracks[1].hp = 0;
+	w4Hover((int16_t)(cx - 100));
+	CHECK(g.hint == HINT_LAND && logicHintKey(&g) == HINT_KEY_LAND);
+	CHECK(!strcmp(logicHintText(HINT_KEY_LAND), "LAND ON THE BED, THEN HOLD"));
+	// where: 200 px of the bed's centre, either side; not 201
+	for(int d = -1; d <= 1; d += 2) {
+		w4HintGame();
+		g.pBarracks[1].hp = 0;
+		cx = w4PadCx(1);
+		w4Hover((int16_t)(cx + d * 201)); w4Hover((int16_t)(cx + d * 201));
+		CHECK(g.hint == HINT_NONE);
+		w4Hover((int16_t)(cx + d * 200));
+		CHECK(g.hint == HINT_LAND);
+	}
+	// who is left: all 16 released and none out, or the cabin full: nothing to land for
+	w4HintGame();
+	g.pBarracks[1].hp = 0; g.pBarracks[1].released = HOSTAGES_PER_BARRACKS;
+	cx = w4PadCx(1);
+	for(int f = 0; f < 3; ++f) w4Hover(cx);
+	CHECK(g.hint != HINT_LAND);
+	g.pBarracks[1].released = 0; g.aboard = CABIN_MAX;
+	for(int f = 0; f < 3; ++f) w4Hover(cx);
+	CHECK(g.hint != HINT_LAND);
+	// landed: the hint ends at once and none starts
+	w4HintGame();
+	g.pBarracks[1].hp = 0;
+	cx = w4PadCx(1);
+	w4Hover(cx);
+	CHECK(g.hint == HINT_LAND);
+	m7Land(cx, (int16_t)(cx - 160));
+	step(NONE, 1);
+	CHECK(g.hint == HINT_NONE);
+	// world 3 has no landing hint
+	logicInit(&g);
+	logicStartAt(&g, W3_WORLD, 0);
+	logicSetDifficulty(&g, 3);
+	step(NONE, INTRO_FRAMES + HINT_HOLD + 3);
+	g.bombUses = HINT_USES;
+	g.pBarracks[1].hp = 0;
+	for(int f = 0; f < 5; ++f) { m7Hold((int16_t)(g.pBarracks[1].x + 40), 100, (int16_t)(g.pBarracks[1].x - 100)); step(NONE, 1); }
+	CHECK(g.hint != HINT_LAND && g.hint != HINT_HOME);
+	g.aboard = 3;
+	for(int f = 0; f < 5; ++f) { m7Hold((int16_t)(g.pBarracks[1].x + 40), 100, (int16_t)(g.pBarracks[1].x - 100)); step(NONE, 1); }
+	CHECK(g.hint != HINT_LAND && g.hint != HINT_HOME);
+}
+
+static void testW4HintLandShowsThreeTimes(void) {
+	w4HintGame();
+	g.pBarracks[1].hp = 0;
+	int16_t cx = w4PadCx(1);
+	int iStarts = 0, iLastStart = -9999, iOnFor = 0;
+	for(int f = 0; f < 3000; ++f) {
+		uint8_t was = g.hint;
+		w4Hover(cx);
+		if(g.hint == HINT_LAND && was != HINT_LAND) { ++iStarts; if(iStarts > 1) CHECK(f - iLastStart == HINT_COOL); iLastStart = f; iOnFor = 0; }
+		if(g.hint == HINT_LAND) ++iOnFor;
+		if(was == HINT_LAND && g.hint != HINT_LAND) CHECK(iOnFor == HINT_FRAMES - 1 || iOnFor == HINT_FRAMES);
+	}
+	CHECK(iStarts == HINT_LAND_SHOWS);
+}
+
+static void testW4HintHome(void) {
+	w4HintGame();
+	step(NONE, 1);
+	CHECK(g.hint == HINT_NONE);                                                  // nobody aboard: not a word
+	g.aboard = 3;
+	w4Hover((int16_t)(W4_M10_START_X - 600));
+	CHECK(g.hint == HINT_HOME && logicHintKey(&g) == HINT_KEY_HOME_FAR);
+	CHECK(!strcmp(logicHintText(HINT_KEY_HOME_FAR), "FLY HOME >>> LAND ON THE HOME PAD"));
+	w4Hover((int16_t)(W4_M10_START_X - 201));
+	CHECK(logicHintKey(&g) == HINT_KEY_HOME_FAR);
+	w4Hover((int16_t)(W4_M10_START_X - 200));
+	CHECK(logicHintKey(&g) == HINT_KEY_HOME_HERE && !strcmp(logicHintText(HINT_KEY_HOME_HERE), "LAND ON THE HOME PAD"));
+	w4Hover((int16_t)(W4_M10_START_X + 100));
+	CHECK(logicHintKey(&g) == HINT_KEY_HOME_HERE);
+	m7Land(W4_M10_START_X, (int16_t)(W4_M10_START_X - 160));
+	step(NONE, 1);
+	CHECK(g.hint == HINT_NONE);                                                  // landed
+	// four times a game, 500 frames from start to start
+	w4HintGame();
+	g.aboard = 1;
+	int iStarts = 0, iLastStart = -9999;
+	for(int f = 0; f < 4000; ++f) {
+		uint8_t was = g.hint;
+		w4Hover((int16_t)(W4_M10_START_X - 600));
+		if(g.hint == HINT_HOME && was != HINT_HOME) { ++iStarts; if(iStarts > 1) CHECK(f - iLastStart == HINT_COOL); iLastStart = f; }
+	}
+	CHECK(iStarts == HINT_HOME_SHOWS);
+}
+
+static void testW4HintBombPromptStopsOnlyItself(void) {
+	w4Game();
+	step(NONE, HINT_HOLD + 2);
+	int16_t cx = (int16_t)(g.pBarracks[1].x + 60);                              // (the start faces left: the penthouse is 60 px ahead)
+	for(int f = 0; f < 5; ++f) w4Hover(cx);
+	CHECK(g.hint == HINT_BOMB);                                                  // (bombs still unused: the prompt of every world)
+	w4HintGame();
+	cx = (int16_t)(g.pBarracks[1].x + 60);
+	for(int f = 0; f < 5; ++f) w4Hover(cx);
+	CHECK(g.hint == HINT_NONE);                                                  // (3 bombs dropped: off for good, whatever is ahead)
+	newGame();                                                                   // world 1: the old rule, and no landing words
+	g.bombUses = HINT_USES;
+	step(NONE, 3 * HINT_HOLD);
+	CHECK(g.hint == HINT_NONE);
+}
+
+static void testW4BurnFrame(void) {
+	int iDark = 0;
+	for(int f = 0; f < 128; ++f) {
+		uint8_t b = logicW4BurnFrame((uint16_t)f);
+		CHECK(b == 1 || b == 2);
+		CHECK(b == logicW4BurnFrame((uint16_t)(f + 64)));                        // (a period of 64 frames)
+		CHECK(b == ((((f >> 3) & 7) == 2 || ((f >> 3) & 7) == 5) ? 1 : 2));     // (two 8-frame groups dark of eight)
+		iDark += b == 1;
+	}
+	CHECK(iDark == 32);
+	w4Game();
+	tDraw d[DRAW_MAX];
+	for(int hp = 2; hp >= 0; --hp) {
+		g.pBarracks[1].hp = (uint8_t)hp;
+		for(int f = 0; f < 70; ++f) {
+			step(NONE, 1);
+			g.cam = (int16_t)(logicW4Site(1)->col * 16 - 100);
+			uint8_t n = logicDraw(&g, d);
+			int iFound = 0;
+			for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W3_LODGE) { iFound = 1; CHECK(d[i].frame == (hp == 2 ? 0 : hp == 1 ? 1 : logicW4BurnFrame(g.frame))); }
+			CHECK(iFound);
+		}
+	}
+}
+
+static void testW4HomePadMarker(void) {
+	w4Game();
+	tDraw d[DRAW_MAX];
+	g.cam = (int16_t)(W4_HOME_CX - 160);
+	g.aboard = 3;
+	uint8_t n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_PAD64);                 // (off by default: 5 points at home, over the stop rule)
+	logicW4Pad(&g, 1);
+	n = logicDraw(&g, d);
+	int iPad = -1;
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_PAD64) iPad = i;
+	CHECK(iPad >= 0 && d[iPad].x == 160 - 32 && d[iPad].y == logicW3SurfaceY(W4_HOME_CX) - 2 - PAD_SLAB_ROW);
+	g.aboard = 0;
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_PAD64);                 // (nobody aboard: no marker)
+	g.aboard = 3;
+	g.cam = (int16_t)(W4_HOME_CX - 32 - SCREEN_W + 4);                            // (4 px of it in the window: not drawn)
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_PAD64);
+	logicStartAt(&g, W3_WORLD, 0);
+	CHECK(!g.w4Pad);
+}
+
 int main(void) {
+	testW4RadarScale();
+	testW4RadarMarks();
+	testW4HintLandWhereAndWhen();
+	testW4HintLandShowsThreeTimes();
+	testW4HintHome();
+	testW4HintBombPromptStopsOnlyItself();
+	testW4BurnFrame();
+	testW4HomePadMarker();
 	testW4TowersTable();
 	testW4PeopleSites();
 	testW4PeopleFlagsTable();

@@ -420,6 +420,7 @@ COLD static void boatsPlace(tGame *g) {
 }
 
 static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
+_Static_assert(W4_HOME_X0 == W4_M10_PAD_COL0 * 16 && W4_HOME_X1 == (W4_M10_PAD_COL1 + 1) * 16 - 1 && W4_HOME_CX == W4_M10_START_X, "logic.h's home pad is the map's");
 static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
 // World 4 mission 10's AA nest (SPEC 14.17): left edge and top of the box, world px: on the dock crane's counterweight deck (the crane's left edge + 26, its top + 14 - 24)
 static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 26};
@@ -481,7 +482,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 			g->pBarracks[b].wx = (int16_t)(g_pW4M10Sites[b].col * 16 + 48);
 		}
 	}
-	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Towers = 0; s_ubCraneUp = 0; }
+	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Towers = g->w4Pad = 0; s_ubCraneUp = 0; }
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -531,8 +532,8 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 }
 
 COLD static void hintReset(tGame *g) {
-	g->hint = g->hintT = g->hintShowsB = g->hintShowsS = g->bombUses = 0;
-	g->hintCoolB = g->hintCoolS = 0;
+	g->hint = g->hintT = g->hintShowsB = g->hintShowsS = g->hintShowsL = g->hintShowsH = g->bombUses = 0;
+	g->hintCoolB = g->hintCoolS = g->hintCoolL = g->hintCoolH = 0;
 }
 
 COLD void logicStartGame(tGame *g) {
@@ -546,6 +547,7 @@ COLD void logicStartGame(tGame *g) {
 
 // The beam test level: world 3 mission 7 started, then stripped to what the beams are measured on (the terrain, the sky, the chopper): no
 // pads, lodges or hangar drawn (w3Draw), no roofs to stop on (w3Roofs), no nests (no flak), no radar (main.c). The next mission start clears it.
+COLD void logicW4Pad(tGame *g, uint8_t ubOn) { g->w4Pad = ubOn; }
 COLD void logicW4Towers(tGame *g, uint8_t ubOn) { g->w4Towers = s_ubCraneUp = ubOn; }
 
 COLD void logicW4Plain(tGame *g, uint8_t ubOn) {
@@ -2523,6 +2525,22 @@ static uint8_t hintTargetAhead(const tGame *g) {
 	return 0;   // (boats: the cannon sinks them too, so they don't ask for a bomb)
 }
 
+// World 4 (SPEC 14.19): the landing prompts. A penthouse that is open with people still to board, the chopper within HINT_LAND_RANGE of its bed (the penthouse's x + 48), the cabin not full
+static uint8_t hintLandWants(const tGame *g) {
+	if(g->aboard >= CABIN_MAX) return 0;
+	for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) {
+		const tBarracks *pB = &g->pBarracks[b];
+		int16_t d = (int16_t)(g->chop.x - (pB->x + 48));
+		if(!pB->hp && d >= -HINT_LAND_RANGE && d <= HINT_LAND_RANGE && (pB->released < HOSTAGES_PER_BARRACKS || g->outCount)) return 1;
+	}
+	return 0;
+}
+
+// Somebody aboard, in the air: the home pad's centre is the start's x
+static uint8_t hintHomeWants(const tGame *g) {
+	return g->aboard != 0;
+}
+
 // Once a frame, after the chopper has moved. Never changes the game: it only says what to print
 static void hintUpdate(tGame *g) {
 	const tChopper *c = &g->chop;
@@ -2531,28 +2549,50 @@ static void hintUpdate(tGame *g) {
 		if(g->hintHold) --g->hintHold;
 		if(g->hintCoolB) --g->hintCoolB;
 		if(g->hintCoolS) --g->hintCoolS;
+		if(g->hintCoolL) --g->hintCoolL;
+		if(g->hintCoolH) --g->hintCoolH;
 	}
-	if(g->state != GS_PLAY || g->demo || !c->alive || c->landed || g->bombUses >= HINT_USES) {
+	uint8_t isW4 = g->world == W4_WORLD && g->w4People;   // (the landing prompts: mission 10 with its people only)
+	if(g->state != GS_PLAY || g->demo || !c->alive || c->landed || (g->bombUses >= HINT_USES && !isW4)) {
 		g->hint = HINT_NONE;
 		return;
 	}
 	uint8_t isFront = c->faceTarget == FACE_FRONT;
 	// it ends with its time, or once the player is where it points (in the stance, or back out of it)
-	if(g->hint && (--g->hintT == 0 || (g->hint == HINT_BOMB) == isFront)) g->hint = HINT_NONE;
+	if(g->hint && (--g->hintT == 0 || ((g->hint == HINT_BOMB || g->hint == HINT_STANCE) ? (g->hint == HINT_BOMB) == isFront :
+		g->hint == HINT_LAND ? !hintLandWants(g) : !hintHomeWants(g)))) g->hint = HINT_NONE;
 	if(g->hint || g->hintHold) return;
+	uint8_t isBombs = g->bombUses < HINT_USES;
 	if(isFront) {
-		if(!g->hintCoolS && g->hintShowsS < HINT_SHOWS) {
+		if(isBombs && !g->hintCoolS && g->hintShowsS < HINT_SHOWS) {
 			g->hint = HINT_STANCE;
 			++g->hintShowsS;
 			g->hintCoolS = HINT_COOL;
 		}
 	}
-	else if(!g->hintCoolB && g->hintShowsB < HINT_SHOWS && hintTargetAhead(g)) {
+	else if(isBombs && !g->hintCoolB && g->hintShowsB < HINT_SHOWS && hintTargetAhead(g)) {
 		g->hint = HINT_BOMB;
 		++g->hintShowsB;
 		g->hintCoolB = HINT_COOL;
 	}
+	if(!g->hint && isW4) {
+		if(!g->hintCoolL && g->hintShowsL < HINT_LAND_SHOWS && hintLandWants(g)) {
+			g->hint = HINT_LAND;
+			++g->hintShowsL;
+			g->hintCoolL = HINT_COOL;
+		}
+		else if(!g->hintCoolH && g->hintShowsH < HINT_HOME_SHOWS && hintHomeWants(g)) {
+			g->hint = HINT_HOME;
+			++g->hintShowsH;
+			g->hintCoolH = HINT_COOL;
+		}
+	}
 	g->hintT = HINT_FRAMES;
+}
+
+// (SPEC 14.19) an open penthouse flickers: burning (frame 2) with a dark group (frame 1, shot) in two of every eight groups of 8 frames; the same BOB, no new art
+uint8_t logicW4BurnFrame(uint16_t uwFrame) {
+	return (uint8_t)((0xDBu >> ((uwFrame >> 3) & 7)) & 1 ? 2 : 1);
 }
 
 uint8_t logicHint(const tGame *g) {
@@ -2562,15 +2602,21 @@ uint8_t logicHint(const tGame *g) {
 uint8_t logicHintKey(const tGame *g) {
 	if(!g->hint) return HINT_KEY_NONE;
 	if(g->hint == HINT_STANCE) return HINT_KEY_STANCE;
+	if(g->hint == HINT_LAND) return HINT_KEY_LAND;
+	if(g->hint == HINT_HOME) {   // (home is the start's x: more than HINT_LAND_RANGE to the right, the arrows; nearer, just where)
+		int16_t d = (int16_t)(W4_M10_START_X - g->chop.x);
+		return d > HINT_LAND_RANGE ? HINT_KEY_HOME_FAR : HINT_KEY_HOME_HERE;
+	}
 	// the wording by age: the second HINT_ALT_FRAMES is the button's (no division: it is the 68000's library)
 	uint8_t ubAge = (uint8_t)(HINT_FRAMES - g->hintT);
 	return ubAge >= HINT_ALT_FRAMES && ubAge < 2 * HINT_ALT_FRAMES ? HINT_KEY_BUTTON : HINT_KEY_DOWN;
 }
 
 const char *logicHintText(uint8_t ubKey) {
-	static const char *const pText[4] = {
-		"", "HOLD DOWN, THEN FIRE: BOMB", "BTN 2, THEN FIRE: BOMB", "FIRE: BOMB   UP AND FIRE: GUNS"};
-	return pText[ubKey & 3];
+	static const char *const pText[8] = {
+		"", "HOLD DOWN, THEN FIRE: BOMB", "BTN 2, THEN FIRE: BOMB", "FIRE: BOMB   UP AND FIRE: GUNS",
+		"LAND ON THE BED, THEN HOLD", "FLY HOME >>> LAND ON THE HOME PAD", "LAND ON THE HOME PAD", ""};
+	return pText[ubKey & 7];
 }
 
 void logicUpdate(tGame *g, const tInput *pIn) {
@@ -4241,8 +4287,10 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			const tBarracks *pB = &g->pBarracks[b];
 			int16_t wS = logicW3SurfaceY(pB->x);
 			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : 2));
+			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : logicW4BurnFrame(g->frame)));   // (open: it flickers, SPEC 14.19)
 		}
+		int16_t sxh = (int16_t)(W4_M10_START_X - 32 - cam);   // (the home pad's marker while somebody is aboard: the block's pad, centred on the bed; SPEC 14.19)
+		if(g->w4Pad && g->aboard && sxh <= SCREEN_W - 8 && sxh >= 8 - 64) n = drawAddS(pOut, n, sxh, (int16_t)(logicW3SurfaceY(W4_M10_START_X) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
 		int16_t sxc = (int16_t)(W4_CRANE_X - cam);   // (the dock crane: scenery, the nest stands on it; drawn while 8 px or more of it are in the window)
 		if(g->w4Towers && sxc <= SCREEN_W - 8 && sxc >= 8 - 56) n = drawAddS(pOut, n, sxc, (int16_t)(logicW3SurfaceY(W4_CRANE_X + 28) - 84), BOB_W4_CRANE, 0);
 		for(uint8_t i = 0; g->w4Towers && i < logicW4TowerCount(); ++i) {   // (SPEC 14.17, 14.18: off by default, the BOBs cost 10 points a tower; a tower's base on its roof and its head on the base: the lens looks the way the beam leans, red while lit)
