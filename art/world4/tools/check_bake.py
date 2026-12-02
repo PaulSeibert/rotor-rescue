@@ -1,0 +1,139 @@
+"""Pixel checks for the baked M10 set (w4bake.py), job 6c2. Windows Python (Pillow, numpy):  python check_bake.py [--no-bake]
+
+--no-bake runs the same checks on the plain M10 plan (what main builds today): they must FAIL there (the red run of the test-first rule).
+Exit code 1 on any failure. No network, no engine."""
+import os
+import sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault("W4_ROOT", os.path.normpath(os.path.join(here, "..", "..", "..")))
+sys.path.insert(0, here)
+import numpy as np
+import w4lib as L
+import w4bank as B
+import w4city as C
+import w4maps as MP
+
+FAILS = []
+
+
+def check(ok, msg):
+    print(("ok   " if ok else "FAIL ") + msg)
+    if not ok:
+        FAILS.append(msg)
+
+
+def main(argv):
+    no_bake = "--no-bake" in argv
+    city = C.City(MP.MAPS["m10"](), seed=40)
+    tops, fills = C.bank()
+    if not no_bake:
+        import w4bake as K
+        xt, xf = K.apply(city)
+        tops = dict(tops); tops.update(xt)
+        fills = dict(fills); fills.update(xf)
+    else:
+        try:
+            import w4bake as K          # imports fine, but nothing is applied
+        except ImportError:
+            print("FAIL w4bake missing (the red run before the module existed)")
+            return 1
+    S = city.strip
+    row = lambda line: line - L.STRIP_Y
+
+    def px(col, line, x):               # pen at (screen line, x within a column)
+        return int(S[row(line), col * 16 + x])
+
+    # --- the band-edge rule: nothing in strip rows 0-2 (lines 130-132) on the whole map; the highest baked pixel is row 3
+    check(not S[:3].any(), "strip rows 0-2 (lines 130-132) empty over the whole map")
+    top_rows = [int(np.argmax(S[:, c * 16:c * 16 + 16].any(axis=1))) for c in (61, 62, 63)]
+    check(min(top_rows) == 3, "crane's first pixel is line 133 (strip row 3), got row %d" % min(top_rows))
+
+    # --- lens lines (hot pen 7 on the lens row of each tower, centred on the column)
+    check(all(px(135, 142, x) == 7 for x in (7, 8)), "T2 lens: pen 7 at line 142 centre of col 135")
+    check(all(px(208, 138, x) == 7 for x in (7, 8)), "T0 lens: pen 7 at line 138 centre of col 208")
+    check(all(px(222, 160, x) == 7 for x in (7, 8)), "T1 lens: pen 7 at line 160 centre of col 222")
+    # head tops: first non-zero row of the column
+    def first_line(col):
+        return L.STRIP_Y + int(np.argmax(S[:, col * 16:col * 16 + 16].any(axis=1)))
+    check(first_line(208) == 136, "T0 head top line 136, got %d" % first_line(208))
+    check(first_line(135) == 140, "T2 head top line 140, got %d" % first_line(135))
+    check(first_line(222) == 156, "T1 head top line 156, got %d" % first_line(222))
+
+    # --- the crane's deck: lit top (pen 4) on line 147 under the nest, x 28-47 of the crane = cols 62 (x 12-15) and 63
+    check(all(px(63, 147, x) == 4 for x in range(0, 16)) and all(px(62, 147, x) == 4 for x in range(12, 16)), "crane deck lit top on line 147 (x 28-47)")
+    check(int(np.argmax(S[:, 63 * 16:63 * 16 + 16].any(axis=1))) + L.STRIP_Y <= 147, "crane col 63 above the deck")
+    # the crane stands on the container roof: its last row 78 is non-empty, row 79 is the container's lit top
+    check(S[78, 62 * 16:62 * 16 + 16].any() and (S[79, 61 * 16:64 * 16] == 4).sum() >= 40, "crane feet on the quay roof, container top on row 79")
+
+    # --- the logic did not move: surfaces, so the heights table is unchanged
+    base = C.City(MP.MAPS["m10"](), seed=40)
+    check(city.surface == base.surface, "city.surface (logic heights) unchanged by the bake")
+
+    # --- the tile/fill split reproduces the art (what the converter simulates): re-blit every baked column from its tile and fill
+    ok = True
+    for c in range(city.ncols):
+        r0 = getattr(city, "artrow", {}).get(c, city.surface[c]) - B.SURF
+        col = np.zeros((C.STRIP_H, 16), np.uint8)
+        rows = min(B.TOP_H, C.STRIP_H - r0)
+        col[r0:r0 + rows] = tops[city.topname[c]][:rows]
+        if r0 + B.TOP_H < C.STRIP_H:
+            col[r0 + B.TOP_H:] = fills[city.fillname[c]][r0 + B.TOP_H:]
+        if not np.array_equal(col, S[:, c * 16:c * 16 + 16]):
+            ok = False
+            print("   column %d differs" % c)
+    check(ok, "tile + fill re-blit equals the strip, every one of %d columns" % city.ncols)
+    if not no_bake:
+        for nm, fr0 in K.FILL_ROW0_OF.items():
+            used = [c for c in range(city.ncols) if city.fillname[c] == nm]
+            check(all(city.artrow.get(c, city.surface[c]) - B.SURF + B.TOP_H >= fr0 for c in used), "fill %s used only below its stored row %d" % (nm, fr0))
+            check(not fills[nm][:fr0].any(), "fill %s: rows above its stored row %d are blank" % (nm, fr0))
+        for nm in K.TOP_NAMES:
+            t = tops[nm]
+            check(t.shape == (24, 16) and t.max() <= 7, "tile %s is 24 x 16, pens <= 7" % nm)
+        # seams: a housing/hangar/tell tile's parapet (rows 12-23) is the plain roof's, so it joins any neighbour
+        flat = tops["flat"]
+        for nm in ("lamp", "lamp_tell", "hangar"):
+            check(np.array_equal(tops[nm][12:], flat[12:]), "tile %s parapet rows 12-23 equal 'flat' (3x3 repeat seam)" % nm)
+        # the housing is at most 12 px high: its first row is tile row 0 (head top = surface - 12)
+        check(bool(tops["lamp"][0].any()) and bool(tops["lamp"][11].any()), "lamp housing spans tile rows 0-11 (12 px)")
+        # tell tiles: same silhouette footprint on the parapet, lens colour differs, four rim lamps (pen 6) added
+        for a, b in (("lamp", "lamp_tell"), ("sl_head", "sl_head_tell")):
+            d = int((tops[a] != tops[b]).sum())
+            check(6 <= d <= 40, "%s vs %s differ in %d px (red lens + 4 rim lamps)" % (a, b, d))
+            check(((tops[a] > 0) != (tops[b] > 0)).sum() <= 20, "%s / %s: the silhouette differs only by the rim lamps (<= 20 px)" % (a, b))
+        # outline rule: no body pixel (pen 2-7) touches a transparent pixel without a pen-1 edge, on the crane and T1 art
+        art = {"crane": K.crane_art(), "T1": K.t1_art()}
+        for nm, a in art.items():
+            bad = 0
+            h, w = a.shape
+            for y in range(h):
+                for x in range(w):
+                    if a[y, x] > 1:
+                        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            yy, xx = y + dy, x + dx
+                            if 0 <= yy < h and 0 <= xx < w and a[yy, xx] == 0:
+                                bad += 1
+                                break
+            check(bad == 0, "%s art: every silhouette edge has a pen-1 outline (%d open pixels)" % (nm, bad))
+        # burn B
+        import w4bobs3 as B3
+        A_, B_ = B3.penthouse("burn"), K.burn_b()
+        d = int((A_ != B_).sum())
+        check(B_.shape == (30, 48) and B_.max() <= 7, "burn B is 48 x 30, pens <= 7")
+        check(40 <= d <= 400, "burn B differs from burn A in %d px (a flicker, not a new picture)" % d)
+        check(not (A_ != B_)[24:].any(), "burn A/B identical in rows 24-29 (the building's foot does not move)")
+        n_a, n_b = int((A_ > 0).sum()), int((B_ > 0).sum())
+        check(abs(n_a - n_b) <= 0.12 * n_a, "burn B coverage %d vs A %d within 12 percent" % (n_b, n_a))
+        # splash
+        fr = K.splash_frames()
+        check(len(fr) == 3 and all(f.shape == (16, 16) and f.max() <= 7 for f in fr), "splash: 3 frames of 16 x 16, pens <= 7")
+        check(all((f > 0).sum() >= 14 for f in fr) and len({f.tobytes() for f in fr}) == 3, "splash frames are non-empty and distinct")
+        # splash colour policy: cream/stone/blue only, no outline pen (a fringe on dark water, as World 2)
+        check(all(set(np.unique(f)) <= {0, 3, 4, 7} for f in fr), "splash uses pens 3, 4, 7 only")
+    print("%d failure(s)" % len(FAILS))
+    return 1 if FAILS else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
