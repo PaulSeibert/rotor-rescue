@@ -5,3 +5,4 @@ date,game,world,round,model,purpose,usd,balance_after
 2026-11-25,rotor-rescue,4,2,rd_plus__environment,apartment block facades 128x128 x4 (fac_c body fills),0.24,3.95
 2026-11-25,rotor-rescue,4,2,rd_plus__environment,old brick office facades 128x128 x4 (fac_d body fills),0.24,3.71
 2026-11-25,rotor-rescue,4,3,rd_plus__environment,night harbour water close-ups 128x64 x4 (water tiles and reflections),0.24,3.47
+2026-12-02,rotor-rescue,4,6c2,none,free check_cost from Windows Python (balance verified) and the hand-drawn baked pilot set (no paid call),0.00,3.47,windows check_cost
