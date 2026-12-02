@@ -4447,7 +4447,8 @@ COLD uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam) {
 	uint8_t nW = W4_M10_BLINK_WINDOWS, n = W4_M10_BLINKS, first = isBeacon ? nW : 0, cnt = isBeacon ? (uint8_t)(n - nW) : nW;
 	uint8_t rel = (ubAfter >= first && ubAfter < first + cnt) ? (uint8_t)(ubAfter - first + 1) : 0;   // (where the last one was in this kind's list)
 	for(uint8_t k = 0; k < cnt; ++k) {
-		uint8_t i = (uint8_t)(first + (uint8_t)((rel + k) % cnt));
+		uint8_t j = (uint8_t)(rel + k);
+		uint8_t i = (uint8_t)(first + (j >= cnt ? j - cnt : j));   // (no modulo: libgcc maths in a per-frame path, lint)
 		if(logicW4BlinkVisible(i, wCam)) return i;
 	}
 	return 0xFF;

@@ -2253,7 +2253,7 @@ __attribute__((noinline, optimize("Os"))) static void stripTell(UBYTE ubOn) {
 // The city's life (SPEC 14.22): one window and one beacon at a time are poked dark in the ring (pen 6 or 7 to pen 1, three planes, a few rows) and poked back, from
 // the converter's table. Only whole columns that are on screen and two inside the ring's ends, so the poked words are never a streaming column's; a blink whose column
 // has left the ring is forgotten (its cell is another column's now), and a column drawn again is clean.
-static UBYTE s_ubBlinkIdx[2] = {0xFF, 0xFF}, s_ubBlinkTimer[2], s_ubBlinkLast[2] = {0xFF, 0xFF};
+static UBYTE s_ubBlinkIdx[2] = {0xFF, 0xFF}, s_ubBlinkTimer[2], s_ubBlinkLast[2] = {0xFF, 0xFF}, s_ubBlinkWait[2] = {1, 14};   // (pictures to the next start of a kind: counted down, no modulo)
 __attribute__((noinline, optimize("Os"))) static void blinkPoke(const tW4Blink *e, UBYTE ubDark) {
 	UWORD uwMask = (UWORD)((e->maskHi << 8) | e->maskLo);
 	UBYTE ubPen = ubDark ? 1 : (UBYTE)(e->hp >> 4), ubRows = (UBYTE)(e->hp & 15);
@@ -2269,7 +2269,8 @@ __attribute__((noinline, optimize("Os"))) static void blinkUpdate(WORD wCam) {
 			if(s_ubStripFill != STRIP_SPAN || e->col < s_wStripLo || e->col >= s_wStripLo + STRIP_SPAN) { s_ubBlinkIdx[k] = 0xFF; continue; }   // (the ring moved on or is refilling)
 			if(--s_ubBlinkTimer[k] == 0) { blinkPoke(e, 0); s_ubBlinkIdx[k] = 0xFF; }
 		}
-		else if(s_ubStripFill == STRIP_SPAN && (UWORD)(s_sGame.frame + (UWORD)(k * 13)) % logicW4BlinkGap(k) == 0) {
+		else if(s_ubStripFill == STRIP_SPAN && --s_ubBlinkWait[k] == 0) {
+			s_ubBlinkWait[k] = logicW4BlinkGap(k);
 			UBYTE i = logicW4BlinkPick(k, s_ubBlinkLast[k], wCam);
 			if(i != 0xFF) {
 				blinkPoke(logicW4Blink(i), 1);

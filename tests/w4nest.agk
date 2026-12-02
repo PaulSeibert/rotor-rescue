@@ -29,7 +29,7 @@ wait 60
 release
 wait 40
 screenshot nest
-press up 40
+press up 20
 wait 20
 press fire 1
 wait 25
