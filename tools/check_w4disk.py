@@ -228,12 +228,12 @@ def main(argv):
                 bad_sweep += int((r.window(cam) != art_strip[:, cam:cam + 320]).sum())
                 checks += 1
         ok(bad_sweep == 0, "%s strip: one streamed sweep, %d checked windows: 0 differing pixels" % (key, checks), "(%d differ)" % bad_sweep)
-        if key == "m10":   # (SPEC 14.21: the baked crane's mast tip is the one thing in the seam rows 3-5, its columns 61-63 only; rows 0-2 stay empty everywhere)
+        if key == "m10":   # (SPEC 14.23: the baked crane's mast tip is the one thing in the seam rows 3-5, its columns 61-63 only; rows 0-2 stay empty everywhere)
             ok(not art_strip[:3].any(), "%s strip rows 0-2 empty (seam rows)" % key)
             ok(not np.delete(art_strip[3:6], np.s_[61 * 16:64 * 16], axis=1).any(), "%s strip rows 3-5 empty outside the crane's columns 61-63" % key)
         else:
             ok(not art_strip[:6].any(), "%s strip rows 0-5 empty (seam rows)" % key)
-        if key == "m10":   # (SPEC 14.21, 14.22) the engine's tables of the baked set, read back against the file and the art
+        if key == "m10":   # (SPEC 14.23, 14.24) the engine's tables of the baked set, read back against the file and the art
             hsrc = open(os.path.join(root, "src", "world4_m10_map.h"), encoding="utf8").read()
             tiles, plan = ms.tiles(), ms.plan()
             tl = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (\d+)\}", re.search(r"g_pW4M10Tells\[\d+\]\[4\] = \{(.*?)\};", hsrc, re.S).group(1))]

@@ -1,4 +1,4 @@
-# World 4, Harbour City, mission 10: the baked art in the game (SPEC 14.21). Ctrl+L, W, D starts the level as the game does, Ctrl+L, G is ghost mode, Ctrl+L, J hovers the chopper
+# World 4, Harbour City, mission 10: the baked art in the game (SPEC 14.23). Ctrl+L, W, D starts the level as the game does, Ctrl+L, G is ghost mode, Ctrl+L, J hovers the chopper
 # over the next site's pad bed (the dock shed's first, x 744). What it shows:
 #   open, burn2, burn3   two cannon hits open the dock penthouse: it burns, and its two flame frames alternate every 7 pictures (burn2 and burn3 are taken apart so that the frames differ);
 #   edge                 the chopper flies west and down into the harbour at the quay's end: the skids are wet, the splash is drawn (3 frames, only while wet) with the quay in the picture;

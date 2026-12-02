@@ -7436,7 +7436,7 @@ static void testW4TowersTable(void) {
 	}
 	CHECK(logicW4Tower(0)->slot == 0 && logicW4Tower(1)->slot == 1);   // the start's pair: A leans right from the left tower, B left from the right one
 	CHECK(logicW4Tower(0)->x < logicW4Tower(1)->x);
-	// SPEC 14.21: the hand-over's x (T2 moves to its column's centre, 2160 -> 2168) and the lens lines of the baked heads
+	// SPEC 14.23: the hand-over's x (T2 moves to its column's centre, 2160 -> 2168) and the lens lines of the baked heads
 	CHECK(logicW4Tower(0)->x == 3336 && logicW4Tower(1)->x == 3560 && logicW4Tower(2)->x == 2168);
 	CHECK(logicW4TowerLens(0) == 138 && logicW4TowerLens(1) == 160 && logicW4TowerLens(2) == 142);
 	CHECK(logicW4TowerLens(3) == 0);   // (no fourth tower)
@@ -7447,7 +7447,7 @@ static void testW4TowersTable(void) {
 	}
 }
 
-// SPEC 14.21: the tell is a tile swap; the table says which column, which two tiles and which ring row
+// SPEC 14.23: the tell is a tile swap; the table says which column, which two tiles and which ring row
 static void testW4TellTable(void) {
 	CHECK(logicW4TellCount() == 3);
 	for(uint8_t i = 0; i < logicW4TellCount(); ++i) {
@@ -7988,7 +7988,7 @@ static void testW4LitFlareDraw(void) {
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_FLARE);
 }
 
-// ---------------------------------------------------------------------------------------------------------- no tower or crane BOB (SPEC 14.21)
+// ---------------------------------------------------------------------------------------------------------- no tower or crane BOB (SPEC 14.23)
 // World 4's BOB set is the penthouse, the pad, the nest, the flare and the splash (and the shared ones): the crane and the towers are strip tiles now.
 _Static_assert(BOB_W4_SPLASH + 1 == BOB_TYPES && BOB_W4_FLARE + 1 == BOB_W4_SPLASH, "world 4's own BOBs end with the flare and the splash: no crane, no tower base or head");
 static int w4BobOk(uint8_t b) {
@@ -8015,7 +8015,7 @@ static void testW4NestOnTheCrane(void) {
 	w4Game();
 	CHECK(g.nestHp[0] == NEST_HP);
 	for(int i = 1; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);                 // one nest in the level
-	CHECK(W4_CRANE_X == 976 && W4_CRANE_W == 48);                             // SPEC 14.21: the baked crane's columns 61-63
+	CHECK(W4_CRANE_X == 976 && W4_CRANE_W == 48);                             // SPEC 14.23: the baked crane's columns 61-63
 	int16_t cx = logicW3NestCx(0), top = logicW3NestTop(0);
 	CHECK(cx == 998 + NEST_W_PX / 2);                                         // x 998-1027 as before, the deck's left part
 	CHECK(top == 209 - 76 + 14 - 24 && top == 123);                           // the counterweight deck: lit top line 147 = the nest's bottom
@@ -8093,7 +8093,7 @@ static void testW4NestDraw(void) {
 	for(int i = 0; i < W3_NEST_MAX; ++i) CHECK(!g.nestHp[i]);
 }
 
-// ---------------------------------------------------------------------------------------------------------- the burn flicker (SPEC 14.21)
+// ---------------------------------------------------------------------------------------------------------- the burn flicker (SPEC 14.23)
 static void testW4Flame(void) {
 	for(uint16_t f = 0; f < 200; ++f) {                                        // frames 2 and 3 only, 7 pictures each, A first
 		uint8_t want = (uint8_t)(((f / 7) & 1) ? 3 : 2);
@@ -8120,7 +8120,7 @@ static void testW4Flame(void) {
 	}
 }
 
-// ---------------------------------------------------------------------------------------------------------- the splash (SPEC 14.21)
+// ---------------------------------------------------------------------------------------------------------- the splash (SPEC 14.23)
 static void testW4SplashFrame(void) {
 	CHECK(logicW4SplashFrame(SPLASH_FRAMES, 0) == 0 && logicW4SplashFrame(SPLASH_FRAMES - 5, 0) == 0);   // the touch: the column, 6 pictures
 	CHECK(logicW4SplashFrame(SPLASH_FRAMES - 6, 0) == 1 && logicW4SplashFrame(SPLASH_FRAMES - 11, 0) == 1);   // the crown
@@ -8165,7 +8165,7 @@ static void testW4SplashDraw(void) {
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
 }
 
-// ---------------------------------------------------------------------------------------------------------- the windows' and beacons' blinks (SPEC 14.22)
+// ---------------------------------------------------------------------------------------------------------- the windows' and beacons' blinks (SPEC 14.24)
 static void testW4BlinkTable(void) {
 	CHECK(logicW4BlinkCount() > logicW4BlinkWindows() && logicW4BlinkWindows() >= 20 && logicW4BlinkCount() - logicW4BlinkWindows() >= 10);   // windows and beacons, both a few dozen
 	CHECK(logicW4BlinkCount() <= 64);                                                  // (about 5 B each: the budget's +380 B)
@@ -8201,7 +8201,7 @@ static void testW4BlinkPick(void) {
 	CHECK(logicW4BlinkGap(0) == 24 && logicW4BlinkGap(1) == 40);
 }
 
-// ---------------------------------------------------------------------------------------------------------- the hangar door is a tile (SPEC 14.21)
+// ---------------------------------------------------------------------------------------------------------- the hangar door is a tile (SPEC 14.23)
 static void testW4HangarDoor(void) {
 	CHECK(W4_M10_HANGAR_X == 221 * 16);                                        // the door tile's column 221 starts at the stair head the people run to
 	CHECK(W4_M10_HANGAR_X + 12 >= 221 * 16 && W4_M10_HANGAR_X + 12 < 222 * 16);   // they are saved at x 3,548: inside that column, in the door

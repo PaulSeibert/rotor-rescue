@@ -2215,7 +2215,7 @@ __attribute__((noinline, optimize("Os"))) static void stripColumn3(WORD j) {
 }
 
 // World 4's column (SPEC 14.7): the same nine blits as world 3's, from the mission block's own tables (logicStripCol4: the plan, the tile table, the fill table)
-static UBYTE s_ubTellOn;   // the towers' tell tiles are in the ring (a lock is on: tLit.age; SPEC 14.21)
+static UBYTE s_ubTellOn;   // the towers' tell tiles are in the ring (a lock is on: tLit.age; SPEC 14.23)
 __attribute__((noinline, optimize("Os"))) static UWORD tellTileOffs(UBYTE ubTile) {
 	const UBYTE *pT = s_pW3TileTab + 4 * (UWORD)ubTile;
 	return (UWORD)((pT[0] << 8) | pT[1]);
@@ -2235,7 +2235,7 @@ __attribute__((noinline, optimize("Os"))) static void stripColumn4(WORD j) {
 	}
 }
 
-// The lock's tell (SPEC 14.21): the three baked towers' lamp and head tiles are swapped for their tell tiles (amber lens, four rim lamps) when a lock starts and
+// The lock's tell (SPEC 14.23): the three baked towers' lamp and head tiles are swapped for their tell tiles (amber lens, four rim lamps) when a lock starts and
 // swapped back when it ends: one 24-row tile a tower and plane (three blits) for each tower whose column is in the ring, nothing a picture.
 __attribute__((noinline, optimize("Os"))) static void stripTell(UBYTE ubOn) {
 	s_ubTellOn = ubOn;
@@ -2250,7 +2250,7 @@ __attribute__((noinline, optimize("Os"))) static void stripTell(UBYTE ubOn) {
 }
 
 #if W4_BLINKS
-// The city's life (SPEC 14.22): one window and one beacon at a time are poked dark in the ring (pen 6 or 7 to pen 1, three planes, a few rows) and poked back, from
+// The city's life (SPEC 14.24): one window and one beacon at a time are poked dark in the ring (pen 6 or 7 to pen 1, three planes, a few rows) and poked back, from
 // the converter's table. Only whole columns that are on screen and two inside the ring's ends, so the poked words are never a streaming column's; a blink whose column
 // has left the ring is forgotten (its cell is another column's now), and a column drawn again is clean.
 static UBYTE s_ubBlinkIdx[2] = {0xFF, 0xFF}, s_ubBlinkTimer[2], s_ubBlinkLast[2] = {0xFF, 0xFF}, s_ubBlinkWait[2] = {1, 14};   // (pictures to the next start of a kind: counted down, no modulo)
@@ -2754,13 +2754,13 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		if(s_ubW4NoBeams) { b0 = b1 = BOB_TYPES; goto bound; }
 		g_pBobW[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_W;
 		g_pBobH[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_H;
-		g_pBobFrames[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_FRAMES;   // (SPEC 14.21: intact, shot, burning A, burning B)
+		g_pBobFrames[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_FRAMES;   // (SPEC 14.23: intact, shot, burning A, burning B)
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
 			ART_W4_M10_PENTHOUSE_W, ART_W4_M10_PENTHOUSE_H, ART_W4_M10_PENTHOUSE_FRAMES);
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);
 		BOB_W4(BOB_W3_NEST, NEST);   // (the block's nest, World 3's copy: the same 30 x 24 x 3, in World 3's slot)
 		BOB_W4(BOB_W4_FLARE, FLARE);
-		BOB_W4(BOB_W4_SPLASH, SPLASH);   // (SPEC 14.21: the 16 x 16 x 3 splash, drawn only while the skids are wet; the crane and the towers are strip tiles)
+		BOB_W4(BOB_W4_SPLASH, SPLASH);   // (SPEC 14.23: the 16 x 16 x 3 splash, drawn only while the skids are wet; the crane and the towers are strip tiles)
 		b0 = BOB_W3_LODGE;
 		b1 = BOB_W3_LODGE + 1;
 		c0 = BOB_W3_NEST;

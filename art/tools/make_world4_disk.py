@@ -411,13 +411,13 @@ def map_common():
     return "\n".join(o) + "\n"
 
 
-BLINK_WIN_N, BLINK_BEACON_N = 36, 24          # (SPEC 14.22) how many window and beacon blinks the table of M10 holds
+BLINK_WIN_N, BLINK_BEACON_N = 36, 24          # (SPEC 14.24) how many window and beacon blinks the table of M10 holds
 BLINK_SKIP_COLS = set(range(61, 64)) | {135, 208, 221, 222}   # the baked crane, the towers' lamp and head tiles, the hangar door: tiles the engine blits over (tell swap)
 
 
 def blink_tables(strip):
     """-> (windows, beacons), each a list of (col, row, h, pen, x0, w) in column order: rectangles of pen 6 (a lit window) or pen 7 (a beacon: the hot light) that lie
-    inside one column and are at most 4 rows high; the engine pokes them dark and back (SPEC 14.22). Spread over the map: the biggest rectangle of each bucket of columns."""
+    inside one column and are at most 4 rows high; the engine pokes them dark and back (SPEC 14.24). Spread over the map: the biggest rectangle of each bucket of columns."""
     import numpy as np
     H, W = strip.shape
     out = {6: [], 7: []}
@@ -490,7 +490,7 @@ def map_header(A, cities, spec):
         o.append("\t" + ", ".join(str(v) for v in flags[i:i + 16]) + ",")
     o.append("};")
     if getattr(city, "bake", None) and key == "m10":
-        # the baked towers' tell: the engine swaps the plain tile for the tell tile over the lock (SPEC 14.21): column, plain tile, tell tile, the tile's ring row (a 24-row tile)
+        # the baked towers' tell: the engine swaps the plain tile for the tell tile over the lock (SPEC 14.23): column, plain tile, tell tile, the tile's ring row (a 24-row tile)
         KK, SURF = A.K, A.B.SURF
         rows = []
         for c, plain, tell in [(KK.T2_COL, "lamp", "lamp_tell"), (KK.T0_COL, "lamp", "lamp_tell"), (KK.T1_COL, "sl_head", "sl_head_tell")]:
@@ -508,7 +508,7 @@ def map_header(A, cities, spec):
         for (c, r, h, pen, x0, w) in wins + beacons:
             mask = sum(1 << (15 - x) for x in range(x0, x0 + w))
             ent.append((c, r, h | (pen << 4), mask >> 8, mask & 255))
-        o.append("#define W4_%s_BLINK_WINDOWS %d      // the windows' blinks come first, then the beacons' (SPEC 14.22)" % (K, len(wins)))
+        o.append("#define W4_%s_BLINK_WINDOWS %d      // the windows' blinks come first, then the beacons' (SPEC 14.24)" % (K, len(wins)))
         o.append("#define W4_%s_BLINKS %d" % (K, len(ent)))
         o.append("static const uint8_t g_pW4%sBlinks[%d][5] = {   // column, first ring row, rows | pen << 4, pixel mask (16 bits, bit 15 = the column's first pixel)" % (K.title(), len(ent)))
         for e in ent:

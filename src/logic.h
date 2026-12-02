@@ -141,7 +141,7 @@ enum {
 	BOB_DECK,                                                                                   // (mission 5's part, loaded at its card)
 	BOB_FRTR, BOB_SPRAY, BOB_DHULL, BOB_DHULL0, BOB_DHULL1, BOB_DHULL2, BOB_DHULL3, BOB_TURRET, BOB_THIT, BOB_AAGUN, BOB_BARRAGE, BOB_CAP,   // (mission 6's part)
 	BOB_W3_LODGE, BOB_W3_NEST,   // world 3's own (its pad is BOB_PAD64 again, in its own art), after the missions' parts so world 2's ranges stay whole
-	BOB_W4_FLARE, BOB_W4_SPLASH,   // world 4 mission 10's own (SPEC 14.17, 14.21): the flare and the splash; bound with the beams only (the crane and the towers are strip tiles since 14.21)
+	BOB_W4_FLARE, BOB_W4_SPLASH,   // world 4 mission 10's own (SPEC 14.17, 14.23): the flare and the splash; bound with the beams only (the crane and the towers are strip tiles since 14.23)
 	BOB_TYPES
 };
 #define BOB_M5_FIRST BOB_DECK        // mission 5's own BOBs: BOB_DECK only
@@ -1199,7 +1199,7 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 typedef struct { int16_t x; uint8_t building, slot, lens, bakedLens; } tW4Tower;   // lens: the beam's END line (job 6f, SPEC 14.19); bakedLens: the lens line of the head baked into the strip (SPEC 14.23)
 #define W4_HEAD_LENS_ROW 3     // the tower head art's lens row (16 x 14): the head is drawn at the lens line - 3
 uint8_t logicW4BeamBase(uint8_t ubSlot);   // world 4: the lens line of the slot's towers, its beam's base line (all towers of a slot share it)
-// The baked towers' tell (SPEC 14.21): the strip column, the plain tile and the tell tile (amber lens, four rim lamps lit) to swap in over a lock, the tile's ring row (24 rows)
+// The baked towers' tell (SPEC 14.23): the strip column, the plain tile and the tell tile (amber lens, four rim lamps lit) to swap in over a lock, the tile's ring row (24 rows)
 typedef struct { uint8_t col, plain, tell, row; } tW4Tell;
 // World 4 mission 10's four penthouse sites (SPEC 14.15): col = the first of six level roof columns; the penthouse (48 px) stands on the left three, the pad bed (48 px) is the right three
 typedef struct { uint8_t col; } tW4Site;
@@ -1209,11 +1209,11 @@ void logicW4Pad(tGame *g, uint8_t ubOn);
 void logicW4Plain(tGame *g, uint8_t ubOn);   // 1: the plain level (Ctrl+L, W, H): no penthouse, pad bed or roof, nobody to shoot or land on, kept by every start; 0: the mission with its people
 uint8_t logicW4TowerCount(void);
 const tW4Tower *logicW4Tower(uint8_t i);
-int16_t logicW4TowerLens(uint8_t i);        // the baked head's lens line of tower i (T0 138, T1 160, T2 142; 0 past the last): where a beam's base belongs (SPEC 14.21; the copper is job 6f's)
+int16_t logicW4TowerLens(uint8_t i);        // the baked head's lens line of tower i (T0 138, T1 160, T2 142; 0 past the last): where a beam's base belongs (SPEC 14.23; the copper is job 6f's)
 uint8_t logicW4TellCount(void);
 const tW4Tell *logicW4Tell(uint8_t i);
 uint8_t logicW4TellTile(int16_t col, uint8_t isLit);   // the tile to show in strip column col: a tower's plain tile, or its tell tile while lit; 0xFF where no tower stands
-uint8_t logicW4Flame(uint16_t uwFrame);      // the burning penthouse's frame (2 or 3), the flames' two drawings alternating every 7 pictures (SPEC 14.21)
+uint8_t logicW4Flame(uint16_t uwFrame);      // the burning penthouse's frame (2 or 3), the flames' two drawings alternating every 7 pictures (SPEC 14.23)
 uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame);   // the splash's frame (0-2): the touch's three, 6 pictures each, then 1 and 2 every 8 while the skids stay wet
 // Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).
 uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam);
@@ -1225,11 +1225,11 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 }
 
 // ---- World 4 mission 10: the lit gauntlet (SPEC 14.17) ----
-#define W4_CRANE_X 976         // the dock crane (48 x 76, strip tiles since SPEC 14.21): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck (x 998)
+#define W4_CRANE_X 976         // the dock crane (48 x 76, strip tiles since SPEC 14.23): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck (x 998)
 #define W4_CRANE_W 48
-// ---- World 4 mission 10: the windows' and beacons' blinks (SPEC 14.22) ----
+// ---- World 4 mission 10: the windows' and beacons' blinks (SPEC 14.24) ----
 // A table of the converter's: lit-window rectangles (pen 6) and rooftop beacons (pen 7) inside one strip column. The engine pokes one of each kind dark (pen 1) in the ring
-// and back, a few pictures at a time; a column that streams in is drawn clean. W4_BLINKS 0 builds without them (the frame budget's switch, SPEC 14.22).
+// and back, a few pictures at a time; a column that streams in is drawn clean. W4_BLINKS 0 builds without them (the frame budget's switch, SPEC 14.24).
 #define W4_BLINKS 1
 typedef struct { uint8_t col, row, hp, maskHi, maskLo; } tW4Blink;   // hp: rows (low nibble) | the pen (high nibble: 6 a window, 7 a beacon); the mask's bit 15 is the column's first pixel
 uint8_t logicW4BlinkCount(void);                          // all entries: the windows first, then the beacons
@@ -1239,7 +1239,7 @@ uint8_t logicW4BlinkVisible(uint8_t i, int16_t wCam);     // the entry's column 
 uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam);   // the next visible entry of that kind after entry ubAfter (0xFF: none yet), cyclic; 0xFF: none visible
 uint8_t logicW4BlinkDark(uint8_t isBeacon, uint8_t i);    // pictures an entry stays dark
 uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between the starts of two blinks of a kind
-#define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.21)
+#define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.23)
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
 #define LIT_FLARE_AGE (LIT_FLARE_DELAY + 1)   // ... as age (1 + pictures since the lock)

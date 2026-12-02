@@ -1,4 +1,4 @@
-# World 4, Harbour City, mission 10: the baked towers (SPEC 14.21; they were BOBs behind Ctrl+L, W, T until job 6c3, 10 points a tower on a beam level that peaked at 86 of its 94).
+# World 4, Harbour City, mission 10: the baked towers (SPEC 14.23; they were BOBs behind Ctrl+L, W, T until job 6c3, 10 points a tower on a beam level that peaked at 86 of its 94).
 # Ctrl+L, W, D starts the level as the game does; the towers' lamp housings and mast head are strip tiles now. The same flight as the old BOB scenario, so its frame numbers compare:
 #   card, base       the start: T0 (the 12 px lamp housing on the 88 px tower) and T1 (the 44 px mast on the pad building) in the strip, no BOB;
 #   lit              the chopper climbs into the sweep, rests and is locked ("beam caught"): the tell tiles (amber lens, four rim lamps) are swapped in at the three towers;

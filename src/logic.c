@@ -422,7 +422,7 @@ COLD static void boatsPlace(tGame *g) {
 static const uint8_t *s_pW3HIn, *s_pW3FIn, *s_pW3C;   // (zero: the built-in map; bss, not data)
 _Static_assert(W4_HOME_X0 == W4_M10_PAD_COL0 * 16 && W4_HOME_X1 == (W4_M10_PAD_COL1 + 1) * 16 - 1 && W4_HOME_CX == W4_M10_START_X, "logic.h's home pad is the map's");
 static const tW4Site g_pW4M10Sites[BARRACKS_COUNT] = {{42}, {78}, {106}, {181}};   // (SPEC 14.15: the dock shed at x 672, then three towers' roofs)
-// World 4 mission 10's AA nest (SPEC 14.17, 14.21): left edge and top of the box, world px: on the baked dock crane's counterweight deck (the crane's left edge + 22,
+// World 4 mission 10's AA nest (SPEC 14.17, 14.23): left edge and top of the box, world px: on the baked dock crane's counterweight deck (the crane's left edge + 22,
 // the deck's lit top line 147 = the 76 px crane's top + 14, the nest's 24 rows above it)
 static const int16_t g_pW4M10NestX[W3_NEST_MAX] = {W4_CRANE_X + 22};
 static const int16_t g_pW4M10NestTop[W3_NEST_MAX] = {209 - 76 + 14 - 24};   // (the crane stands 27 px up: its surface is y 209)
@@ -4280,11 +4280,11 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			const tBarracks *pB = &g->pBarracks[b];
 			int16_t wS = logicW3SurfaceY(pB->x);
 			n = drawAddS(pOut, n, (int16_t)(sx + 48 - 8), (int16_t)(wS - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : logicW4Flame(g->frame)));   // (burning: the flames' two drawings, SPEC 14.21)
+			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W3_LODGE, (uint8_t)(pB->hp == 2 ? 0 : pB->hp == 1 ? 1 : logicW4Flame(g->frame)));   // (burning: the flames' two drawings, SPEC 14.23)
 		}
 		int16_t sxh = (int16_t)(W4_M10_START_X - 32 - cam);   // (the home pad's marker while somebody is aboard: the block's pad, centred on the bed; SPEC 14.19)
 		if(g->w4Pad && g->aboard && sxh <= SCREEN_W - 8 && sxh >= 8 - 64) n = drawAddS(pOut, n, sxh, (int16_t)(logicW3SurfaceY(W4_M10_START_X) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
-		if(g->wet) n = drawAddS(pOut, n, (int16_t)(g->chop.x - 8 - cam), W4_SPLASH_Y, BOB_W4_SPLASH, logicW4SplashFrame(g->splashTimer, g->frame));   // (SPEC 14.21: only while the skids are wet, centred on the chopper)
+		if(g->wet) n = drawAddS(pOut, n, (int16_t)(g->chop.x - 8 - cam), W4_SPLASH_Y, BOB_W4_SPLASH, logicW4SplashFrame(g->splashTimer, g->frame));   // (SPEC 14.23: only while the skids are wet, centred on the chopper)
 		return n;
 	}
 	n = drawAddS(pOut, n, (int16_t)(W3_PAD_X - cam), (int16_t)(logicW3SurfaceY(W3_PAD_X + W3_PAD_W / 2) - 2 - PAD_SLAB_ROW), BOB_PAD64, 0);
@@ -4369,7 +4369,7 @@ __attribute__((noinline)) static void w3ChopperTerrain(tGame *g, int16_t wPrevX)
 		if(c->vy < 0) c->vy = 0;
 	}
 	if(g->world == W4_WORLD) {
-		if(g->splashTimer) --g->splashTimer;                                                 // (the splash's age: SPEC 14.21; world 2's boatsUpdate counts its own)
+		if(g->splashTimer) --g->splashTimer;                                                 // (the splash's age: SPEC 14.23; world 2's boatsUpdate counts its own)
 		if(!g->wet && c->y >= GROUND_Y && logicW4OnWater(c->x)) {   // (the crossing's water: a soft stop and one splash a touch, as World 2's sea; the floor clamp follows, SPEC 14.17)
 			g->wet = 1;
 			g->splashX = c->x;

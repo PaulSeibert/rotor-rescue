@@ -54,7 +54,7 @@ static const uint8_t g_pW4M10Tells[3][4] = {   // column, plain tile, tell tile,
 	{208, 30, 31, 6},
 	{222, 32, 33, 26},
 };
-#define W4_M10_BLINK_WINDOWS 29      // the windows' blinks come first, then the beacons' (SPEC 14.22)
+#define W4_M10_BLINK_WINDOWS 29      // the windows' blinks come first, then the beacons' (SPEC 14.24)
 #define W4_M10_BLINKS 43
 static const uint8_t g_pW4M10Blinks[43][5] = {   // column, first ring row, rows | pen << 4, pixel mask (16 bits, bit 15 = the column's first pixel)
 	{7, 58, 99, 24, 0},

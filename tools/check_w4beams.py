@@ -342,7 +342,7 @@ def load_world(profile):
     far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift)
     spal = np.array([(0, 0, 0)] + [L.rgb12(c) for c in Mi["strip"]], np.uint8)
     wpal = [None] + [L.rgb12(c) for c in Mi["wisp"]]
-    # the same raster while a lock is on: the three towers' tiles swapped for their tell tiles (SPEC 14.21; the engine's stripTell), at the rows of g_pW4M10Tells
+    # the same raster while a lock is on: the three towers' tiles swapped for their tell tiles (SPEC 14.23; the engine's stripTell), at the rows of g_pW4M10Tells
     strip_t = strip.copy()
     tells = []
     tops = city.bake[0] if getattr(city, "bake", None) else {}
