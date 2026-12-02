@@ -59,8 +59,13 @@ class Art:
         import w4bobs2 as B2
         import w4bobs3 as B3
         import w4scene as S
+        import w4bake as K
+        self.K = K
         self.L, self.B, self.C, self.MP, self.BO, self.B2, self.B3, self.S = L, B, C, MP, BO, B2, B3, S
         self.dir = art
+
+
+BAKE = False     # `--bake` (job 6c2, default OFF): M10's crane, towers and hangar door as strip tiles (art/world4/tools/w4bake.py) instead of BOBs, penthouse frame B, the splash
 
 
 # ------------------------------------------------------------------------------------------------ constants (the layout)
@@ -156,7 +161,11 @@ def plan_city(A, key, idx, seed):
             self.fillname[col] = fill
             super()._put(col, top, fill, row)
 
-    return PlanCity(A.MP.MAPS[key](), seed=seed)
+    city = PlanCity(A.MP.MAPS[key](), seed=seed)
+    city.bake = None
+    if BAKE and key == "m10":
+        city.bake = A.K.apply(city)         # (extra tops, extra fills); sets city.artrow for the columns whose art rises above the logic roof
+    return city
 
 
 # ------------------------------------------------------------------------------------------------ gradients and wisps
@@ -214,13 +223,15 @@ def wisp_sprite(item):
 def bob_sets(A):
     """-> {mission key: [(name, [frames], masked)]} the frames are pen arrays; the same sets as make_tables.py / STYLE 7 (round 3b)"""
     BO, B2, B3 = A.BO, A.B2, A.B3
-    pent = ("penthouse", [B3.penthouse("closed"), B3.penthouse("shot"), B3.penthouse("burn")], False)   # a plain copy, like World 3's lodge
+    pent = ("penthouse", [B3.penthouse("closed"), B3.penthouse("shot"), B3.penthouse("burn")] + ([A.K.burn_b()] if BAKE else []), False)   # a plain copy, like World 3's lodge; --bake adds the flicker frame
     nest = ("nest", [BO.aa_nest(0), BO.aa_nest(1), BO.aa_nest(2)], True)
     pad = ("pad64", [BO.pad(PAD_W)], False)
     pool = ("pool", [B3.pool(False), B3.pool(True)], True)
+    m10 = ([pent, pool, ("flare", [B3.flare()], True), nest, pad, ("splash", A.K.splash_frames(), True)] if BAKE else
+           [pent, ("slbase", [B3.sl_base()], True), ("slhead", [B3.sl_head(i) for i in range(5)], True), ("crane", [B3.crane()], True),
+            pool, ("flare", [B3.flare()], True), nest, pad])
     return {
-        "m10": [pent, ("slbase", [B3.sl_base()], True), ("slhead", [B3.sl_head(i) for i in range(5)], True), ("crane", [B3.crane()], True),
-                pool, ("flare", [B3.flare()], True), nest, pad],
+        "m10": m10,
         "m11": [pent, ("fire", [B3.fire(i) for i in (1, 2, 3, 4)], True), ("smoke", [B3.smoke_col()], True), ("beacon", [B3.beacon(0), B3.beacon(1)], True),
                 ("heli", [B2.enemy_heli(0), B2.enemy_heli(1), B2.enemy_heli(0, True), B2.enemy_heli_hit(0)], True), pad],
         "m12": [pent, nest, pool, pad],
@@ -258,6 +269,10 @@ def build_mission(A, spec, city, full_bank):
     key, idx, rawfar, shift, seed = spec
     M = L.MISSIONS[idx]
     tops, fills = A.C.bank()
+    extra = getattr(city, "bake", None)
+    if extra:
+        tops = dict(tops); tops.update(extra[0])
+        fills = dict(fills); fills.update(extra[1])
     blk = Block()
     facts = {"key": key}
 
@@ -270,8 +285,11 @@ def build_mission(A, spec, city, full_bank):
     used_f = set(city.fills_used)
     top_names = [n for n in B.TOP_NAMES if full_bank or n in used_t]
     fill_names = [n for n in B.FILL_NAMES if full_bank or n in used_f]
-    if len(B.TOP_NAMES) > 40:
-        raise SystemExit("make_world4_disk: more than 40 top tiles in the bank (SPEC 14)")
+    if extra:      # the baked set: placed tiles and fills in the mission's own order after the bank's, and the tell tiles (the engine blits them; the map never places them)
+        top_names += [n for n in A.K.TOP_NAMES if n in used_t or n in A.K.TELL_NAMES]
+        fill_names += [n for n in A.K.FILL_NAMES if n in used_f]
+    if len(B.TOP_NAMES) > 40 or len(top_names) > 40:
+        raise SystemExit("make_world4_disk: more than 40 top tiles in the bank or the mission (SPEC 14)")
     tiletab, tiledata, off = bytearray(), bytearray(), 0
     for n in top_names:
         t = tops[n]
@@ -285,7 +303,7 @@ def build_mission(A, spec, city, full_bank):
     filltab, filldata, off = bytearray(), bytearray(), 0
     for n in fill_names:
         f = fills[n]
-        r0 = FILL_ROW0_OF.get(n, FILL_ROW0)
+        r0 = FILL_ROW0_OF.get(n, A.K.FILL_ROW0_OF.get(n, FILL_ROW0))
         assert f.shape == (STRIP_ROWS, 16) and f.max() <= 7, n
         filltab += struct.pack(">HBB", off, r0, STRIP_ROWS - r0)
         d = planar_rows(f[r0:].astype(np.uint8))
@@ -301,13 +319,14 @@ def build_mission(A, spec, city, full_bank):
     sim = np.zeros((STRIP_ROWS, STRIP_COLS * 16), np.uint8)
     fill_min = {}
     for c in range(STRIP_COLS):
-        tn, fn, row = city.topname[c], city.fillname[c], city.surface[c]
+        tn, fn, row = city.topname[c], city.fillname[c], getattr(city, "artrow", {}).get(c, city.surface[c])      # the picture's row; heights still use city.surface
         r0 = row - SURF
         if not 0 <= r0 < STRIP_ROWS:
             raise SystemExit("make_world4_disk: column %d's tile starts at ring row %d" % (c, r0))
         yb = r0 + TOP_ROWS
-        if yb < STRIP_ROWS and yb < FILL_ROW0_OF.get(fn, FILL_ROW0):
-            raise SystemExit("make_world4_disk: column %d's fill %s would start at row %d, above its stored rows (%d)" % (c, fn, yb, FILL_ROW0_OF.get(fn, FILL_ROW0)))
+        fr0 = FILL_ROW0_OF.get(fn, A.K.FILL_ROW0_OF.get(fn, FILL_ROW0))
+        if yb < STRIP_ROWS and yb < fr0:
+            raise SystemExit("make_world4_disk: column %d's fill %s would start at row %d, above its stored rows (%d)" % (c, fn, yb, fr0))
         fill_min[fn] = min(fill_min.get(fn, 999), yb)
         plan += bytes([tindex[tn], findex[fn], r0])
         x0 = c * 16
@@ -544,6 +563,8 @@ def arena_report(blocks, facts):
 
 # ------------------------------------------------------------------------------------------------ main
 def build_all(argv):
+    global BAKE
+    BAKE = "--bake" in argv
     art = find_art(argv)
     A = Art(art)
     full_bank = "--full-bank" in argv
