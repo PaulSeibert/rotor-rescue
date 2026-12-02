@@ -124,6 +124,7 @@ PAIR, ALL = min(BEAMS), max(BEAMS)
 SOLO = 1 if BEAMS[1] > BEAMS[0] else 0
 SWITCH_I = SWITCH_I + (STRIP_Y - 1 - BEAM_TOP,)     # (and line 129: the strip's pointer switch after the chain)
 FALL = PAIR                                          # the falloff: full from the pair's base (A's lens) down
+NROWS = max(ALL, SKY_ROWS)                           # the model's rows: every beam line, and at least the sky's (lines 24-129: lines under a beam's lens are the line's own colour)
 
 
 def load_sites():
@@ -179,7 +180,10 @@ def chains(frame, cam):
         acc.append(((x0 + 2 - PX_OFF) << 14) + (((BEAMS[b] - 1) * s) << 8))
         st.append(-(s << 8))
     out = []
-    for i in range(ALL):
+    for i in range(NROWS):
+        if i >= ALL:
+            out.append([])
+            continue
         six = i >= SIX_AT
         half = 4 if six else 6   # (world 4: the narrow chain in the 6-plane lines, BEAM_CH_HALF6N)
         mx = HP_SWITCH if i in SWITCH_I else HP_MAX
@@ -266,18 +270,18 @@ class Sky:
             self.hi12 = sky + haze
             self.lines = np.array([rgb12(c) for c in self.hi12], np.uint8)
         self.blob, self.D = blob, D
-        self.sm12 = smooth12(self.hi12[:ALL])   # (the engine smooths the beam lines' own 12-bit words: sky, then haze)
+        self.sm12 = smooth12(self.hi12[:ALL]) + [0] * (NROWS - ALL)   # (the engine smooths the beam lines' own 12-bit words: sky, then haze)
 
     def hi_img(self):
         """The backdrop of the beam lines with every line in its high nibbles x 17 (what a LOCT-clear restore leaves)."""
-        return np.array([[rgb12(self.hi12[i])] * 320 for i in range(ALL)], np.uint8)
+        return np.array([[rgb12(self.hi12[i])] * 320 for i in range(NROWS)], np.uint8)
 
-    def predict(self, frame, lock, nrows=ALL, cam=0):
+    def predict(self, frame, lock, nrows=NROWS, cam=0):
         """-> (img, judged): img[y - 24] for lines 24 .. 24 + 99 as a (100, 320, 3) array of the colours the backdrop shows, judged[y - 24, x] False where two chains
         collide (not predicted); the camera places the towers' beams, a hidden beam's chain has the line's own colour (SPEC 14.13)."""
-        ch, mask = chains(frame, cam) if frame is not None else ([[] for _ in range(ALL)], 0)
-        img = np.zeros((ALL, 320, 3), np.uint8)
-        judged = np.ones((ALL, 320), bool)
+        ch, mask = chains(frame, cam) if frame is not None else ([[] for _ in range(NROWS)], 0)
+        img = np.zeros((NROWS, 320, 3), np.uint8)
+        judged = np.ones((NROWS, 320), bool)
         for i in range(nrows):
             q = Q6 if i >= SIX_AT else Q3
             base = self.lines[i].copy()
@@ -435,11 +439,11 @@ def main(argv):
         cam = camera(im)
         win = strip[:, cam:cam + 320]
         cover = far_cover(cam)
-        ex = exempt_of(im[24:24 + ALL])
+        ex = exempt_of(im[24:24 + NROWS])
         if name in LIT_AFTER:   # the nest's volley (SPEC 14.17): ranging puffs and bursts (smoke and explosion BOBs) around each lit position, in the pictures after a lock: not modelled
             for fx, fy in lit_positions:
                 x0, x1 = max(0, fx - cam - 44), min(320, fx - cam + 45)
-                y0, y1 = max(24, fy - 44), min(24 + ALL, fy + 35)
+                y0, y1 = max(24, fy - 44), min(24 + NROWS, fy + 35)
                 if x0 < x1 and y0 < y1:
                     ex[y0 - 24:y1 - 24, x0:x1] = True
         if name == "stip":
@@ -509,7 +513,7 @@ def main(argv):
                 if n == 0 and len(cands) > 1 and False:
                     break
             n, f, lk = best
-            img, judged = sky.predict(f, lk, ALL, cam)
+            img, judged = sky.predict(f, lk, NROWS, cam)
             hide = chains(f, cam)[1] if f is not None else 3   # (the hidden mask at the found sweep frame and camera: the towers' beams outside the window)
             if f is not None:
                 masks_seen.add(hide)
@@ -545,16 +549,16 @@ def main(argv):
         if name in ("off", "stip"):
             hmod, hjud = None, None
         else:
-            hmod, hjud = sky.predict(f, lk, ALL, cam)
-            hexp[:ALL - SKY_ROWS] = hmod[SKY_ROWS:]
+            hmod, hjud = sky.predict(f, lk, NROWS, cam)
+            hexp[:NROWS - SKY_ROWS] = hmod[SKY_ROWS:]
         empty = win == 0
         bad = (hz != hexp).any(axis=2) & empty
         if hjud is not None:
-            bad[:ALL - SKY_ROWS] &= hjud[SKY_ROWS:]
+            bad[:NROWS - SKY_ROWS] &= hjud[SKY_ROWS:]
         if name == "stip" or name == "off":   # (no beam colour: the chains carry the line's own colour; on the A1200 right of a chain the high nibbles)
             if sky.aga:
-                hi = np.array([[rgb12(sky.hi12[SKY_ROWS + r])] * 320 for r in range(ALL - SKY_ROWS)], np.uint8)
-                bad[:ALL - SKY_ROWS] &= (hz[:ALL - SKY_ROWS] != hi).any(axis=2)
+                hi = np.array([[rgb12(sky.hi12[SKY_ROWS + r])] * 320 for r in range(NROWS - SKY_ROWS)], np.uint8)
+                bad[:NROWS - SKY_ROWS] &= (hz[:NROWS - SKY_ROWS] != hi).any(axis=2)
         for yy, xx in zip(*np.nonzero(bad)):
             c = tuple(int(v) for v in hz[yy, xx])
             if c in wcols or c in chop:
@@ -564,12 +568,12 @@ def main(argv):
             bad[:, max(0, x0):max(0, min(320, x0 + 104))] = False
         ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines and beam B's chains to its lens (159): %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
         # the wisps
-        img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, ALL, cam)
+        img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, NROWS, cam)
         def bgp(line, x):
-            return tuple(int(v) for v in (img_for_wisp[line - 24, x] if line - 24 < ALL else lines[line - 24]))
+            return tuple(int(v) for v in (img_for_wisp[line - 24, x] if line - 24 < NROWS else lines[line - 24]))
 
         if not wisps_on:
-            full = np.concatenate([img_for_wisp, np.broadcast_to(lines[ALL:, None, :], (232 - ALL, 320, 3))])   # the backdrop of lines 24-255
+            full = np.concatenate([img_for_wisp, np.broadcast_to(lines[NROWS:, None, :], (232 - NROWS, 320, 3))])   # the backdrop of lines 24-255
             is_w = np.zeros((232, 320), bool)
             for c in wcols:
                 is_w |= (im[24:256] == np.array(c, np.uint8)).all(axis=2)
