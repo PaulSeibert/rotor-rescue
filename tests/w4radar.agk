@@ -1,0 +1,57 @@
+# World 4, Harbour City, mission 10: the radar, the landing prompts, the home pad's marker and the burning penthouse (SPEC 14.19). Ctrl+L, W, D starts the level as the game does;
+# ghost mode (Ctrl+L, G) so nothing ends the run. What it shows:
+#   base     the start at home: the radar strip has the home pad (7 px), the three towers, the four penthouses (white), the camera's brackets and the chopper;
+#   hover    Ctrl+L, J hovers over the dock shed's bed, the chopper lands and the cannon opens its penthouse; it lifts off again with people out: "AGK hint=land" (LAND ON THE BED, THEN HOLD),
+#            the penthouse now red on the radar and flickering (burning with a dark group);
+#   aboard   16 aboard; the chopper takes off: "AGK hint=home" (FLY HOME >>> ...), the home marker flashes on the radar, the home pad's BOB is drawn at the east end.
+# The unit tests (testW4Radar*, testW4Hint*, testW4BurnFrame) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x22
+wait-serial "AGK world 4 loaded" 525
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x24
+press fire 2
+wait 100
+screenshot base
+expect-color base 247 19 0x36B
+expect-color base 101 19 0x36B
+expect-color base 179 19 0x998
+expect-color base 118 18 0xD42
+expect-color base 249 18 0xFC3
+key 0x63
+key 0x28
+wait 5
+key 0x26
+wait 150
+press down 40
+wait 10
+press fire 1
+wait 30
+press fire 1
+wait-serial "barracks open=0" 100
+wait 80
+press up 30
+wait-serial "AGK hint=land" 100
+screenshot hover
+press down 40
+wait-serial "aboard=16" 900
+press up 60
+wait-serial "AGK hint=home" 300
+wait 20
+screenshot aboard
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK barracks open=0"
+expect-serial "AGK hint=land"
+expect-serial "AGK hint=home"
+expect-no-serial "chopper lost|ERR|missing|not built|overflow"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-max-load 90

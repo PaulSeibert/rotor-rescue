@@ -448,6 +448,11 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			w4Start(3);
 			return;
 		}
+		if(keyUse(KEY_P)) {   // (the same with the home pad's BOB while somebody is aboard: off by default, SPEC 14.20)
+			s_ubWorldKeyWait = 0;
+			w4Start(4);
+			return;
+		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
 		for(UBYTE m = 0; m < 9; ++m) {
 			if(keyUse(pMissionKeys[m])) {
@@ -1279,6 +1284,7 @@ __attribute__((noinline, optimize("Os"))) static void w4Start(UBYTE ubMode) {   
 	if(ubMode < 2) s_ubBeamList = isBeams;   // (Ctrl+L, W, H: no beams, whatever level was before: the lists shrink at the load if they were the beam level's)
 	s_ubW4Towers = ubMode == 3;
 	logicW4Towers(&s_sGame, ubMode == 3);
+	logicW4Pad(&s_sGame, ubMode == 4);   // (the home pad's BOB: off by default, SPEC 14.20)
 	s_ubW4NoBeams = ubMode == 0;   // (the world 4 load turns the beams on by itself, SPEC 14.13, unless this asked for none)
 	if(!ubMode) { s_ubBeamMode = BM_OFF; s_uwBeamLock = 0; s_ubBeamLockState = 0; }
 	logicW4Plain(&s_sGame, !ubMode);   // (Ctrl+L, W, H: the plain level of jobs 2-3 stays the bare terrain, SPEC 14.15; B and D: the mission with its people)
@@ -3320,6 +3326,7 @@ static void radarCreate(void) {
 }
 
 static void radarUpdate3(UBYTE ubBfr);
+static void radarUpdate4(UBYTE ubBfr);
 static inline void radarClear(UBYTE ubBfr) {
 	agkBlitClear(agkBlitqSlot(), &s_pRadarArea[ubBfr]);
 	agkBlitqPush();
@@ -5035,7 +5042,8 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 	static UBYTE s_ubHintSeen;
 	if(g->hint != s_ubHintSeen) {
 		s_ubHintSeen = g->hint;
-		agkPrint(g->hint == HINT_BOMB ? "AGK hint=bomb\n" : g->hint == HINT_STANCE ? "AGK hint=stance\n" : "AGK hint=none\n");
+		agkPrint(g->hint == HINT_BOMB ? "AGK hint=bomb\n" : g->hint == HINT_STANCE ? "AGK hint=stance\n" : g->hint == HINT_LAND ? "AGK hint=land\n" :
+			g->hint == HINT_HOME ? "AGK hint=home\n" : "AGK hint=none\n");
 	}
 	if(s_ubScrollTrace) {
 		// the mountains' and hills' fine scroll as written to the copper: the
@@ -5247,7 +5255,8 @@ void genericProcess(void) {
 			agkBlitqPoll();
 		}
 	}
-	if(s_ubWorld >= W3_WORLD) radarUpdate3(ubBfr);   // (world 3's radar: its 4096 px at 3 / 64; worlds 1 and 2 keep their own, as it was)
+	if(s_ubWorld == W4_WORLD) radarUpdate4(ubBfr);   // (world 4: mission 10's 3584 px at 3500 / 65536, SPEC 14.19)
+	else if(s_ubWorld >= W3_WORLD) radarUpdate3(ubBfr);   // (world 3's radar: its 4096 px at 3 / 64; worlds 1 and 2 keep their own, as it was)
 	else radarUpdate(ubBfr);
 	hudDraw(ubBfr);
 
@@ -5455,3 +5464,90 @@ __attribute__((noinline)) static void radarUpdate3(UBYTE ubBfr) {
 }
 #undef ROW
 #undef RXW
+
+// ------------------------------------------------------------------------------------------------------ world 4's radar
+// radarUpdate for world 4's mission 10 (SPEC 14.19): the same strip, x at 3500 / 65536 (RADAR_W for the whole 3584 px). Rows 5-6 (the home pad, the three towers, the four
+// penthouses: closed white, open red) are drawn again only when a penthouse opens or the mission changes (World 3's rule); the rest every picture, after the blitter's clear:
+// the camera's brackets, the people out (row 3), the nest (row 4), the home marker flashing while somebody is aboard (row 4), the chopper. The plain level keeps its blank strip.
+__attribute__((noinline)) static void radarUpdate4(UBYTE ubBfr) {
+	const tGame *g = &s_sGame;
+	if(g->w4Plain) return;
+	UBYTE *pTop = s_pRadarArea[ubBfr].pD;
+#define ROW(y) (pTop + (y) * HUD_ROW_BYTES)
+	UBYTE isCard = g->state == GS_INTRO && g->stateTimer > INTRO_FRAMES - 6;   // (the first pictures of a card: the heaviest of the game, the static redraw waits)
+	_Static_assert(BARRACKS_COUNT == 4, "radarUpdate4: the open penthouses, unrolled");
+	UBYTE ubOpen = (UBYTE)(0x40 | (g->pBarracks[0].hp == 0) | ((g->pBarracks[1].hp == 0) << 1) | ((g->pBarracks[2].hp == 0) << 2) | ((g->pBarracks[3].hp == 0) << 3));
+	UBYTE ubWas = s_pRadarBuildings[ubBfr];
+	if(ubOpen != ubWas && !isCard && (ubWas & 0x40) && !(ubWas & ~ubOpen)) {   // (a penthouse opened and nothing else changed: only its 2 x 2 px turn red, not the whole strip again)
+		s_pRadarBuildings[ubBfr] = ubOpen;
+		for(UBYTE b = 0; b < BARRACKS_COUNT; ++b) {
+			if(!(((ubOpen ^ ubWas) >> b) & 1)) continue;
+			UBYTE x = logicRadarX4(g->pBarracks[b].x);
+			for(UBYTE r = 5; r < 7; ++r) {
+				UWORD uwX = (UWORD)(((RADAR_X0 + 16) & 7) + x);
+				UBYTE *pD = ROW(r) + (uwX >> 3);
+				UBYTE ubBit = (UBYTE)(0x80 >> (uwX & 7));
+				pD[0] &= (UBYTE)~ubBit; pD[RADAR_P1] &= (UBYTE)~ubBit; pD[RADAR_P2] &= (UBYTE)~ubBit;
+				radarDot(ROW(r), x, 5);
+				uwX = (UWORD)(((RADAR_X0 + 16) & 7) + x + 1);
+				pD = ROW(r) + (uwX >> 3);
+				ubBit = (UBYTE)(0x80 >> (uwX & 7));
+				pD[0] &= (UBYTE)~ubBit; pD[RADAR_P1] &= (UBYTE)~ubBit; pD[RADAR_P2] &= (UBYTE)~ubBit;
+				radarDot(ROW(r), (UBYTE)(x + 1), 5);
+			}
+		}
+	}
+	else if(ubOpen != ubWas && !isCard) {
+		s_ubRadarHeavy = 1;
+		s_pRadarBuildings[ubBfr] = ubOpen;
+		s_pRadarZones[ubBfr] = 0xFF;
+		for(UBYTE y = 5; y < 7; ++y) {
+			UBYTE *p = ROW(y);
+			for(UBYTE i = 0; i < FB_BPP * RADAR_P1; i += RADAR_P1)
+				for(UBYTE k = 0; k < RADAR_W / 8 + 1; ++k) p[i + k] = 0;
+		}
+		for(UBYTE x = logicRadarX4(W4_HOME_X0), x1 = logicRadarX4(W4_HOME_X1); x <= x1; ++x) {   // (home: the bed's 128 px)
+			radarDot(ROW(5), x, 7);
+			radarDot(ROW(6), x, 7);
+		}
+		for(UBYTE i = 0; i < logicW4TowerCount(); ++i) {   // (a tower: one px wide)
+			UBYTE x = logicRadarX4(logicW4Tower(i)->x);
+			radarDot(ROW(5), x, 3);
+			radarDot(ROW(6), x, 3);
+		}
+		for(UBYTE b = 0; b < BARRACKS_COUNT; ++b) {
+			UBYTE x = logicRadarX4(g->pBarracks[b].x);
+			UBYTE pen = (ubOpen >> b) & 1 ? 5 : 7;
+			radarDot(ROW(5), x, pen);
+			radarDot(ROW(5), (UBYTE)(x + 1), pen);
+			radarDot(ROW(6), x, pen);
+			radarDot(ROW(6), (UBYTE)(x + 1), pen);
+		}
+	}
+	UBYTE ubCam = logicRadarX4(g->cam);
+	radarDot(ROW(0), ubCam, 3);
+	radarDot(ROW(0), (UBYTE)(ubCam + RADAR4_CAM_W), 3);
+	UBYTE *pPeople = ROW(3) + RADAR_P2;   // pen 4: plane 3 only
+	for(UBYTE k = 0; k < g->outCount; ++k) {
+		const tHostage *h = &g->pHostages[g->pOut[k]];
+		if(h->state != HS_DEAD) {
+			UWORD uwX = (UWORD)(((RADAR_X0 + 16) & 7) + logicRadarX4(h->x));
+			pPeople[uwX >> 3] |= (UBYTE)(0x80 >> (uwX & 7));
+		}
+	}
+	if(g->nestHp[0] && !isCard) radarDot(ROW(4), logicRadarX4(logicW3NestCx(0)), 5);
+	if(g->aboard && (g->frame & 16)) {   // (home: where to land, flashing while somebody is aboard)
+		UBYTE x = logicRadarX4(W4_HOME_CX);
+		radarDot(ROW(4), (UBYTE)(x - 1), 6);
+		radarDot(ROW(4), x, 6);
+		radarDot(ROW(4), (UBYTE)(x + 1), 6);
+	}
+	if(!logicIsMenu(g) && g->state != GS_ENTRY) {
+		UBYTE x = logicRadarX4(g->chop.x);
+		UBYTE y = (UBYTE)((g->chop.y - CEIL_Y) >> 5);   // 0..6
+		if(y > RADAR_DYN_H - 1) y = RADAR_DYN_H - 1;
+		radarDot(ROW(y), x, 6);
+		radarDot(ROW(y), (UBYTE)(x + 1), 6);
+	}
+}
+#undef ROW
