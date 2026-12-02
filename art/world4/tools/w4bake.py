@@ -310,8 +310,10 @@ def apply(city):
 
 # ------------------------------------------------------------------------------------------------ the penthouse's second flame frame
 def burn_b():
-    """48 x 30, the 4th frame of the penthouse BOB: the same burnt building as `B3.penthouse('burn')`, the flames re-seeded and shifted a few pixels with a
-    different spark pattern, so frame 2 <-> 3 every 6-8 frames reads as a flicker. Everything the flames do not cover is identical (the footprint is the same)."""
+    """48 x 30, the 4th frame of the penthouse BOB (Paul 2026-12-02: STRENGTHEN the flicker): the same burnt building as `B3.penthouse('burn')`, but the flames are the
+    other way round. Frame A has its tall tongues at x 10, 22, 33, 42 and two stubs at 16 and 28; frame B has its tall tongues in A's valleys (16, 28, 39, plus
+    one at the left end) and stubs where A's were tall, and the window glow is inverted (A: red rim, amber glass, white core; B: amber rim, white glass, red core).
+    Everything below the roof line is otherwise identical (same footprint), so frame 2 <-> 3 every 6-8 frames reads as a flame dancing, not a shimmer."""
     return _penthouse_burn_base()
 
 
@@ -324,17 +326,18 @@ def _penthouse_burn_base():
         cut = int(hash01(x // 2, 17, 3) * 3)
         a[7:7 + cut, x] = 0
     for wx in (7, 36):
-        rect(a, wx, 15, wx + 5, 20, 5)
-        rect(a, wx + 1, 16, wx + 4, 19, 6)
-        a[17, wx + 3] = 4                      # the window core flickers to the other side
+        rect(a, wx, 15, wx + 5, 20, 6)
+        rect(a, wx + 1, 16, wx + 4, 19, 4)
+        a[17, wx + 2] = 5
+        a[18, wx + 3] = 5
         rect(a, wx, 12, wx + 1, 14, 1)
     for (cx, cy, rx, ry, sd) in ((13, 25, 3.5, 2.5, 21), (31, 21, 3.0, 2.2, 22), (41, 26, 3.5, 2.0, 23)):
         blob(a, cx, cy, rx, ry, 1, sd, 0.5)
-    # flames: the A positions shifted by a pixel or two and re-seeded; one tongue swapped in for another
-    for i, (fx, fy, fh, fw) in enumerate([(11, 9, 12, 8), (21, 8, 16, 9), (34, 9, 13, 8), (41, 8, 10, 6)]):
-        _flame(a, fx, fy, fh, fw, i + 7, None)
-    for (fx, fy, fh, fw) in [(15, 9, 7, 4), (29, 8, 6, 4)]:
-        _flame(a, fx, fy, fh, fw, 5, None)
+    # flames: tall tongues in A's valleys, stubs under A's tall ones
+    for i, (fx, fy, fh, fw) in enumerate([(5, 9, 8, 5), (16, 9, 15, 8), (28, 8, 14, 9), (39, 9, 13, 8)]):
+        _flame(a, fx, fy, fh, fw, i + 4, None)
+    for (fx, fy, fh, fw) in [(10, 9, 4, 4), (22, 8, 4, 5), (33, 9, 5, 4), (44, 8, 5, 4)]:
+        _flame(a, fx, fy, fh, fw, 3, None)
     return BO.outline(a)
 
 
