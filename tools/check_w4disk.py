@@ -233,6 +233,29 @@ def main(argv):
             ok(not np.delete(art_strip[3:6], np.s_[61 * 16:64 * 16], axis=1).any(), "%s strip rows 3-5 empty outside the crane's columns 61-63" % key)
         else:
             ok(not art_strip[:6].any(), "%s strip rows 0-5 empty (seam rows)" % key)
+        if key == "m10":   # (SPEC 14.21, 14.22) the engine's tables of the baked set, read back against the file and the art
+            hsrc = open(os.path.join(root, "src", "world4_m10_map.h"), encoding="utf8").read()
+            tiles, plan = ms.tiles(), ms.plan()
+            tl = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (\d+)\}", re.search(r"g_pW4M10Tells\[\d+\]\[4\] = \{(.*?)\};", hsrc, re.S).group(1))]
+            okt = len(tl) == 3
+            for col, plain, tell, row in tl:
+                okt &= plan[col][0] == plain and plan[col][2] == row                                  # the plan places the plain tile at the table's row
+                okt &= np.array_equal(tiles[plain], art_strip[row:row + 24, col * 16:col * 16 + 16])   # and the file's plain tile is what the art shows
+                dif = int((tiles[plain] != tiles[tell]).sum())
+                okt &= 4 <= dif <= 120 and bool((tiles[tell] == 5).any() or (tiles[tell] == 7).any())   # the tell tile differs a little (lens, rim lamps), same silhouette
+                okt &= bool(((tiles[plain] > 0) == (tiles[tell] > 0)).sum() >= 24 * 16 - 40)
+            ok(okt, "m10 tells: 3 towers, the plan places each plain tile at its row, the tell tile is the same silhouette with the lens and rim lamps lit")
+            bl = [tuple(int(v) for v in t) for t in re.findall(r"\{(\d+), (\d+), (\d+), (\d+), (\d+)\}", re.search(r"g_pW4M10Blinks\[\d+\]\[5\] = \{(.*?)\};", hsrc, re.S).group(1))]
+            nw = int(re.search(r"W4_M10_BLINK_WINDOWS (\d+)", hsrc).group(1))
+            badb = 0
+            for i, (col, row, hp, mh, ml) in enumerate(bl):
+                pen, rows, mask = hp >> 4, hp & 15, (mh << 8) | ml
+                xs = [x for x in range(16) if mask & (1 << (15 - x))]
+                for r in range(rows):
+                    badb += sum(1 for x in xs if art_strip[row + r, col * 16 + x] != pen)
+                    badb += sum(1 for x in (min(xs) - 1, max(xs) + 1) if 0 <= x < 16 and art_strip[row + r, col * 16 + x] == pen)   # (the whole run: no lit pixel beside it left lit)
+                badb += int(pen != (6 if i < nw else 7))
+            ok(badb == 0 and len(bl) >= 30, "m10 blinks: %d entries (%d windows), every masked pixel is the entry's pen (a window pen 6, a beacon pen 7) and the run is whole: %d wrong" % (len(bl), nw, badb))
         # ---- far
         far_art = A.S.far_plane(Mi, rawfar, shift)
         far640 = unplanar(ms.blob, ms.off("far"), M.FAR_H, M.FAR_W)
