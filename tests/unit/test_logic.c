@@ -8239,6 +8239,15 @@ static void testW4HomePadMarker(void) {
 	CHECK(!g.w4Pad);
 }
 
+// every letter of every prompt is in the HUD font (the kit's " 0-9A-Z!/:.-" plus main.c's "(),@>"): the first build drew the arrows of the home prompt as blanks
+static void testHintTextsAreInTheFont(void) {
+	static const char szFont[] = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!/:.-(),@>";
+	for(uint8_t k = 0; k < 8; ++k) {
+		const char *t = logicHintText(k);
+		for(int i = 0; t[i]; ++i) CHECK(strchr(szFont, t[i]) != 0);
+	}
+}
+
 int main(void) {
 	testW4RadarScale();
 	testW4RadarMarks();
@@ -8247,6 +8256,7 @@ int main(void) {
 	testW4HintHome();
 	testW4HintBombPromptStopsOnlyItself();
 	testW4BurnFrame();
+	testHintTextsAreInTheFont();
 	testW4HomePadMarker();
 	testW4TowersTable();
 	testW4PeopleSites();

@@ -3016,13 +3016,14 @@ static char s_pHudStage[2][HUD_LEN + 4] __attribute__((aligned(4)));   // (rows 
 static UBYTE s_pHudPending[2];
 static tAgkFont s_sFont;
 // The kit's font plus ( ) , and a copyright sign (written '@' in strings)
-#define FONT_CHARS AGK_FONT8_CHARS "(),@"
-static unsigned char s_pFontRows[AGK_FONT8_COUNT + 4][8];
-static const unsigned char s_pFontExtra[4][8] = {
+#define FONT_CHARS AGK_FONT8_CHARS "(),@>"
+static unsigned char s_pFontRows[AGK_FONT8_COUNT + 5][8];
+static const unsigned char s_pFontExtra[5][8] = {
 	{0x08, 0x10, 0x20, 0x20, 0x20, 0x10, 0x08, 0x00},   // (
 	{0x20, 0x10, 0x08, 0x08, 0x08, 0x10, 0x20, 0x00},   // )
 	{0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x08, 0x10},   // ,
 	{0x3C, 0x42, 0x9A, 0xA2, 0x9A, 0x42, 0x3C, 0x00},   // (c)
+	{0x40, 0x20, 0x10, 0x08, 0x10, 0x20, 0x40, 0x00},   // > (the home prompt's arrows, SPEC 14.19)
 };
 static tAgkText s_pHudText[2], s_pHudText2[2], s_pHudSkill[2];
 #define HUD_SKILL_X (16 + 264)       // right of the radar
@@ -3038,7 +3039,7 @@ static ULONG s_pHudCols[2][3][2];        // per buffer and text (line, left, rig
 static void hudInit(void) {
 	for(UBYTE c = 0; c < AGK_FONT8_COUNT; ++c)
 		for(UBYTE r = 0; r < 8; ++r) s_pFontRows[c][r] = g_pAgkFont8[c][r];
-	for(UBYTE c = 0; c < 4; ++c)
+	for(UBYTE c = 0; c < 5; ++c)
 		for(UBYTE r = 0; r < 8; ++r) s_pFontRows[AGK_FONT8_COUNT + c][r] = s_pFontExtra[c][r];
 	agkFontInit(&s_sFont, (const unsigned char (*)[8])s_pFontRows, FONT_CHARS);
 	for(UBYTE b = 0; b < 2; ++b) {
