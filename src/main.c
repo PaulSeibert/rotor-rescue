@@ -2249,6 +2249,38 @@ __attribute__((noinline, optimize("Os"))) static void stripTell(UBYTE ubOn) {
 	}
 }
 
+#if W4_BLINKS
+// The city's life (SPEC 14.22): one window and one beacon at a time are poked dark in the ring (pen 6 or 7 to pen 1, three planes, a few rows) and poked back, from
+// the converter's table. Only whole columns that are on screen and two inside the ring's ends, so the poked words are never a streaming column's; a blink whose column
+// has left the ring is forgotten (its cell is another column's now), and a column drawn again is clean.
+static UBYTE s_ubBlinkIdx[2] = {0xFF, 0xFF}, s_ubBlinkTimer[2], s_ubBlinkLast[2] = {0xFF, 0xFF};
+__attribute__((noinline, optimize("Os"))) static void blinkPoke(const tW4Blink *e, UBYTE ubDark) {
+	UWORD uwMask = (UWORD)((e->maskHi << 8) | e->maskLo);
+	UBYTE ubPen = ubDark ? 1 : (UBYTE)(e->hp >> 4), ubRows = (UBYTE)(e->hp & 15);
+	for(UBYTE p = 0; p < 3; ++p) {
+		UWORD *pW = (UWORD *)((UBYTE *)s_sStrip.Planes[p] + 2 * e->col + (UWORD)(e->row * STRIP_RB));
+		for(UBYTE r = 0; r < ubRows; ++r, pW += STRIP_RB / 2) *pW = ((ubPen >> p) & 1) ? (UWORD)(*pW | uwMask) : (UWORD)(*pW & ~uwMask);
+	}
+}
+__attribute__((noinline, optimize("Os"))) static void blinkUpdate(WORD wCam) {
+	for(UBYTE k = 0; k < 2; ++k) {
+		if(s_ubBlinkIdx[k] != 0xFF) {
+			const tW4Blink *e = logicW4Blink(s_ubBlinkIdx[k]);
+			if(s_ubStripFill != STRIP_SPAN || e->col < s_wStripLo || e->col >= s_wStripLo + STRIP_SPAN) { s_ubBlinkIdx[k] = 0xFF; continue; }   // (the ring moved on or is refilling)
+			if(--s_ubBlinkTimer[k] == 0) { blinkPoke(e, 0); s_ubBlinkIdx[k] = 0xFF; }
+		}
+		else if(s_ubStripFill == STRIP_SPAN && (UWORD)(s_sGame.frame + (UWORD)(k * 13)) % logicW4BlinkGap(k) == 0) {
+			UBYTE i = logicW4BlinkPick(k, s_ubBlinkLast[k], wCam);
+			if(i != 0xFF) {
+				blinkPoke(logicW4Blink(i), 1);
+				s_ubBlinkIdx[k] = s_ubBlinkLast[k] = i;
+				s_ubBlinkTimer[k] = logicW4BlinkDark(k, i);
+			}
+		}
+	}
+}
+#endif
+
 static void stripColumn(WORD j) {
 	if(s_ubWorld < W3_WORLD) stripColumn2(j);
 	else if(s_ubWorld == W3_WORLD) stripColumn3(j);
@@ -2263,6 +2295,9 @@ static void stripNew(WORD wLo, WORD wOld) {
 
 __attribute__((noinline, optimize("Os"))) static void stripUpdate(tCopCmd *pList, UBYTE ubBfr, WORD wCam) {
 	if(s_ubWorld == W4_WORLD && (s_sGame.lit.age != 0) != s_ubTellOn) stripTell((UBYTE)(s_sGame.lit.age != 0));
+#if W4_BLINKS
+	if(s_ubWorld == W4_WORLD && s_sGame.w4People) blinkUpdate(wCam);   // (the plain level keeps its picture: no blinks)
+#endif
 	WORD wFirst = (WORD)((wCam - 1) >> 4);   // logicScrollByteOffset's word
 	WORD wStep = (WORD)(wFirst - s_wStripFirst);
 	UBYTE isJump = wStep > 1 || wStep < -1;
@@ -2704,6 +2739,7 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		// the lodge and the pad are plain copies (no mask), the nest is masked
 		g_pBobW[BOB_W3_LODGE] = ART_W3_LODGE_W;   // (the slot's size: world 4's penthouse may have changed it)
 		g_pBobH[BOB_W3_LODGE] = ART_W3_LODGE_H;
+		g_pBobFrames[BOB_W3_LODGE] = ART_W3_LODGE_FRAMES;
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD3_LODGE_OFFS, ART_W3_LODGE_BITMAP_W, ART_W3_LODGE_H * ART_W3_LODGE_FRAMES), 0,
 			ART_W3_LODGE_W, ART_W3_LODGE_H, ART_W3_LODGE_FRAMES);
 		BOB_W3(BOB_W3_NEST, NEST);
@@ -2717,6 +2753,7 @@ __attribute__((noinline, optimize("Os"))) static void bobsBind(UBYTE ubWorld) {
 		if(s_ubW4NoBeams) { b0 = b1 = BOB_TYPES; goto bound; }
 		g_pBobW[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_W;
 		g_pBobH[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_H;
+		g_pBobFrames[BOB_W3_LODGE] = ART_W4_M10_PENTHOUSE_FRAMES;   // (SPEC 14.21: intact, shot, burning A, burning B)
 		bobAdd(BOB_W3_LODGE, bobBm(ARENA_OFFS + WORLD4_M10_PENTHOUSE_OFFS, ART_W4_M10_PENTHOUSE_BITMAP_W, ART_W4_M10_PENTHOUSE_H * ART_W4_M10_PENTHOUSE_FRAMES), 0,
 			ART_W4_M10_PENTHOUSE_W, ART_W4_M10_PENTHOUSE_H, ART_W4_M10_PENTHOUSE_FRAMES);
 		bobAdd(BOB_PAD64, bobBm(ARENA_OFFS + WORLD4_M10_PAD64_OFFS, ART_W4_M10_PAD64_BITMAP_W, ART_W4_M10_PAD64_H), 0, ART_W4_M10_PAD64_W, ART_W4_M10_PAD64_H, 1);

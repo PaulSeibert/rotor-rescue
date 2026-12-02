@@ -155,7 +155,7 @@ enum {
 #define SHADOW_Y (GROUND_Y + 1)
 #define SHADOW_SIZES 4
 extern uint8_t g_pBobW[BOB_TYPES], g_pBobH[BOB_TYPES];   // (not const: the lodge slot is world 3's lodge, 52 x 32, or world 4's penthouse, 48 x 30, set when the world binds, SPEC 14.15)
-extern const uint8_t g_pBobFrames[BOB_TYPES];
+extern uint8_t g_pBobFrames[BOB_TYPES];
 
 // Frames inside a BOB
 enum { BARRACKS_OK, BARRACKS_HIT, BARRACKS_OPEN0, BARRACKS_OPEN1 };
@@ -1227,6 +1227,18 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 // ---- World 4 mission 10: the lit gauntlet (SPEC 14.17) ----
 #define W4_CRANE_X 976         // the dock crane (48 x 76, strip tiles since SPEC 14.21): its left edge, on columns 61-63 (27 px up); the one AA nest stands on its counterweight deck (x 998)
 #define W4_CRANE_W 48
+// ---- World 4 mission 10: the windows' and beacons' blinks (SPEC 14.22) ----
+// A table of the converter's: lit-window rectangles (pen 6) and rooftop beacons (pen 7) inside one strip column. The engine pokes one of each kind dark (pen 1) in the ring
+// and back, a few pictures at a time; a column that streams in is drawn clean. W4_BLINKS 0 builds without them (the frame budget's switch, SPEC 14.22).
+#define W4_BLINKS 1
+typedef struct { uint8_t col, row, hp, maskHi, maskLo; } tW4Blink;   // hp: rows (low nibble) | the pen (high nibble: 6 a window, 7 a beacon); the mask's bit 15 is the column's first pixel
+uint8_t logicW4BlinkCount(void);                          // all entries: the windows first, then the beacons
+uint8_t logicW4BlinkWindows(void);
+const tW4Blink *logicW4Blink(uint8_t i);
+uint8_t logicW4BlinkVisible(uint8_t i, int16_t wCam);     // the entry's column is on screen and two columns inside the ring's ends (poked words are never a streaming column's)
+uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam);   // the next visible entry of that kind after entry ubAfter (0xFF: none yet), cyclic; 0xFF: none visible
+uint8_t logicW4BlinkDark(uint8_t isBeacon, uint8_t i);    // pictures an entry stays dark
+uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between the starts of two blinks of a kind
 #define W4_SPLASH_Y 226        // the splash BOB's top line: its 13 upper rows stand on the water line (strip line 239; SPEC 14.21)
 #define LIT_FRAMES 90          // the lock: the beams stay warm this many pictures
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock

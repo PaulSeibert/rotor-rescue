@@ -42,7 +42,7 @@ uint8_t g_pBobH[BOB_TYPES] = {
 // (world 2's frames are the ones the floppy set carries: art/tools/make_world_disk.py picks
 // them from the art: one wake frame a facing and the patrol boat's tell a facing, the gunboat's fire frame is its second tell's,
 // the pad's lit phase only)
-const uint8_t g_pBobFrames[BOB_TYPES] = {
+uint8_t g_pBobFrames[BOB_TYPES] = {   // (not const: the lodge slot's frames follow the world's art, world 4's penthouse has a fourth: bobsBind)
 	[BOB_HANGAR] = 1, [BOB_FENCE] = 1, [BOB_BARRACKS] = 4, [BOB_TANK] = 10,
 	[BOB_HOSTAGE] = 8, [BOB_JET] = 4, [BOB_MINE] = 2, [BOB_SHOT] = 1,
 	[BOB_BOMB] = 1, [BOB_SHELL] = 1, [BOB_BOOM] = 5, [BOB_FLAG] = 2,
@@ -4436,6 +4436,24 @@ COLD uint8_t logicW4TellTile(int16_t col, uint8_t isLit) {
 	for(uint8_t i = 0; i < W4_M10_TELLS; ++i) if(g_pW4M10Tells[i][0] == col) return isLit ? g_pW4M10Tells[i][2] : g_pW4M10Tells[i][1];
 	return 0xFF;
 }
+COLD uint8_t logicW4BlinkCount(void) { return W4_M10_BLINKS; }
+COLD uint8_t logicW4BlinkWindows(void) { return W4_M10_BLINK_WINDOWS; }
+COLD const tW4Blink *logicW4Blink(uint8_t i) { return (const tW4Blink *)g_pW4M10Blinks[i]; }
+COLD uint8_t logicW4BlinkVisible(uint8_t i, int16_t wCam) {
+	int16_t c0 = (int16_t)(wCam >> 4), c = g_pW4M10Blinks[i][0];
+	return (uint8_t)(c >= c0 + 2 && c <= c0 + 17);
+}
+COLD uint8_t logicW4BlinkPick(uint8_t isBeacon, uint8_t ubAfter, int16_t wCam) {
+	uint8_t nW = W4_M10_BLINK_WINDOWS, n = W4_M10_BLINKS, first = isBeacon ? nW : 0, cnt = isBeacon ? (uint8_t)(n - nW) : nW;
+	uint8_t rel = (ubAfter >= first && ubAfter < first + cnt) ? (uint8_t)(ubAfter - first + 1) : 0;   // (where the last one was in this kind's list)
+	for(uint8_t k = 0; k < cnt; ++k) {
+		uint8_t i = (uint8_t)(first + (uint8_t)((rel + k) % cnt));
+		if(logicW4BlinkVisible(i, wCam)) return i;
+	}
+	return 0xFF;
+}
+COLD uint8_t logicW4BlinkDark(uint8_t isBeacon, uint8_t i) { return isBeacon ? 20 : (uint8_t)(12 + ((i * 7) & 15)); }
+COLD uint8_t logicW4BlinkGap(uint8_t isBeacon) { return isBeacon ? 40 : 24; }
 COLD uint8_t logicW4Flame(uint16_t uwFrame) { return (uint8_t)(((uwFrame / 7) & 1) ? 3 : 2); }
 COLD uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame) {
 	if(!ubTimer) return (uint8_t)(1 + ((uwFrame >> 3) & 1));

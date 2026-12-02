@@ -411,6 +411,52 @@ def map_common():
     return "\n".join(o) + "\n"
 
 
+BLINK_WIN_N, BLINK_BEACON_N = 36, 24          # (SPEC 14.22) how many window and beacon blinks the table of M10 holds
+BLINK_SKIP_COLS = set(range(61, 64)) | {135, 208, 221, 222}   # the baked crane, the towers' lamp and head tiles, the hangar door: tiles the engine blits over (tell swap)
+
+
+def blink_tables(strip):
+    """-> (windows, beacons), each a list of (col, row, h, pen, x0, w) in column order: rectangles of pen 6 (a lit window) or pen 7 (a beacon: the hot light) that lie
+    inside one column and are at most 4 rows high; the engine pokes them dark and back (SPEC 14.22). Spread over the map: the biggest rectangle of each bucket of columns."""
+    import numpy as np
+    H, W = strip.shape
+    out = {6: [], 7: []}
+    for pen in (6, 7):
+        seen = np.zeros(strip.shape, bool)
+        for y, x in np.argwhere(strip == pen):
+            if seen[y, x]:
+                continue
+            st, pts = [(y, x)], []
+            seen[y, x] = True
+            while st:
+                cy, cx = st.pop()
+                pts.append((cy, cx))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < H and 0 <= nx < W and strip[ny, nx] == pen and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        st.append((ny, nx))
+            ys = [q[0] for q in pts]
+            xs = [q[1] for q in pts]
+            y0, y1, x0, x1 = min(ys), max(ys), min(xs), max(xs)
+            w, h = x1 - x0 + 1, y1 - y0 + 1
+            if len(pts) != w * h or x0 // 16 != x1 // 16 or h > 4 or x0 // 16 in BLINK_SKIP_COLS:
+                continue
+            if pen == 6 and w * h < 2:
+                continue
+            out[pen].append((x0 // 16, y0, h, pen, x0 % 16, w))
+
+    def spread(cands, n):
+        bucket = max(1, -(-224 // n))
+        best = {}
+        for t in cands:
+            b = t[0] // bucket
+            if b not in best or t[2] * t[5] > best[b][2] * best[b][5] or (t[2] * t[5] == best[b][2] * best[b][5] and t[1] < best[b][1]):
+                best[b] = t
+        return sorted(best.values())[:n]
+    return spread(out[6], BLINK_WIN_N), spread(out[7], BLINK_BEACON_N)
+
+
 def map_header(A, cities, spec):
     key = spec[0]
     K = key.upper()
@@ -455,6 +501,18 @@ def map_header(A, cities, spec):
         o.append("static const uint8_t g_pW4%sTells[%d][4] = {   // column, plain tile, tell tile, the tile's ring row" % (K.title(), len(rows)))
         for r in rows:
             o.append("	{%d, %d, %d, %d}," % r)
+        o.append("};")
+    if key == "m10":
+        wins, beacons = blink_tables(city.strip)
+        ent = []
+        for (c, r, h, pen, x0, w) in wins + beacons:
+            mask = sum(1 << (15 - x) for x in range(x0, x0 + w))
+            ent.append((c, r, h | (pen << 4), mask >> 8, mask & 255))
+        o.append("#define W4_%s_BLINK_WINDOWS %d      // the windows' blinks come first, then the beacons' (SPEC 14.22)" % (K, len(wins)))
+        o.append("#define W4_%s_BLINKS %d" % (K, len(ent)))
+        o.append("static const uint8_t g_pW4%sBlinks[%d][5] = {   // column, first ring row, rows | pen << 4, pixel mask (16 bits, bit 15 = the column's first pixel)" % (K.title(), len(ent)))
+        for e in ent:
+            o.append("\t{%d, %d, %d, %d, %d}," % e)
         o.append("};")
     b = city.buildings
     o.append("#define W4_%s_BUILDINGS %d" % (K, len(b)))

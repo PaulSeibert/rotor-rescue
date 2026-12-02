@@ -127,6 +127,13 @@ FALL = PAIR                                          # the falloff: full from th
 NROWS = max(ALL, SKY_ROWS)                           # the model's rows: every beam line, and at least the sky's (lines 24-129: lines under a beam's lens are the line's own colour)
 
 
+def load_tells():
+    """g_pW4M10Tells of src/world4_m10_map.h: (strip column, the tile's ring row) of each tower's tell swap."""
+    src = open(os.path.join(root, "src", "world4_m10_map.h"), encoding="utf8").read()
+    m = re.search(r"g_pW4M10Tells\[\d+\]\[4\] = \{(.*?)\};", src, re.S)
+    return [(int(c), int(r)) for c, _p, _t, r in re.findall(r"\{(\d+), (\d+), (\d+), (\d+)\}", m.group(1))]
+
+
 def load_sites():
     """g_pW4M10Sites of src/logic.c: the first column of each penthouse roof (SPEC 14.15); a site's penthouse and pad BOBs stand in the 104 px from there."""
     src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
@@ -330,11 +337,21 @@ def load_world(profile):
     L = A.L
     key, idx, rawfar, shift, seed = M.MISSION_SPECS[0]
     Mi = L.MISSIONS[idx]
-    strip = M.plan_city(A, key, idx, seed).strip
+    city = M.plan_city(A, key, idx, seed)      # (baked by default since 6c3: the crane, the towers' lamp housings and mast, the hangar door are in this raster)
+    strip = city.strip
     far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift)
     spal = np.array([(0, 0, 0)] + [L.rgb12(c) for c in Mi["strip"]], np.uint8)
     wpal = [None] + [L.rgb12(c) for c in Mi["wisp"]]
-    return strip, far, spal, wpal
+    # the same raster while a lock is on: the three towers' tiles swapped for their tell tiles (SPEC 14.21; the engine's stripTell), at the rows of g_pW4M10Tells
+    strip_t = strip.copy()
+    tells = []
+    tops = city.bake[0] if getattr(city, "bake", None) else {}
+    for col, row in load_tells():
+        nm = "sl_head_tell" if col == 222 else "lamp_tell"
+        if nm in tops:
+            strip_t[row:row + 24, col * 16:col * 16 + 16] = tops[nm]
+            tells.append((col, row))
+    return strip, far, spal, wpal, strip_t, tells
 
 
 def main(argv):
@@ -357,7 +374,8 @@ def main(argv):
         img, _ = Sky(prof).predict(frame, lock, cam=mcam)
         Image.fromarray(img).save(os.path.join(root, "build", "model-%s.png" % name))
         return 0
-    strip, far, spal, wpal = load_world(profile)
+    strip, far, spal, wpal, strip_t, tells = load_world(profile)
+    tell_seen = set()   # (lit, column): the towers whose tiles were compared in a shot, with the lock on and off
     D = sky.D
     blob = sky.blob
     wisps_on = profile in ("a500-ks31", "a1200")
@@ -438,6 +456,7 @@ def main(argv):
         im = np.array(Image.open(os.path.join(base, name + ".screen.png")).convert("RGB"))
         cam = camera(im)
         win = strip[:, cam:cam + 320]
+        lk = 0
         cover = far_cover(cam)
         ex = exempt_of(im[24:24 + NROWS])
         if name in LIT_AFTER:   # the nest's volley (SPEC 14.17): ranging puffs and bursts (smoke and explosion BOBs) around each lit position, in the pictures after a lock: not modelled
@@ -551,7 +570,27 @@ def main(argv):
         else:
             hmod, hjud = sky.predict(f, lk, NROWS, cam)
             hexp[:NROWS - SKY_ROWS] = hmod[SKY_ROWS:]
-        empty = win == 0
+        win = (strip_t if lk else strip)[:, cam:cam + 320]   # (the lock's tell tiles are in the ring while the beams are warm)
+        # the baked towers, pixel for pixel: each tower's 16 x 24 tile (the plain one, or the tell tile while locked) where it is wholly in the window; the chopper may cover it
+        amb = name in ("stip", "off")   # (these shots' lock state is not in the beams' colours - the stipple has none, the beams are off - and the tell tiles may still be in the ring from the lock before)
+        for col, row in tells:
+            x0 = col * 16 - cam
+            if x0 < 0 or x0 + 16 > 320:
+                continue
+            got = im[STRIP_Y + row:STRIP_Y + row + 24, x0:x0 + 16]
+            best = None
+            for variant, raster in ((0, strip), (1, strip_t)) if amb else ((lk, strip_t if lk else strip),):
+                exp_pens = raster[row:row + 24, x0 + cam:x0 + cam + 16]
+                bad = ((got != spal[exp_pens]).any(axis=2)) & (exp_pens > 0)
+                for yy, xx in zip(*np.nonzero(bad)):
+                    if tuple(int(v) for v in got[yy, xx]) in chop:
+                        bad[yy, xx] = False
+                if best is None or int(bad.sum()) < best[0]:
+                    best = (int(bad.sum()), variant, int((exp_pens > 0).sum()))
+            ok(best[0] == 0, "%s: the tower tile of column %d is the %s one, pixel for pixel: %d of %d pixels differ" % (name, col, "tell" if best[1] else "plain", best[0], best[2]))
+            if not amb:
+                tell_seen.add((bool(lk), col))
+        empty = ((strip[:, cam:cam + 320] == 0) & (strip_t[:, cam:cam + 320] == 0)) if amb else win == 0
         bad = (hz != hexp).any(axis=2) & empty
         if hjud is not None:
             bad[:NROWS - SKY_ROWS] &= hjud[SKY_ROWS:]
@@ -634,6 +673,8 @@ def main(argv):
                                                          "the picture is not what logicW4WispX predicts (camera/8 %d): %d pixels seen" % (cam >> 3, len(obs))))
     if shots == SHOTS:   # (a full run: the towers were seen in every state: both beams shown (0), one hidden (2), both hidden (3))
         ok({0, 2, 3} <= masks_seen, "the shots show the beams with both towers in view, with one beam hidden and with both hidden (hidden masks seen: %s)" % sorted(masks_seen))
+    if shots == SHOTS:   # (a full run saw the tower tiles plain and, with a lock on, swapped)
+        ok(any(l for l, _c in tell_seen) and any(not l for l, _c in tell_seen), "the shots show the tower tiles both plain and swapped for the tell (seen: %s)" % sorted(tell_seen))
     print("check_w4beams:", "FAIL" if fails else "ok")
     return 1 if fails else 0
 

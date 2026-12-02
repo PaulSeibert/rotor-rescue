@@ -8147,7 +8147,14 @@ static void testW4SplashDraw(void) {
 	CHECK(cnt == 1);                                                           // one splash while wet
 	if(iS >= 0) {
 		CHECK(d[iS].x == g.chop.x - 8 - g.cam && d[iS].y == 226 && d[iS].frame < 3);   // centred on the chopper, 13 rows above the water line (lines 226-241)
+		CHECK(d[iS].frame == 0 && g.splashTimer == SPLASH_FRAMES);          // the touch starts the column's 6 pictures
 	}
+	step(down, 6);
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_SPLASH) CHECK(d[i].frame == 1 && g.wet);   // 6 pictures later: the crown
+	step(down, 6);
+	n = logicDraw(&g, d);
+	for(uint8_t i = 0; i < n; ++i) if(d[i].bob == BOB_W4_SPLASH) CHECK(d[i].frame == 2);            // then the drops
 	g.wet = 0;                                                                 // dry again: drawn no more
 	n = logicDraw(&g, d);
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
@@ -8156,6 +8163,42 @@ static void testW4SplashDraw(void) {
 	g.wet = 1;
 	n = logicDraw(&g, d);
 	for(uint8_t i = 0; i < n; ++i) CHECK(d[i].bob != BOB_W4_SPLASH);
+}
+
+// ---------------------------------------------------------------------------------------------------------- the windows' and beacons' blinks (SPEC 14.22)
+static void testW4BlinkTable(void) {
+	CHECK(logicW4BlinkCount() > logicW4BlinkWindows() && logicW4BlinkWindows() >= 20 && logicW4BlinkCount() - logicW4BlinkWindows() >= 10);   // windows and beacons, both a few dozen
+	CHECK(logicW4BlinkCount() <= 64);                                                  // (about 5 B each: the budget's +380 B)
+	for(uint8_t i = 0; i < logicW4BlinkCount(); ++i) {
+		const tW4Blink *e = logicW4Blink(i);
+		int pen = e->hp >> 4, rows = e->hp & 15, mask = (e->maskHi << 8) | e->maskLo;
+		CHECK(e->col < 224 && e->row + rows <= W4_RING_ROWS && rows >= 1 && rows <= 4 && mask != 0);
+		CHECK(pen == (i < logicW4BlinkWindows() ? 6 : 7));                              // windows pen 6 first, then the beacons' pen 7
+		CHECK(e->col != 61 && e->col != 62 && e->col != 63 && e->col != 135 && e->col != 208 && e->col != 221 && e->col != 222);   // never the tiles the engine blits over (the crane, the towers, the door)
+		int run = mask; while(!(run & 1)) run >>= 1;
+		CHECK((run & (run + 1)) == 0);                                                  // one run of pixels
+		if(i) CHECK(e->col >= logicW4Blink(i - 1)->col || i == logicW4BlinkWindows()); // (each kind in column order)
+	}
+}
+
+static void testW4BlinkPick(void) {
+	for(int16_t cam = 0; cam <= W4_W - SCREEN_W; cam += 37) {
+		for(uint8_t k = 0; k < 2; ++k) {
+			uint8_t last = 0xFF;
+			for(int n = 0; n < 6; ++n) {                                               // the picks walk the kind's list, only entries on screen and inside the ring's ends
+				uint8_t i = logicW4BlinkPick(k, last, cam);
+				if(i == 0xFF) break;
+				CHECK(logicW4BlinkVisible(i, cam) && (i >= logicW4BlinkWindows()) == k);
+				int c0 = cam >> 4;
+				CHECK(logicW4Blink(i)->col >= c0 + 2 && logicW4Blink(i)->col <= c0 + 17);
+				if(last != 0xFF && last != i) CHECK(i > last || logicW4Blink(i)->col <= logicW4Blink(last)->col);   // forward through the list, wrapping once
+				last = i;
+			}
+		}
+	}
+	CHECK(logicW4BlinkPick(0, 0xFF, 0) != 0xFF || logicW4BlinkVisible(0, 0) == 0);   // (the first pick of a kind starts at its first entry)
+	CHECK(logicW4BlinkDark(0, 0) >= 12 && logicW4BlinkDark(0, 5) <= 27 && logicW4BlinkDark(1, 3) == 20);
+	CHECK(logicW4BlinkGap(0) == 24 && logicW4BlinkGap(1) == 40);
 }
 
 // ---------------------------------------------------------------------------------------------------------- the hangar door is a tile (SPEC 14.21)
@@ -8438,6 +8481,8 @@ int main(void) {
 	testW4SplashFrame();
 	testW4SplashDraw();
 	testW4HangarDoor();
+	testW4BlinkTable();
+	testW4BlinkPick();
 	testW4NestOnTheCrane();
 	testW4NestShotDownAndScore();
 	testW4NestDraw();

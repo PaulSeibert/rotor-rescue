@@ -1,0 +1,56 @@
+# World 4, Harbour City, mission 10: the baked art in the game (SPEC 14.21). Ctrl+L, W, D starts the level as the game does, Ctrl+L, G is ghost mode, Ctrl+L, J hovers the chopper
+# over the next site's pad bed (the dock shed's first, x 744). What it shows:
+#   open, burn2, burn3   two cannon hits open the dock penthouse: it burns, and its two flame frames alternate every 7 pictures (burn2 and burn3 are taken apart so that the frames differ);
+#   edge                 the chopper flies west and down into the harbour at the quay's end: the skids are wet, the splash is drawn (3 frames, only while wet) with the quay in the picture;
+#   dry                  up again: no splash.
+# The unit tests (testW4Flame, testW4SplashFrame, testW4SplashDraw) hold the rules; this is what the player sees and what the frame costs (no dropped frame, load held to 91 = the
+# beam level's 94 with the splash's allowance of 3).
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x22
+wait-serial "AGK world 4 loaded" 525
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x24
+press fire 2
+wait 100
+key 0x63
+key 0x28
+wait 5
+key 0x26
+wait 150
+press down 40
+wait 10
+press fire 1
+wait 30
+press fire 1
+wait-serial "barracks open=0" 100
+wait 20
+screenshot open
+screenshot burn2
+wait 3
+screenshot burn3
+press up 30
+hold left
+wait 55
+release
+press down 60
+wait-serial "AGK splash" 200
+wait 10
+screenshot edge
+press up 40
+wait 20
+screenshot dry
+expect-serial "AGK start world=4 mission=10"
+expect-serial "AGK barracks open=0"
+expect-serial "AGK splash"
+expect-no-serial "chopper lost|ERR|missing|not built|overflow"
+expect-no-dropped-frames
+expect-min-chip-free 96
+expect-max-load 91
