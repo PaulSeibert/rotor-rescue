@@ -556,7 +556,7 @@ def main(argv):
         if hjud is not None:
             bad[:NROWS - SKY_ROWS] &= hjud[SKY_ROWS:]
         if name == "stip" or name == "off":   # (no beam colour: the chains carry the line's own colour; on the A1200 right of a chain the high nibbles)
-            if sky.aga:
+            if sky.aga and NROWS > SKY_ROWS:   # (only when a beam reaches the haze)
                 hi = np.array([[rgb12(sky.hi12[SKY_ROWS + r])] * 320 for r in range(NROWS - SKY_ROWS)], np.uint8)
                 bad[:NROWS - SKY_ROWS] &= (hz[:NROWS - SKY_ROWS] != hi).any(axis=2)
         for yy, xx in zip(*np.nonzero(bad)):
