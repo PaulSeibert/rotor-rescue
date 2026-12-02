@@ -43,6 +43,7 @@ class City:
         self.kind = [""] * self.ncols
         self.tops_used, self.fills_used = set(), set()
         self.topname = [""] * self.ncols
+        self.fillname = getattr(self, "fillname", {})
         self.body_hist = []
         self.body_log = []
         self.buildings = []
@@ -89,6 +90,7 @@ class City:
         self.tops_used.add(top)
         self.topname[col] = top
         self.fills_used.add(fill)
+        self.fillname[col] = fill
         self.surface[col] = row
 
     def _build(self):
