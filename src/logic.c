@@ -4299,7 +4299,7 @@ COLD static uint8_t w3Draw(const tGame *g, tDraw *pOut, uint8_t n) {
 			if(sx > SCREEN_W - 8 || sx < 8 - 18) continue;   // (less than 8 px of it on screen: not drawn)
 			int16_t wS = logicW3SurfaceY(t->x);
 			n = drawAddS(pOut, n, sx, (int16_t)(wS - 30), BOB_W4_TBASE, 0);
-			n = drawAddS(pOut, n, (int16_t)(sx + 1), (int16_t)(wS - 44), BOB_W4_THEAD, g->lit.age ? 3 : t->slot ? 0 : 2);
+			n = drawAddS(pOut, n, (int16_t)(sx + 1), (int16_t)(t->lens - W4_HEAD_LENS_ROW), BOB_W4_THEAD, g->lit.age ? 3 : t->slot ? 0 : 2);   // (the head at its lens line, SPEC 14.19)
 		}
 		return n;
 	}
@@ -4434,9 +4434,12 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 
 // World 4 M10's towers (SPEC 14.13): world x of the beam's base, the map's building it stands on (g_pW4M10Buildings), the beam slot. The start's pair
 // (T0 on the 88 px tower beside the pad, T1 at the east end of the pad's building: A leans right, B leans left, crossing over the start), then T2 mid-map.
-static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0}, {3560, 23, 1}, {2160, 10, 0}};
+// The lens line (SPEC 14.19): the head art's lens row on a head that stands on the 30 px base on the roof (T0's roof 148, T1's 200); T2's roof is at 152 and its tower
+// is 4 px taller, so slot A's two towers share one lens line (the copper list has one base line a slot). The art job's towers in the strip match these lines.
+static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107}, {3560, 23, 1, 159}, {2160, 10, 0, 107}};
 COLD uint8_t logicW4TowerCount(void) { return 3; }
 COLD const tW4Tower *logicW4Tower(uint8_t i) { return &g_pW4M10Towers[i]; }
+COLD uint8_t logicW4BeamBase(uint8_t ubSlot) { return g_pW4M10Towers[ubSlot].lens; }   // (towers 0 and 1 are slots 0 and 1: testW4TowersTable)
 
 // Each picture in world 4: which tower each beam stands on, and which beams are hidden. 16-bit maths only (the sweep's slope is already in pBeam).
 __attribute__((noinline)) uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam) {
@@ -4470,15 +4473,36 @@ COLD uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT) {
 	return uwOut;
 }
 
-COLD void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint16_t *pHalo, uint16_t *pCore) {
-	for(uint16_t i = 0; i < BEAM_A_LINES; ++i) {
-		uint8_t t = logicBeamFalloff((uint8_t)(BEAM_A_LINES - 1 - i), BEAM_A_LINES);
+COLD void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFall, uint16_t *pHalo, uint16_t *pCore) {
+	for(uint16_t i = 0; i < ubLines; ++i) {
+		uint8_t t = logicBeamFalloff((uint8_t)(i < ubFall ? ubFall - 1 - i : 0), ubFall);
 		pHalo[i] = logicBeamBlend12(pBg[i], uwHalo, t);
 		pCore[i] = logicBeamBlend12(pBg[i], uwCore, t);
-		pHalo[BEAM_A_LINES + i] = logicBeamBlend12(pBg[i], BEAM_HALO_LOCK, t);
-		pCore[BEAM_A_LINES + i] = logicBeamBlend12(pBg[i], BEAM_CORE_LOCK, t);
+		pHalo[BEAM_LINES_MAX + i] = logicBeamBlend12(pBg[i], BEAM_HALO_LOCK, t);
+		pCore[BEAM_LINES_MAX + i] = logicBeamBlend12(pBg[i], BEAM_CORE_LOCK, t);
 	}
 }
+
+COLD void logicBeamSmoothBg(const uint16_t *pBg, uint8_t ubLines, uint16_t *pOut) {
+	for(int16_t i = 0; i < ubLines; ++i) {
+		uint16_t uwOut = 0;
+		for(uint8_t s = 0; s < 12; s = (uint8_t)(s + 4)) {
+			uint8_t ubSum = 0;
+			for(int16_t k = (int16_t)(i - 4); k <= i + 3; ++k) ubSum = (uint8_t)(ubSum + ((pBg[k < 0 ? 0 : k >= ubLines ? ubLines - 1 : k] >> s) & 15));
+			uwOut |= (uint16_t)(((ubSum + 4) >> 3) << s);
+		}
+		pOut[i] = uwOut;
+	}
+}
+
+COLD uint16_t logicBeamCopEntries(uint8_t ubLinesA, uint8_t ubLinesB, uint8_t isNarrow) {
+	uint8_t ubPair = ubLinesA < ubLinesB ? ubLinesA : ubLinesB, ubAll = ubLinesA < ubLinesB ? ubLinesB : ubLinesA;
+	uint16_t uwN = 0;
+	for(uint8_t i = 0; i < ubAll; ++i) uwN = (uint16_t)(uwN + (i < ubPair ? 2 : 1) * (isNarrow && i >= BEAM_SIX_AT ? 3 : 5));
+	return uwN;
+}
+
+COLD uint16_t logicFlashColor(uint16_t uwColor) { return logicBeamBlend12(uwColor, 0xFFF, 140); }
 
 COLD uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines) {
 	if(!ubLines) return 255;

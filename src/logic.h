@@ -1145,10 +1145,15 @@ typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 #define BEAM_SWEEP0 512        // frames in beam 0's sweep (one way and back)
 #define BEAM_A_LINES 100       // the converter's cap: a beam is at most 100 lines (STYLE-world4 section 13)
 #define BEAM_B_LINES 87        // the second tower's beam (lines 24-110 have both, 111-123 only beam A)
+#define BEAM_TOP PLAY_TOP      // a beam's tip line: both beams' first line (World 3 and world 4)
+#define BEAM_SIX_AT 64         // the first line index (from BEAM_TOP) with 6 planes: line 88, the far skyline
+#define BEAM_LINES_MAX 136     // world 4's beam B: lines 24-159, to T1's lens (SPEC 14.19); the writer's arrays are this long
+#define BEAM_COP_RESERVE (5 * (BEAM_A_LINES + BEAM_B_LINES))   // 935: the entries a beam list is made bigger by (World 3's 187 chains of 5)
 #define BEAM_Q3 8              // px a chained MOVE lasts, 3 bitplanes (the copper's pace: 4 colour clocks)
 #define BEAM_Q6 16             // ...6 bitplanes (8 colour clocks)
 #define BEAM_CH_HALF3 (3 * BEAM_Q3 / 4)   // half the chain's three slots in WAIT bytes (2 px each)
 #define BEAM_CH_HALF6 (3 * BEAM_Q6 / 4)
+#define BEAM_CH_HALF6N (BEAM_Q6 / 4)      // world 4's narrow chain in the 6-plane lines: one slot (the core), then the line's colour (SPEC 14.19)
 #define BEAM_SLOPE_MIN 23      // 1/64 px a line: tan 20 degrees (the dead cone above a tower)
 #define BEAM_SLOPE_MAX 176     // tan 70 degrees
 #define BEAM_CELL_MIN (-96)    // the writer's table: the centre cells (4 px) a beam can reach, -384..+764 px
@@ -1163,7 +1168,12 @@ int16_t logicBeamSlope(uint16_t uwFrame, uint8_t ubBeam);               // 1/64 
 static inline uint8_t logicBeamsWorld(uint8_t ubWorld) { return ubWorld >= W3_WORLD; }   // (SPEC 14.11: the beam engine runs in world 3's night level and in world 4)
 // The beam lines' colours from the world's own gradient: per line i (0 = the tip, BEAM_A_LINES - 1 = the base) the line's 12-bit colour blended toward the
 // halo and the core with the engine's falloff, for the two states [0] free and [1] locked: pHalo and pCore are [2][BEAM_A_LINES]
-void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint16_t *pHalo, uint16_t *pCore);
+// ubLines lines; the falloff is full on line ubFall - 1 and below (the pair's base) and fades over ubFall lines to the tip; pHalo and pCore are [2][BEAM_LINES_MAX]
+void logicBeamTints(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFall, uint16_t *pHalo, uint16_t *pCore);
+// World 4 (SPEC 14.19): the sky the tints blend from, without the OCS line dither: per nibble, the rounded mean of lines i - 4 .. i + 3 (clamped at the ends)
+void logicBeamSmoothBg(const uint16_t *pBg, uint8_t ubLines, uint16_t *pOut);
+// The copper entries the chains take: the pair lines (both beams) then the longer beam's alone; 5 entries a chain, or 3 in the 6-plane lines when isNarrow
+uint16_t logicBeamCopEntries(uint8_t ubLinesA, uint8_t ubLinesB, uint8_t isNarrow);
 uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT);     // A toward B, ubT 0..255 (12-bit colours)
 uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines);                // 255 at the base, 96 at the tip
 // The centre walks down the beam as a 16.16 number of 4 px cells (x0 and the lean folded in, so a line is one add and a swap)
@@ -1188,7 +1198,9 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 #define BEAM_SLOTS 2
 #define BEAM_HIDE_MARGIN 12    // px: the halo's half width at half a beam (hh at dy 50 = 12)
 #define BEAM_PARK_X 500        // px: where a hidden beam's chains are parked (the writer's table clamps them at the right edge)
-typedef struct { int16_t x; uint8_t building, slot; } tW4Tower;
+typedef struct { int16_t x; uint8_t building, slot, lens; } tW4Tower;   // lens: the screen line of the head's lens, the beam's base (SPEC 14.19; the art job's towers match it)
+#define W4_HEAD_LENS_ROW 3     // the tower head art's lens row (16 x 14): the head is drawn at the lens line - 3
+uint8_t logicW4BeamBase(uint8_t ubSlot);   // world 4: the lens line of the slot's towers, its beam's base line (all towers of a slot share it)
 // World 4 mission 10's four penthouse sites (SPEC 14.15): col = the first of six level roof columns; the penthouse (48 px) stands on the left three, the pad bed (48 px) is the right three
 typedef struct { uint8_t col; } tW4Site;
 uint8_t logicW4SiteCount(void);
@@ -1201,9 +1213,9 @@ const tW4Tower *logicW4Tower(uint8_t i);
 // Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).
 uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam);
 // Is a chain of this group on a line to be drawn in the line's own colour? Pair lines have two chains, sorted left to right by the writer, so a parked one
-// is the second; solo lines (beam A's alone) follow beam A.
-static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint8_t isPair) {
-	if(!isPair) return (uint8_t)(ubMask & 1);
+// is the second; solo lines follow the longer beam, ubSolo (World 3: A; world 4: B, SPEC 14.19).
+static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint8_t isPair, uint8_t ubSolo) {
+	if(!isPair) return (uint8_t)((ubMask >> ubSolo) & 1);
 	return ubGroup ? (uint8_t)(ubMask != 0) : (uint8_t)(ubMask == 3);
 }
 
@@ -1213,6 +1225,9 @@ static inline uint8_t logicBeamGroupHidden(uint8_t ubMask, uint8_t ubGroup, uint
 #define LIT_FLARE_DELAY 12     // the flare pops this many pictures after the lock
 #define LIT_FLARE_AGE (LIT_FLARE_DELAY + 1)   // ... as age (1 + pictures since the lock)
 #define LIT_FLARE_LIFE 30      // pictures the flare stays
+#define LIT_FLASH_FRAMES 40    // the lock's first pictures: the chopper's colours 55 % toward white (STYLE-world4 section 6, SPEC 14.19)
+static inline uint8_t logicLitFlash(const tGame *g) { return (uint8_t)(g->lit.age && g->lit.age <= LIT_FLASH_FRAMES); }
+uint16_t logicFlashColor(uint16_t uwColor);   // a chopper colour in the flash: 55 % toward white (12 bits)
 #define LIT_VOLLEY_GAP 12      // pictures between a volley's shots
 #define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
 uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)
