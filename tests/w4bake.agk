@@ -1,6 +1,6 @@
 # World 4, Harbour City, mission 10: the baked art in the game (SPEC 14.23). Ctrl+L, W, D starts the level as the game does, Ctrl+L, G is ghost mode, Ctrl+L, J hovers the chopper
 # over the next site's pad bed (the dock shed's first, x 744). What it shows:
-#   open, burn2, burn3   two cannon hits open the dock penthouse: it burns, and its two flame frames alternate every 7 pictures (burn2 and burn3 are taken apart so that the frames differ);
+#   open, burn2, burn3   two cannon hits open the dock penthouse: it burns, and its two flame frames alternate every 7 pictures (burn2 and burn3 are taken apart; which of the two frames each shows depends on the profile's frame timing, so the goldens hold the pictures and testW4Flame the rule);
 #   edge                 the chopper flies west and down into the harbour at the quay's end: the skids are wet, the splash is drawn (3 frames, only while wet) with the quay in the picture;
 #   dry                  up again: no splash.
 # The unit tests (testW4Flame, testW4SplashFrame, testW4SplashDraw) hold the rules; this is what the player sees and what the frame costs (no dropped frame, load held to the beam
@@ -34,10 +34,10 @@ wait-serial "barracks open=0" 100
 wait 20
 screenshot open
 screenshot burn2
-expect-color burn2 151 193 0xFC3
 wait 3
 screenshot burn3
-expect-color burn3 151 193 0xD42
+wait-serial "aboard=16" 900
+wait 10
 press up 30
 hold left
 wait 62

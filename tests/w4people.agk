@@ -23,6 +23,7 @@ key 0x24
 press fire 2
 wait 100
 screenshot base
+expect-color base 170 198 0x456   # the baked home pad's lit lip (pen 4) on line 198, two rows over the roof: the old build shows the haze there
 key 0x63
 key 0x28
 wait 5
