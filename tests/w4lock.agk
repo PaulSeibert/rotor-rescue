@@ -22,7 +22,7 @@ key 0x24
 press fire 2
 press up 66
 wait-serial "beam rest=40 k=1" 900
-wait-serial "AGK beam caught" 80
+wait-serial "AGK beam caught" 600   # (SPEC 14.25: the beams point at their lamps, so the hover point meets them at other angles; a rest may slip before the lock, the next one locks)
 hold up
 wait-serial "AGK flare" 40
 wait 10
@@ -31,7 +31,7 @@ expect-color flare 215 57 0xFEC
 expect-color flare 208 42 0xE99   # (SPEC 14.19: the chopper flashed, its red stripe 0xD22 55 % toward white; 0xD22 without the flash)
 release
 wait-serial "AGK beam released" 200
-wait-serial "beam rest=40 k=2" 900
+wait-serial "beam rest=40 k=" 900   # (the next rest after the release, whatever its count: SPEC 14.25)
 wait 25
 screenshot rest2
 wait-serial "AGK beam caught" 200

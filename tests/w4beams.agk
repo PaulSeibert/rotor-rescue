@@ -46,6 +46,7 @@ screenshot locked
 wait-serial "AGK beam released" 200
 wait 20
 screenshot freed
+press up 40   # (SPEC 14.25: above the beams before the stipple, off and back pictures; the beams point at their lamps now and would catch the hover point again)
 key 0x63
 key 0x28
 wait 5
