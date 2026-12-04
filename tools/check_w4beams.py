@@ -62,6 +62,13 @@ FREE = ["caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2
 SHOTS = ["still1", "caught", "locked", "freed", "leave1", "leave2", "fly1", "enter1", "fly2", "fly3", "stip", "off", "back", "east1", "east2"]
 GAP = 6                                             # slots between the first chain's first MOVE and the second's, at least (3 MOVEs, the restore, the WAIT, then the MOVE): measured on vAmiga
 GAP_N = 4                                           # the same for world 4's narrow chain in a 6-plane line (the core, the restore, the WAIT, then the MOVE): SPEC 14.19
+# SPEC 14.25 (world 4's look): a chain the window's edges would clamp is parked in the line's blank (WAIT byte HIDE: it draws nothing); world 4's last byte on a line
+# without a plane switch is HP_MAX_W4; where the pair's chains collide (centres closer than GAP3 / GAP6N cells) beam A is drawn alone (B where A is parked); the tints
+# fade from the sky at the tip over FADE lines (logicBeamFade)
+HIDE, HP_MAX_W4 = 0x01, 0xDC
+GAP3_CELLS, GAP6N_CELLS = 12, 16
+FADE = 40
+FIRST = 8                                           # world 4's first beam line index (line 32, BEAM_FIRST_W4)
 
 
 def defines(path):
@@ -90,6 +97,34 @@ def falloff(dy, lines):
     return 255 - (dy * 159) // lines
 
 
+def fade(i, n=FADE):
+    """logicBeamFade: 0 at the tip line, full from n lines down"""
+    return 255 if i >= n else (i * 255) // n
+
+
+def cross(acc_a, st_a, acc_b, st_b, count, gap):
+    """logicBeamCross: (first, n) of the pair lines whose centres are closer than gap cells (1/256 cell maths, the engine's rounding)"""
+    d0, sl, g = (acc_a - acc_b) >> 8, (st_a - st_b) >> 8, gap << 8
+    if sl == 0:
+        return (0, count) if -g < d0 < g else (0, 0)
+    if sl < 0:
+        sl, d0 = -sl, -d0
+    def first_above(n):
+        if n < 0:
+            return 0
+        if n >= count * sl:
+            return count
+        return n // sl + 1
+    def first_at_least(n):
+        if n <= 0:
+            return 0
+        if n > count * sl:
+            return count
+        return (n + sl - 1) // sl
+    lo, hi = first_above(-g - d0), first_at_least(g - d0)
+    return (lo, hi - lo) if hi > lo else (0, 0)
+
+
 def slope(frame, b):
     lo, hi = (23, -176)[b], (176, -23)[b]
     step, off = (1, 2)[b], (256, 128)[b]
@@ -109,20 +144,29 @@ def start_byte(cell, half, mx):
     return w | 1
 
 
+def start_byte_w4(cell, half, mx):
+    """logicBeamStartTabW4: as start_byte, but a chain the clamps would move is parked in the blank (HIDE)"""
+    w = HP0 + 2 * cell - half
+    if w < HP_MIN or w > mx - 2 * half:
+        return HIDE
+    return w | 1
+
+
 def load_towers():
-    """g_pW4M10Towers of src/logic.c: (world x, building, slot, lens line)."""
+    """g_pW4M10Towers of src/logic.c: (world x, building, slot, lens line, baked lens line)."""
     src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
     m = re.search(r"g_pW4M10Towers\[\d+\] = \{(.*?)\};", src, re.S)
-    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+)(?:, \d+)?\}", m.group(1))]   # (x, building, slot, beam END line; a fifth number is the baked lens, SPEC 14.23)
+    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+), (\d+)\}", m.group(1))]
 
 
 TOWERS = load_towers()
 LENS = [min(t[3] for t in TOWERS if t[2] == s) for s in range(2)]
 assert all(t[3] == LENS[t[2]] for t in TOWERS)       # one base line a slot (logicW4BeamBase)
-BEAMS = [LENS[s] - BEAM_TOP + 1 for s in range(2)]   # world 4's lines of beam A and B (SPEC 14.19: 84 and 136)
-PAIR, ALL = min(BEAMS), max(BEAMS)
+BEAMS = [LENS[s] - BEAM_TOP - FIRST + 1 for s in range(2)]   # world 4's lines of beam A and B from line 32 (SPEC 14.25)
+PAIR, ALL = FIRST + min(BEAMS), FIRST + max(BEAMS)   # (line indices from BEAM_TOP: the ends)
 SOLO = 1 if BEAMS[1] > BEAMS[0] else 0
 SWITCH_I = SWITCH_I + (STRIP_Y - 1 - BEAM_TOP,)     # (and line 129: the strip's pointer switch after the chain)
+CLAMPED = (SIX_AT - 2, SIX_AT - 1, SIX_AT)   # (SPEC 14.25: lines 86-88 keep the clamping tables and a hidden beam's colour)
 FALL = PAIR                                          # the falloff: full from the pair's base (A's lens) down
 NROWS = max(ALL, SKY_ROWS)                           # the model's rows: every beam line, and at least the sky's (lines 24-129: lines under a beam's lens are the line's own colour)
 
@@ -151,10 +195,10 @@ def place(frame, cam):
     for s in range(2):
         sl = slope(frame, s)
         best = None
-        for tx, _bld, slot, _lens in TOWERS:
+        for tx, _bld, slot, lens, baked in TOWERS:
             if slot != s:
                 continue
-            x0 = tx - cam
+            x0 = tx - cam + (((baked - LENS[s]) * sl) >> 6)   # (SPEC 14.25: the axis runs through the baked lens, crossing the slot's base line here)
             mid = x0 + (((BEAMS[s] >> 1) * sl) >> 6)
             if mid < -HIDE_MARGIN or mid >= SCREEN_W + HIDE_MARGIN:
                 continue
@@ -169,8 +213,11 @@ def place(frame, cam):
     return out, mask
 
 
-def group_hidden(mask, g, pair):
-    """logicBeamGroupHidden: is chain g of a line drawn in the line's own colour."""
+def group_hidden(mask, g, pair, i=None):
+    """logicBeamGroupHidden: is chain g of a line drawn in the line's own colour. World 4 (SPEC 14.25): only on line 88 (clamped, not parked); elsewhere a hidden
+    beam's chains are parked in the blank."""
+    if i not in CLAMPED:
+        return False
     if not pair:
         return bool((mask >> SOLO) & 1)
     return mask != 0 if g else mask == 3
@@ -187,23 +234,34 @@ def chains(frame, cam):
         acc.append(((x0 + 2 - PX_OFF) << 14) + (((BEAMS[b] - 1) * s) << 8))
         st.append(-(s << 8))
     out = []
+    cr = (0, 0)
+    g6 = GAP6N_CELLS << 8
+    w0 = (acc[0] - acc[1]) >> 8
+    w1 = w0 + ((st[0] - st[1]) >> 8) * (PAIR - FIRST)
+    if mask == 0 and not ((w0 >= g6 and w1 >= g6) or (w0 <= -g6 and w1 <= -g6)):   # (beamMayCross)
+        cr = cross(acc[0], st[0], acc[1], st[1], PAIR - FIRST, GAP6N_CELLS)   # (one stretch, the 6-plane gap, for every pair line; from the first line)
+        cr = (cr[0] + FIRST, cr[1])
     for i in range(NROWS):
-        if i >= ALL:
+        if i >= ALL or i < FIRST:
             out.append([])
             continue
         six = i >= SIX_AT
         half = 4 if six else 6   # (world 4: the narrow chain in the 6-plane lines, BEAM_CH_HALF6N)
-        mx = HP_SWITCH if i in SWITCH_I else HP_MAX
+        mx = HP_SWITCH if i in SWITCH_I else HP_MAX_W4
         if i < PAIR:
-            ba = start_byte(acc[0] >> 16, half, mx)
+            sb = start_byte if i in CLAMPED else start_byte_w4   # (the lines after a switch keep the clamping table: SPEC 14.25)
+            ba = sb(acc[0] >> 16, half, (HP_SWITCH if i in SWITCH_I else HP_MAX) if i in CLAMPED else mx)
             acc[0] += st[0]
-            bb = start_byte(acc[1] >> 16, half, mx)
+            bb = sb(acc[1] >> 16, half, (HP_SWITCH if i in SWITCH_I else HP_MAX) if i in CLAMPED else mx)
             acc[1] += st[1]
-            if bb < ba:
+            f, n = cr
+            if f <= i < f + n:   # (the collision: A alone in the second chain, or B where A is parked; the first chain in the blank, on lines 86-88 the left border)
+                ba, bb = ((HP_MIN | 1) if i in CLAMPED else HIDE), (bb if ba == HIDE else ba)
+            elif bb < ba:
                 ba, bb = bb, ba
             out.append([(ba, 0), (bb, 1)])
         else:
-            out.append([(start_byte(acc[SOLO] >> 16, half, mx), 0)])
+            out.append([((start_byte if i in CLAMPED else start_byte_w4)(acc[SOLO] >> 16, half, (HP_SWITCH if i in SWITCH_I else HP_MAX) if i in CLAMPED else mx), 0)])
             acc[SOLO] += st[SOLO]
     return out, mask
 
@@ -247,7 +305,7 @@ def smooth12(bg):
 
 def span_colours(i, lock, bg12):
     """the halo and core of beam line i, from its smoothed sky colour bg12"""
-    t = falloff(FALL - 1 - i if i < FALL else 0, FALL)
+    t = fade(max(0, i - FIRST))   # (world 4: SPEC 14.25, from the first beam line)
     h = blend12(bg12, HALO_LOCK if lock else HALO, t)
     c = blend12(bg12, CORE_LOCK if lock else CORE, t)
     return h, c
@@ -295,9 +353,12 @@ class Sky:
             img[i, :] = base
             hi_rgb = rgb12(self.hi12[i])
             h, c = span_colours(i, lock, self.sm12[i])
-            hid = [group_hidden(mask, g, i < PAIR) for _b, g in ch[i]]
+            if self.aga and any(b == HIDE for b, _g in ch[i]):
+                img[i, :] = hi_rgb   # (A1200: a chain parked in the blank restores with LOCT clear before the window: the whole line is its high nibbles x 17)
+            ch_i = [(b, g) for b, g in ch[i] if b != HIDE]   # (a parked chain draws nothing)
+            hid = [group_hidden(mask, g, i < PAIR, i) for _b, g in ch_i]
             nar = i >= SIX_AT   # (world 4: one MOVE of core, then the restore)
-            p0s = [((b & 0xFE) - HP0) * 2 + PX_OFF for b, _g in ch[i]]
+            p0s = [((b & 0xFE) - HP0) * 2 + PX_OFF for b, _g in ch_i]
             ps = [land(p0, i >= SIX_AT) + (AGA_PX if self.aga else 0) for p0 in p0s]
             if self.aga and i == 0 and ps and ps[0] < AGA_MIN_PX:
                 ps[0] = AGA_MIN_PX   # the line's four sky MOVEs are still being made: a chain wanted left of the window lands here
@@ -485,7 +546,7 @@ def main(argv):
                     x0 = x0s[b]
                     if x0 is None:
                         continue   # (hidden: the stipple draws nothing for it)
-                    yb = BEAM_TOP + n - 1
+                    yb = BEAM_TOP + FIRST + n - 1   # (the base line: the lens; the beam starts on line 32)
                     for k in (-1, 0, 1):
                         def e(dy, k=k, b=b, x0=x0):
                             cx = x0 + ((dy * sl[b]) >> 6)
@@ -554,8 +615,10 @@ def main(argv):
             ok(int(bad.sum()) == 0, "%s: lines 88-129 (the beams over the far skyline's gaps) %d pixels differ" % (name, int(bad.sum())))
             if f is not None:
                 # a chain really is there: in the lines where a beam is predicted the beam's core colour appears (a checker that predicts nothing proves nothing)
-                core_px = sum(int(((im[24 + i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in range(SKY_ROWS))
-                core_model = sum(int(((img[i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in range(SKY_ROWS))
+                # (only lines whose core differs from the line's own colour: the faded tip's core is the sky, SPEC 14.25)
+                rows = [i for i in range(SKY_ROWS) if span_colours(i, lk, sky.sm12[i])[1] not in (sky.hi12[i],)]
+                core_px = sum(int(((im[24 + i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in rows)
+                core_model = sum(int(((img[i] == rgb12(span_colours(i, lk, sky.sm12[i])[1])).all(axis=1)).sum()) for i in rows)
                 if hide == 3:   # both beams hidden: nothing of a beam anywhere (the parked chains have the line's own colour)
                     ok(core_px == 0 and core_model == 0, "%s: both beams hidden: %d core-coloured pixels in lines 24-129 (none)" % (name, core_px))
                 else:
