@@ -7545,15 +7545,15 @@ static void testW4BeamLensTable(void) {
 	// the beams fit the engine: from line 24 (the tips) down to the lens, inside the writer's arrays
 	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) CHECK(logicW4BeamBase(s) - BEAM_TOP + 1 <= BEAM_LINES_MAX);
 	CHECK(logicW4BeamBase(0) >= BEAM_TOP + BEAM_SIX_AT);   // (the pair's last line is a 6-plane line: the narrow chains start at line 88 in both)
-	// the towers' debug BOBs: the head at the lens - 3
-	logicW4Towers(&g, 1);
-	tDraw d[DRAW_MAX];
-	g.cam = (int16_t)(logicW4Tower(2)->x - 160);
-	uint8_t n = logicDraw(&g, d);
-	int iH = -1;
-	for(uint8_t k = 0; k < n; ++k) if(d[k].bob == BOB_W4_THEAD) iH = k;
-	CHECK(iH >= 0 && d[iH].y == logicW4Tower(2)->lens - W4_HEAD_LENS_ROW);
-	logicW4Towers(&g, 0);
+	// SPEC 14.23: the beam's END line (`lens`, job 6f) and the lens line of the head baked into the strip (`bakedLens`) are two numbers: the strip starts at line 130, so the baked
+	// lens cannot be where the beam ends; the beams stop 31 / 50 / 35 px above the baked lenses (a later amiga-hw job reconciles them: lens 159 measured +7 points)
+	CHECK(logicW4Tower(0)->lens == 107 && logicW4Tower(1)->lens == 110 && logicW4Tower(2)->lens == 107);          // the beam ends, as 6f has them
+	CHECK(logicW4Tower(0)->bakedLens == 138 && logicW4Tower(1)->bakedLens == 160 && logicW4Tower(2)->bakedLens == 142);   // the baked lenses
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
+		CHECK(logicW4TowerLens(i) == logicW4Tower(i)->bakedLens);                                               // the accessor is the baked one
+		CHECK(logicW4Tower(i)->bakedLens >= 130 + 3 && logicW4Tower(i)->lens < 130);                           // baked inside the strip, the beam end above it
+		CHECK(logicW4Tower(i)->bakedLens - logicW4Tower(i)->lens == (i == 0 ? 31 : i == 1 ? 50 : 35));
+	}
 }
 
 static void testW4BeamCopperFitsTheReservation(void) {

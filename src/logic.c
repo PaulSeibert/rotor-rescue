@@ -4425,7 +4425,7 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 // The lens line (SPEC 14.19): the head art's lens row (W4_HEAD_LENS_ROW) on a head on the 30 px base on the roof for T0 (roof 148: lens 107); T2's roof is at 152 and
 // its tower is 4 px taller, so slot A's two towers share one lens line (the copper list has one base line a slot); T1 stands on the base roof (200) and is a 93 px mast
 // (lens 110): a lens lower than 110 makes the 68000 writer run beam B's extra lines in the 6-plane lines, measured +7 points a picture (SPEC 14.19). The art job's
-// towers in the strip match these lines.
+// (the baked heads' lens lines are the separate field bakedLens, below.)
 // Baked art (SPEC 14.23): T2 stands at its column's centre, 2160 + 8; `lens` is the beam's END line (job 6f, 107 / 110 / 107, kept: moving it to the baked lens costs +4..+7 points),
 // `bakedLens` is the lens line of the head baked into the strip (138 / 160 / 142, the strip starts at line 130): logicW4TowerLens. A later amiga-hw job reconciles the two.
 static const tW4Tower g_pW4M10Towers[3] = {{3336, 22, 0, 107, 138}, {3560, 23, 1, 110, 160}, {2168, 10, 0, 107, 142}};
