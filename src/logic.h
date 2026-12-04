@@ -1214,11 +1214,44 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 // The pair lines where the two beams' chains collide (centre cells closer than ubGap): the beams' walks are lAccA / lAccB at the run's first line and step by
 // lStepA / lStepB (16.16 cells). Returns how many lines from *pFirst (0..ubCount) collide; there the writer draws beam A alone (A crosses in front, SPEC 14.25).
-uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lStepB, uint8_t ubCount, uint8_t ubGap, uint8_t *pFirst);
+// (inline: one picture's call with seven stack arguments measured about a point on the A500, SPEC 14.25)
+// The collision span of two straight walks (SPEC 14.25): the difference of the centres is linear in the line, d(i) = d0 + i * s (1/256 cell), so the lines
+// with |d(i)| < gap are one stretch found with two divides, not a loop. Only 16-bit DIVUs (no maths library in a per-picture path).
+static inline uint16_t logicBeamDivu(uint32_t a, uint16_t b) {
+#if defined(__mc68000__)
+	__asm__("divu.w %1,%0" : "+d"(a) : "dmi"(b));
+	return (uint16_t)a;
+#else
+	return (uint16_t)(a / b);
+#endif
+}
+// the first i >= 0 with i * s > n (s > 0), capped at ubCount; n < 0 gives 0
+static inline uint8_t logicBeamFirstAbove(int32_t n, uint16_t s, uint8_t ubCount) {
+	if(n < 0) return 0;
+	if((uint32_t)n >= (uint32_t)ubCount * s) return ubCount;
+	return (uint8_t)(logicBeamDivu((uint32_t)n, s) + 1);
+}
+// the first i >= 0 with i * s >= n (s > 0), capped
+static inline uint8_t logicBeamFirstAtLeast(int32_t n, uint16_t s, uint8_t ubCount) {
+	if(n <= 0) return 0;
+	if((uint32_t)n > (uint32_t)ubCount * s) return ubCount;
+	return (uint8_t)logicBeamDivu((uint32_t)(n + s - 1), s);
+}
+static inline uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lStepB, uint8_t ubCount, uint8_t ubGap, uint8_t *pFirst) {
+	int32_t d0 = (lAccA - lAccB) >> 8, s = (lStepA - lStepB) >> 8, g = (int32_t)ubGap << 8;
+	*pFirst = 0;
+	if(!s) return (uint8_t)((d0 > -g && d0 < g) ? ubCount : 0);
+	if(s < 0) { s = -s; d0 = -d0; }   // (|d| is symmetric: a falling difference is a rising one of the opposite sign)
+	uint8_t lo = logicBeamFirstAbove(-g - d0, (uint16_t)s, ubCount), hi = logicBeamFirstAtLeast(g - d0, (uint16_t)s, ubCount);
+	if(hi <= lo) return 0;
+	*pFirst = lo;
+	return (uint8_t)(hi - lo);
+}
+
 // World 4's falloff along a beam: 0 at the tip line, rising to full over ubFade lines (ubI = the line from the tip), full below: the beam dissolves into the
 // sky before the HUD instead of being cut by it. The tints of world 4 use it in place of logicBeamFalloff.
 uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade);
-#define BEAM_FIRST_W4 8        // world 4's beams start 8 lines under the HUD, line 32 (SPEC 14.25: the faded tip; 8 pair lines less for the writer)
+#define BEAM_FIRST_W4 12       // world 4's beams start 12 lines under the HUD, line 36 (SPEC 14.25: the faded tip; 12 pair lines less for the writer)
 #define BEAM_FADE_W4 40        // lines from the tip over which a world 4 beam rises from the sky to its full colour (SPEC 14.25)
 void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore);
 

@@ -68,7 +68,7 @@ GAP_N = 4                                           # the same for world 4's nar
 HIDE, HP_MAX_W4 = 0x01, 0xDC
 GAP3_CELLS, GAP6N_CELLS = 12, 16
 FADE = 40
-FIRST = 8                                           # world 4's first beam line index (line 32, BEAM_FIRST_W4)
+FIRST = 12                                          # world 4's first beam line index (line 36, BEAM_FIRST_W4)
 
 
 def defines(path):
@@ -162,7 +162,7 @@ def load_towers():
 TOWERS = load_towers()
 LENS = [min(t[3] for t in TOWERS if t[2] == s) for s in range(2)]
 assert all(t[3] == LENS[t[2]] for t in TOWERS)       # one base line a slot (logicW4BeamBase)
-BEAMS = [LENS[s] - BEAM_TOP - FIRST + 1 for s in range(2)]   # world 4's lines of beam A and B from line 32 (SPEC 14.25)
+BEAMS = [LENS[s] - BEAM_TOP - FIRST + 1 for s in range(2)]   # world 4's lines of beam A and B from line 36 (SPEC 14.25)
 PAIR, ALL = FIRST + min(BEAMS), FIRST + max(BEAMS)   # (line indices from BEAM_TOP: the ends)
 SOLO = 1 if BEAMS[1] > BEAMS[0] else 0
 SWITCH_I = SWITCH_I + (STRIP_Y - 1 - BEAM_TOP,)     # (and line 129: the strip's pointer switch after the chain)
@@ -546,7 +546,7 @@ def main(argv):
                     x0 = x0s[b]
                     if x0 is None:
                         continue   # (hidden: the stipple draws nothing for it)
-                    yb = BEAM_TOP + FIRST + n - 1   # (the base line: the lens; the beam starts on line 32)
+                    yb = BEAM_TOP + FIRST + n - 1   # (the base line: the lens; the beam starts on line 36)
                     for k in (-1, 0, 1):
                         def e(dy, k=k, b=b, x0=x0):
                             cx = x0 + ((dy * sl[b]) >> 6)

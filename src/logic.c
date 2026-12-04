@@ -4429,42 +4429,9 @@ COLD void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 	}
 }
 
-// The collision span of two straight walks (SPEC 14.25): the difference of the centres is linear in the line, d(i) = d0 + i * s (1/256 cell), so the lines
-// with |d(i)| < gap are one stretch found with two divides, not a loop. Only 16-bit DIVUs (no maths library in a per-picture path).
-static inline uint16_t beamDivu(uint32_t a, uint16_t b) {
-#if defined(__mc68000__)
-	__asm__("divu.w %1,%0" : "+d"(a) : "dmi"(b));
-	return (uint16_t)a;
-#else
-	return (uint16_t)(a / b);
-#endif
-}
-// the first i >= 0 with i * s > n (s > 0), capped at ubCount; n < 0 gives 0
-static uint8_t beamFirstAbove(int32_t n, uint16_t s, uint8_t ubCount) {
-	if(n < 0) return 0;
-	if((uint32_t)n >= (uint32_t)ubCount * s) return ubCount;
-	return (uint8_t)(beamDivu((uint32_t)n, s) + 1);
-}
-// the first i >= 0 with i * s >= n (s > 0), capped
-static uint8_t beamFirstAtLeast(int32_t n, uint16_t s, uint8_t ubCount) {
-	if(n <= 0) return 0;
-	if((uint32_t)n > (uint32_t)ubCount * s) return ubCount;
-	return (uint8_t)beamDivu((uint32_t)(n + s - 1), s);
-}
-__attribute__((noinline)) uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lStepB, uint8_t ubCount, uint8_t ubGap, uint8_t *pFirst) {
-	int32_t d0 = (lAccA - lAccB) >> 8, s = (lStepA - lStepB) >> 8, g = (int32_t)ubGap << 8;
-	*pFirst = 0;
-	if(!s) return (uint8_t)((d0 > -g && d0 < g) ? ubCount : 0);
-	if(s < 0) { s = -s; d0 = -d0; }   // (|d| is symmetric: a falling difference is a rising one of the opposite sign)
-	uint8_t lo = beamFirstAbove(-g - d0, (uint16_t)s, ubCount), hi = beamFirstAtLeast(g - d0, (uint16_t)s, ubCount);
-	if(hi <= lo) return 0;
-	*pFirst = lo;
-	return (uint8_t)(hi - lo);
-}
-
 COLD uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade) {
 	if(ubI >= ubFade) return 255;
-	return (uint8_t)beamDivu((uint32_t)ubI * 255u, ubFade);   // (one DIVU: lint keeps the maths library out)
+	return (uint8_t)logicBeamDivu((uint32_t)ubI * 255u, ubFade);   // (one DIVU: lint keeps the maths library out)
 }
 
 COLD void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore) {
