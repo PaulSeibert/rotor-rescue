@@ -482,6 +482,7 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 		}
 	}
 	else if(g->world != W4_WORLD) { g->w4Plain = g->w4Pad = 0; }
+	g->hangarEnd = (int16_t)(logicHangarX(g) + (g->world == W4_WORLD ? W4_M10_DOOR_X - W4_M10_HANGAR_X : 12));
 	g->deckOn = logicIsW2(g) && (ubMission == 1 || ubMission == 2);   // (mission 5: a moored ship, mission 6: a sinking freighter, in place of the third island's barracks)
 	g->deckLeft = g->deckOn ? DECK_PEOPLE : 0;
 	g->deckTimer = 0;
@@ -1096,7 +1097,7 @@ __attribute__((noinline)) static void hostagesUpdate(tGame *g) {
 			case HS_TO_HANGAR: {
 				h->x = (int16_t)(h->x + (g->world ? 2 : 1));   // (worlds 2 and 3: a quicker run, fewer people on screen at once)
 				h->anim = (uint8_t)(MAN_RUN0 + ((g->frame >> 2) & 1));
-				if(h->x >= logicHangarX(g) + (g->world == W4_WORLD ? W4_M10_DOOR_X - W4_M10_HANGAR_X : 12)) {   // (world 4: the door of the baked hangar tile)
+				if(h->x >= g->hangarEnd) {   // (world 4: the door of the baked hangar tile; set at the start)
 					h->state = HS_SAVED;
 					++g->saved;
 					++g->savedTotal;

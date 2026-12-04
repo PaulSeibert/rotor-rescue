@@ -539,6 +539,7 @@ typedef struct {
 	uint8_t nestFlash[W3_NEST_MAX];  // frames of muzzle flash
 	uint8_t siteClear;               // a bit a site: its nest is down (the zone bonus was paid)
 	uint8_t w4Pad;                   // world 4 mission 10: the home pad's BOB is drawn while somebody is aboard (Ctrl+L, W, P; OFF by default, SPEC 14.20: +5 points at home, over the stop rule)
+	int16_t hangarEnd;               // x where a person running to the hangar is saved: the hangar's x + 12, world 4: the baked door's centre (set at a mission's start; one load, no world test a frame, SPEC 14.23)
 	uint8_t w4Plain;                 // Ctrl+L, W, H asked for the plain level: every world 4 start keeps it bare until logicW4Plain(g, 0) (the world load restarts the mission)
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
