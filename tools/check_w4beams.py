@@ -216,8 +216,8 @@ def place(frame, cam):
 def group_hidden(mask, g, pair, i=None):
     """logicBeamGroupHidden: is chain g of a line drawn in the line's own colour. World 4 (SPEC 14.25): only on line 88 (clamped, not parked); elsewhere a hidden
     beam's chains are parked in the blank."""
-    if i not in CLAMPED:
-        return False
+    if i not in CLAMPED and pair:   # (parked chains sort first: the first group carries the sky when either beam hides, the second when both do)
+        return mask != 0 if g == 0 else mask == 3
     if not pair:
         return bool((mask >> SOLO) & 1)
     return mask != 0 if g else mask == 3

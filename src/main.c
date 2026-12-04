@@ -996,7 +996,8 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 	const UBYTE isPair = i < s_ubBeamPair, isN = beamIsNarrow(i);
 	s_pBeamOff[ubBfr][i] = (UWORD)(pW->uwPos * sizeof(tCopCmd));
 	for(UBYTE g = 0; g < (isPair ? 2 : 1); ++g) {
-		const UBYTE isHid = (!s_ubBeamNarrow || beamW4Clamped(i)) && logicBeamGroupHidden(s_ubBeamHide, g, isPair, s_ubBeamSolo);   // (world 4: a hidden beam's chain is parked in the blank but on line 88, SPEC 14.25)
+		const UBYTE isHid = (!s_ubBeamNarrow || beamW4Clamped(i) || !isPair) ? logicBeamGroupHidden(s_ubBeamHide, g, isPair, s_ubBeamSolo)
+			: (UBYTE)(g ? s_ubBeamHide == 3 : s_ubBeamHide != 0);   // (world 4: a hidden beam's chain is parked in the blank and sorts first; lines 86-88 as World 3, SPEC 14.25)
 		agkCopWait(pW, y, BEAM_HP_MAX);
 		if(!isN) agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwH);
 		agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwC);
@@ -1005,7 +1006,7 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 	}
 }
 
-#define BEAM_SLOT(pList, ubBfr, i) ((UWORD *)((UBYTE *)(pList) + s_pBeamOff[ubBfr][i]))
+#define BEAM_SLOT(pList, ubBfr, i) ((UWORD *)((UBYTE *)(pList) + ((ubBfr) ? s_pBeamOff[1] : s_pBeamOff[0])[i]))   // (no multiply by the row: lint)
 
 
 // The chains' colours, every line, both beams: the beams' (lock or not), or the gradient's where nothing shows (stipple, off). (No test in the loops: each
@@ -1013,9 +1014,11 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 __attribute__((noinline)) static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
 	const UBYTE ubLock = s_ubBeamLockState, isOn = s_ubBeamMode == BM_COPPER;
 	// (world 4: a hidden beam's chain shows the line's own colour: which group that is, per kind of line, is worked out once, not per line)
-	// (world 4: never: a hidden beam's chains are parked in the line's blank, where they draw nothing, SPEC 14.25)
-	const UBYTE ubHide = s_ubBeamNarrow ? 0 : s_ubBeamHide;
-	const UBYTE hPair0 = logicBeamGroupHidden(ubHide, 0, 1, s_ubBeamSolo), hPair1 = logicBeamGroupHidden(ubHide, 1, 1, s_ubBeamSolo), hSolo = logicBeamGroupHidden(ubHide, 0, 0, s_ubBeamSolo);
+	// (world 4, SPEC 14.25: a hidden beam's chains are parked in the line's blank and sort FIRST, so the first group shows the line's colour when either beam
+	// hides, the second when both do: two parked chains on one line run late enough to show 6 px at the left border's start, so they must carry the sky)
+	const UBYTE hPair0 = s_ubBeamNarrow ? (UBYTE)(s_ubBeamHide != 0) : logicBeamGroupHidden(s_ubBeamHide, 0, 1, s_ubBeamSolo);
+	const UBYTE hPair1 = s_ubBeamNarrow ? (UBYTE)(s_ubBeamHide == 3) : logicBeamGroupHidden(s_ubBeamHide, 1, 1, s_ubBeamSolo);
+	const UBYTE hSolo = logicBeamGroupHidden(s_ubBeamHide, 0, 0, s_ubBeamSolo);
 	const UWORD *pBg = s_pBeamBgLine;
 	const UWORD *pH = isOn ? s_pBeamHalo[ubLock] : pBg, *pC = isOn ? s_pBeamCore[ubLock] : pBg;
 	const UWORD *pH0 = hPair0 ? pBg : pH, *pC0 = hPair0 ? pBg : pC, *pH1 = hPair1 ? pBg : pH, *pC1 = hPair1 ? pBg : pC, *pHs = hSolo ? pBg : pH, *pCs = hSolo ? pBg : pC;
@@ -1082,14 +1085,16 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 			(WORD)(lBase >> 16) < BEAM_CELL_MIN || (WORD)(lBase >> 16) >= BEAM_CELL_MIN + BEAM_TAB_CELLS) return;
 	}
 	// (world 4, SPEC 14.25: the pair lines where the two chains collide, for each chain width; there beam A is drawn alone, in front)
+	const UWORD *pOffB = ubBfr ? s_pBeamOff[1] : s_pBeamOff[0];   // (no multiply by the row length: lint)
+	UWORD *pStrB = ubBfr ? s_pBeamStride[1] : s_pBeamStride[0];
 	if(!s_pBeamStrideDone[ubBfr]) {   // (once a list: each pair run's stride, 0 where its chains are not evenly spaced)
 		s_pBeamStrideDone[ubBfr] = 1;
 		for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
 			const tBeamRunDef *pD = &s_pBeamRuns[r];
-			const UWORD *pO = &s_pBeamOff[ubBfr][pD->ubFirst];
+			const UWORD *pO = &pOffB[pD->ubFirst];
 			UWORD uwS = (pD->ubCount > 1 && s_ubBeamNarrow && pD->isPair) ? (UWORD)(pO[1] - pO[0]) : 0;
 			for(UBYTE k = 1; k < pD->ubCount && uwS; ++k) if((UWORD)(pO[k] - pO[k - 1]) != uwS) uwS = 0;
-			s_pBeamStride[ubBfr][r] = uwS;
+			pStrB[r] = uwS;
 		}
 	}
 	UBYTE ubF = 0, ubN = 0;   // (one stretch for both chain widths: the 6-plane gap, SPEC 14.25)
@@ -1099,7 +1104,7 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 	}
 	for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
 		const tBeamRunDef *pD = &s_pBeamRuns[r];
-		sRun.pOff = &s_pBeamOff[ubBfr][pD->ubFirst];
+		sRun.pOff = &pOffB[pD->ubFirst];
 		sRun.pTab = s_pBeamTab[pD->ubTab] - BEAM_CELL_MIN;
 		sRun.uwCount = pD->ubCount;
 		sRun.uwGroup = pD->ubGroup;
@@ -1108,7 +1113,7 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 			UBYTE ubC0 = ubF < ubA ? ubA : ubF, ubC1 = (UBYTE)(ubF + ubN) > ubE ? ubE : (UBYTE)(ubF + ubN);
 			sRun.uwPark = beamW4Clamped(ubA) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP;   // (lines 86-88: parked in the left border, not the blank, SPEC 14.25)
 			if(!ubN || ubC1 <= ubC0) {
-				sRun.uwStride = s_pBeamStride[ubBfr][r];
+				sRun.uwStride = pStrB[r];
 				if(sRun.uwStride) beamPairStrideAsm(&sRun); else beamPairAsm(&sRun);
 			}
 			else {   // (before the collision, the collision, after it: each loop moves both walks on)
