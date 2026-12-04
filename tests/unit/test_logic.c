@@ -7659,6 +7659,9 @@ static void testW4BeamCopperFitsTheReservation(void) {
 	CHECK(a == 84 && b == 87);
 	CHECK(logicBeamCopEntries(a, b, 1) == 64 * 10 + 20 * 6 + 3 * 3);
 	CHECK(logicBeamCopEntries(a, b, 1) <= BEAM_COP_RESERVE);
+	// SPEC 14.25: world 4's beams start BEAM_FIRST_W4 lines down (line 32): 8 pair lines of 10 entries fewer
+	CHECK(BEAM_TOP + BEAM_FIRST_W4 == 32 && BEAM_FIRST_W4 + BEAM_FADE_W4 < BEAM_SIX_AT);
+	CHECK(logicBeamCopEntries(a, b, 1) - 10 * BEAM_FIRST_W4 == 56 * 10 + 20 * 6 + 3 * 3);
 	CHECK(logicBeamCopEntries(84, 136, 0) > BEAM_COP_RESERVE && logicBeamCopEntries(84, 136, 1) <= BEAM_COP_RESERVE);   // (a lens on line 159: only the narrow chains fit; measured too slow, SPEC 14.19)
 }
 

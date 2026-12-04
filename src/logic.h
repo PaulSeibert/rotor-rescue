@@ -1208,6 +1208,7 @@ void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
 #define BEAM_HP_MAX_W4 0xDC    // world 4's last byte on a line without a plane switch: a chain starting at max - 2 * half still restores the sky before the line ends (cc 0xE2)
 #define BEAM_GAP3_CELLS 12     // 4 px cells: two chains on a 3-plane line closer than this cannot both land (the second starts 6 MOVE slots, 48 px, after the first: SPEC 14.12)
 #define BEAM_GAP6N_CELLS 16    // ...on a 6-plane line with world 4's narrow chains (4 slots of 16 px: 64 px)
+#define BEAM_GAP_CELLS BEAM_GAP6N_CELLS   // the writer uses one stretch for both (one divide pair a picture, measured: two cost a point more)
 // World 4's writer table: as logicBeamStartTab, but a chain the window's edges would clamp is parked in the blank (BEAM_HIDE_HP): a beam leaves through the edge
 // instead of piling up against it.
 void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
@@ -1217,6 +1218,7 @@ uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lSt
 // World 4's falloff along a beam: 0 at the tip line, rising to full over ubFade lines (ubI = the line from the tip), full below: the beam dissolves into the
 // sky before the HUD instead of being cut by it. The tints of world 4 use it in place of logicBeamFalloff.
 uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade);
+#define BEAM_FIRST_W4 8        // world 4's beams start 8 lines under the HUD, line 32 (SPEC 14.25: the faded tip; 8 pair lines less for the writer)
 #define BEAM_FADE_W4 40        // lines from the tip over which a world 4 beam rises from the sky to its full colour (SPEC 14.25)
 void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore);
 

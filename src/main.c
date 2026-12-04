@@ -856,11 +856,12 @@ static UWORD s_uwBeamLock;            // frames left locked
 static UBYTE s_ubBeamOver;            // consecutive pictures over the budget
 static UWORD s_pBeamOff[2][BEAM_LINES_MAX];     // [list][line from the top]: the line's first chain, a byte offset into the list
 static UBYTE s_pBeamMax[BEAM_LINES_MAX];        // line i's last WAIT byte
-static UBYTE s_pBeamTab[6][BEAM_TAB_CELLS];     // the writer's tables: 3 planes, 6 planes, 6 planes narrow (world 4) x the line's last byte (DA, CC)
+static UBYTE s_pBeamTab[9][BEAM_TAB_CELLS];     // the writer's tables: 3 planes, 6 planes, 6 planes narrow (world 4), 3 planes (world 4) x the line's last byte (DA or world 4's DC, CC)
 static UWORD s_pBeamGrad[W3_GRAD_WORDS];        // the night: world 3's gradient layout (sky, sky low, haze, haze low)
 static UWORD s_pBeamHalo[2][BEAM_LINES_MAX], s_pBeamCore[2][BEAM_LINES_MAX];   // [lock][line]
 static UWORD s_pBeamBgLine[BEAM_LINES_MAX];     // each beam line's own colour (the chains' restore): the sky's, then the haze's
-static UBYTE s_ubBeamPair, s_ubBeamAll;         // the geometry (beamGeom): lines with both beams, lines with any
+static UBYTE s_ubBeamPair, s_ubBeamAll;         // the geometry (beamGeom): lines with both beams, lines with any (line indices from BEAM_TOP: ends)
+static UBYTE s_ubBeamFirst;                     // the first beam line (index from BEAM_TOP): World 3 0, world 4 BEAM_FIRST_W4 (SPEC 14.25)
 static UBYTE s_ubBeamSolo;                      // the beam of the lines after the pair's (the longer one: World 3 A, world 4 B)
 static UBYTE s_ubBeamNarrow;                    // world 4: 3-entry chains in the 6-plane lines (SPEC 14.19)
 static tBeam s_sBeam[BEAM_N] = {{64, BEAM_TOP + BEAM_A_LINES - 1, BEAM_A_LINES, 0}, {232, BEAM_TOP + BEAM_B_LINES - 1, BEAM_B_LINES, 0}};   // (World 3's night level keeps these two bases; world 4's are its towers, beamLogic)
@@ -881,13 +882,26 @@ static const UWORD *s_pBeamBgGrad = s_pBeamGrad;   // the lines the beam list sh
 static UWORD beamBg(UWORD i) { return s_pBeamBgLine[i]; }   // (World 3: lines 24-123, the sky; world 4: to line 159, the sky then the haze)
 static UBYTE beamIsNarrow(UWORD i) { return (UBYTE)(s_ubBeamNarrow && i >= BEAM_SIX_AT); }
 static UBYTE beamGroupBytes(UWORD i) { return (UBYTE)((beamIsNarrow(i) ? BEAM_SLOT_ENT_N : BEAM_SLOT_ENT) * sizeof(tCopCmd)); }
-static UBYTE beamTabOf(UWORD i) { return (UBYTE)((i < BEAM_SIX_AT ? 0 : s_ubBeamNarrow ? 4 : 2) + (s_pBeamMax[i] == BEAM_HP_SWITCH)); }
+// (world 4, lines 86-88, from the line after the first plane switch to the first 6-plane line: the switches' MOVEs, and line 86's clamped chains, run into the next
+// line's blank, so a chain parked there would land in the window (measured on vAmiga: line 88 after the switch, line 87 after line 86's chains): those lines keep
+// the clamping tables ([0], [1], [8]) and a hidden beam's colours, SPEC 14.25)
+static UBYTE beamW4Clamped(UWORD i) { return (UBYTE)(s_ubBeamNarrow && i >= BEAM_SIX_AT - 2 && i <= BEAM_SIX_AT); }
+static UBYTE beamTabOf(UWORD i) {
+	if(beamW4Clamped(i)) return i < BEAM_SIX_AT ? (UBYTE)(s_pBeamMax[i] == BEAM_HP_SWITCH) : 8;
+	return (UBYTE)((i < BEAM_SIX_AT ? (s_ubBeamNarrow ? 6 : 0) : s_ubBeamNarrow ? 4 : 2) + (s_pBeamMax[i] == BEAM_HP_SWITCH));
+}
 
 // The writer's context (src/beamwrite.s reads it: 32 bytes)
-typedef struct { UBYTE *pList; const UWORD *pOff; const UBYTE *pTab; LONG lAccA, lStepA, lAccB, lStepB; UWORD uwCount, uwGroup; } tBeamRun;
-_Static_assert(offsetof(tBeamRun, lAccA) == 12 && offsetof(tBeamRun, lStepB) == 24 && offsetof(tBeamRun, uwCount) == 28 && offsetof(tBeamRun, uwGroup) == 30, "beamwrite.s: BR_*");
+typedef struct { UBYTE *pList; const UWORD *pOff; const UBYTE *pTab; LONG lAccA, lStepA, lAccB, lStepB; UWORD uwCount, uwGroup, uwStride, uwPark; } tBeamRun;
+_Static_assert(offsetof(tBeamRun, lAccA) == 12 && offsetof(tBeamRun, lStepB) == 24 && offsetof(tBeamRun, uwCount) == 28 && offsetof(tBeamRun, uwGroup) == 30 && offsetof(tBeamRun, uwStride) == 32 && offsetof(tBeamRun, uwPark) == 34, "beamwrite.s: BR_*");
+#define BEAM_PARK_LEFT_HP (BEAM_HP_MIN | 1)   // (lines 86-88 at a crossing: the first chain parked at the left border's start, x -29..-5, not in the blank: SPEC 14.25)
+// (world 4, SPEC 14.25: a pair run whose lines' chains are a fixed number of bytes apart takes the stride loop, no offset read a line: worked out once a list)
+static UWORD s_pBeamStride[2][12];
+static UBYTE s_pBeamStrideDone[2];
 void beamPairAsm(AGK_REG(tBeamRun *pRun, "a0"));   // (src/beamwrite.s)
 void beamSoloAsm(AGK_REG(tBeamRun *pRun, "a0"));
+void beamCrossAsm(AGK_REG(tBeamRun *pRun, "a0"));
+void beamPairStrideAsm(AGK_REG(tBeamRun *pRun, "a0"));   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
 
 // The night's tables: three stops (sky top, mid, H) over the sky, H to V over the haze (AGA: the 24-bit ramp, split high / low as world 3's)
 __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
@@ -912,13 +926,17 @@ __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
 			else { pHaze[i - W3_SKY_LINES] = uwHi; pHazeLo[i - W3_SKY_LINES] = uwLo; }
 		}
 	}
-	// the tables: [0] 3 planes, [1] 3 planes before a switch, [2] 6 planes, [3] 6 planes before a switch, [4] [5] the same, world 4's narrow chain (SPEC 14.19)
+	// the tables: [0] 3 planes, [1] 3 planes before a switch, [2] 6 planes, [3] 6 planes before a switch (World 3); world 4's park a chain the edges would clamp in the
+	// line's blank (SPEC 14.25): [4] [5] the narrow chain in 6 planes (SPEC 14.19), [6] [7] 3 planes, with world 4's later last byte on a line without a switch
 	logicBeamStartTab(BEAM_CH_HALF3, BEAM_HP_MAX, s_pBeamTab[0]);
 	logicBeamStartTab(BEAM_CH_HALF3, BEAM_HP_SWITCH, s_pBeamTab[1]);
 	logicBeamStartTab(BEAM_CH_HALF6, BEAM_HP_MAX, s_pBeamTab[2]);
 	logicBeamStartTab(BEAM_CH_HALF6, BEAM_HP_SWITCH, s_pBeamTab[3]);
-	logicBeamStartTab(BEAM_CH_HALF6N, BEAM_HP_MAX, s_pBeamTab[4]);
-	logicBeamStartTab(BEAM_CH_HALF6N, BEAM_HP_SWITCH, s_pBeamTab[5]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_MAX_W4, s_pBeamTab[4]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_SWITCH, s_pBeamTab[5]);
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_MAX_W4, s_pBeamTab[6]);
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_SWITCH, s_pBeamTab[7]);
+	logicBeamStartTab(BEAM_CH_HALF6N, BEAM_HP_MAX, s_pBeamTab[8]);   // [8] world 4's line 88: clamped, not parked (beamTabOf)
 }
 
 // The beams' lines, per world (before its lists are written): World 3's night, A lines 24-123 and B 24-110, 5-entry chains; world 4, each beam down to its
@@ -927,14 +945,15 @@ __attribute__((noinline, optimize("Os"))) static void beamGeom(UBYTE isW4) {
 	for(UBYTE s = 0; s < BEAM_N; ++s) {
 		UBYTE ubBase = isW4 ? logicW4BeamBase(s) : (UBYTE)(BEAM_TOP + (s ? BEAM_B_LINES : BEAM_A_LINES) - 1);
 		s_sBeam[s].yBase = ubBase;
-		s_sBeam[s].lines = (UBYTE)(ubBase - BEAM_TOP + 1);
+		s_sBeam[s].lines = (UBYTE)(ubBase - BEAM_TOP - (isW4 ? BEAM_FIRST_W4 : 0) + 1);
 	}
-	const UBYTE a = s_sBeam[0].lines, b = s_sBeam[1].lines;
+	s_ubBeamFirst = isW4 ? BEAM_FIRST_W4 : 0;
+	const UBYTE a = (UBYTE)(s_sBeam[0].lines + s_ubBeamFirst), b = (UBYTE)(s_sBeam[1].lines + s_ubBeamFirst);   // (ends, from BEAM_TOP)
 	s_ubBeamPair = a < b ? a : b;
 	s_ubBeamAll = a < b ? b : a;
 	s_ubBeamSolo = b > a;
 	s_ubBeamNarrow = isW4;
-	if(logicBeamCopEntries(a, b, isW4) > BEAM_COP) agkPrint("AGK ERR beam chains over the list's reservation\n");   // (unit-tested: world 4's 916, World 3's 935)
+	if(logicBeamCopEntries(a, b, isW4) - 10 * s_ubBeamFirst > BEAM_COP) agkPrint("AGK ERR beam chains over the list's reservation\n");   // (unit-tested: world 4's 916, World 3's 935)
 	for(UWORD i = 0; i < BEAM_LINES_MAX; ++i) s_pBeamMax[i] = BEAM_HP_MAX;
 	// the plane switches' lines (85 and 87, and world 4's 129: the strip's pointers): their MOVEs wait after the chains, which end before the switch's WAIT
 	const tBandLayout *pLay = logicBands(isW4 ? W4_WORLD : W3_WORLD);
@@ -943,7 +962,7 @@ __attribute__((noinline, optimize("Os"))) static void beamGeom(UBYTE isW4) {
 	if(pLay->b[BK_GROUND].y - 1 - BEAM_TOP < s_ubBeamAll) s_pBeamMax[pLay->b[BK_GROUND].y - 1 - BEAM_TOP] = BEAM_HP_SWITCH;
 	// the runs: line stretches that share a table and the number of beams
 	s_ubBeamRuns = 0;
-	for(UWORD i = 0; i < s_ubBeamAll; ++i) {
+	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		UBYTE ubTab = beamTabOf(i);
 		UBYTE isPair = i < s_ubBeamPair;
 		tBeamRunDef *pR = s_ubBeamRuns ? &s_pBeamRuns[s_ubBeamRuns - 1] : 0;
@@ -963,20 +982,21 @@ static void beamTints(const UWORD *pGrad, UWORD uwCore, UWORD uwHalo) {
 	for(UBYTE i = 0; i < s_ubBeamAll; ++i) s_pBeamBgLine[i] = i < W3_SKY_LINES ? pGrad[i] : pGrad[W3_SKY_LINES + i];   // (the haze's lines follow the sky's low words: pGrad + 2 * W3_SKY_LINES)
 	const UWORD *pFrom = s_pBeamBgLine;
 	if(s_ubBeamNarrow) { logicBeamSmoothBg(s_pBeamBgLine, s_ubBeamAll, pSmooth); pFrom = pSmooth; }   // (world 4: no stripes from the OCS line dither, SPEC 14.19)
-	logicBeamTints(pFrom, uwCore, uwHalo, s_ubBeamAll, s_ubBeamNarrow ? s_ubBeamPair : BEAM_A_LINES, &s_pBeamHalo[0][0], &s_pBeamCore[0][0]);
+	if(s_ubBeamNarrow) logicBeamTintsFade(pFrom + s_ubBeamFirst, uwCore, uwHalo, (UBYTE)(s_ubBeamAll - s_ubBeamFirst), BEAM_FADE_W4, &s_pBeamHalo[0][s_ubBeamFirst], &s_pBeamCore[0][s_ubBeamFirst]);   // (world 4: the tip dissolves into the sky, SPEC 14.25)
+	else logicBeamTints(pFrom, uwCore, uwHalo, s_ubBeamAll, BEAM_A_LINES, &s_pBeamHalo[0][0], &s_pBeamCore[0][0]);
 }
 
 // The chains of line y in a list being written (after the line's gradient MOVE): one per beam on the line, five entries each
 static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 	UWORD i = (UWORD)(y - BEAM_TOP);
-	if(i >= s_ubBeamAll) return;
+	if(i < s_ubBeamFirst || i >= s_ubBeamAll) return;
 	const UWORD uwBg = beamBg(i);
 	const UBYTE isOn = s_ubBeamMode == BM_COPPER;   // (the colours of the moment: no second pass over the list after it is written)
 	const UWORD uwH = isOn ? s_pBeamHalo[s_ubBeamLockState][i] : uwBg, uwC = isOn ? s_pBeamCore[s_ubBeamLockState][i] : uwBg;
 	const UBYTE isPair = i < s_ubBeamPair, isN = beamIsNarrow(i);
 	s_pBeamOff[ubBfr][i] = (UWORD)(pW->uwPos * sizeof(tCopCmd));
 	for(UBYTE g = 0; g < (isPair ? 2 : 1); ++g) {
-		const UBYTE isHid = logicBeamGroupHidden(s_ubBeamHide, g, isPair, s_ubBeamSolo);
+		const UBYTE isHid = (!s_ubBeamNarrow || beamW4Clamped(i)) && logicBeamGroupHidden(s_ubBeamHide, g, isPair, s_ubBeamSolo);   // (world 4: a hidden beam's chain is parked in the blank but on line 88, SPEC 14.25)
 		agkCopWait(pW, y, BEAM_HP_MAX);
 		if(!isN) agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwH);
 		agkCopMove(pW, &g_pCustom->color[0], isHid ? uwBg : uwC);
@@ -993,19 +1013,34 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 __attribute__((noinline)) static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
 	const UBYTE ubLock = s_ubBeamLockState, isOn = s_ubBeamMode == BM_COPPER;
 	// (world 4: a hidden beam's chain shows the line's own colour: which group that is, per kind of line, is worked out once, not per line)
-	const UBYTE hPair0 = logicBeamGroupHidden(s_ubBeamHide, 0, 1, s_ubBeamSolo), hPair1 = logicBeamGroupHidden(s_ubBeamHide, 1, 1, s_ubBeamSolo), hSolo = logicBeamGroupHidden(s_ubBeamHide, 0, 0, s_ubBeamSolo);
+	// (world 4: never: a hidden beam's chains are parked in the line's blank, where they draw nothing, SPEC 14.25)
+	const UBYTE ubHide = s_ubBeamNarrow ? 0 : s_ubBeamHide;
+	const UBYTE hPair0 = logicBeamGroupHidden(ubHide, 0, 1, s_ubBeamSolo), hPair1 = logicBeamGroupHidden(ubHide, 1, 1, s_ubBeamSolo), hSolo = logicBeamGroupHidden(ubHide, 0, 0, s_ubBeamSolo);
 	const UWORD *pBg = s_pBeamBgLine;
 	const UWORD *pH = isOn ? s_pBeamHalo[ubLock] : pBg, *pC = isOn ? s_pBeamCore[ubLock] : pBg;
 	const UWORD *pH0 = hPair0 ? pBg : pH, *pC0 = hPair0 ? pBg : pC, *pH1 = hPair1 ? pBg : pH, *pC1 = hPair1 ? pBg : pC, *pHs = hSolo ? pBg : pH, *pCs = hSolo ? pBg : pC;
 	const UWORD *pOff = s_pBeamOff[ubBfr];
 	const UWORD uwWide = s_ubBeamNarrow ? BEAM_SIX_AT : s_ubBeamAll;   // (the lines with 5-entry chains; world 4's below them have 3)
 	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwPairW = uwPair < uwWide ? uwPair : uwWide;
-	UWORD i = 0;
+	UWORD i = s_ubBeamFirst;
 	// (entry k's value is the word 2k + 1; a 5-entry chain's second group starts 10 words on, a 3-entry one's 6)
 	for(; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pH0[i]; p[5] = pC0[i]; p[7] = pH0[i]; p[9] = pBg[i]; p[13] = pH1[i]; p[15] = pC1[i]; p[17] = pH1[i]; p[19] = pBg[i]; }
 	for(; i < uwWide; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pHs[i]; p[5] = pCs[i]; p[7] = pHs[i]; p[9] = pBg[i]; }
 	for(; i < uwPair; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pC0[i]; p[5] = pBg[i]; p[9] = pC1[i]; p[11] = pBg[i]; }
 	for(; i < uwAll; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pCs[i]; p[5] = pBg[i]; }
+	if(s_ubBeamNarrow && s_ubBeamHide) {   // (world 4's lines after a switch are clamped, not parked: a hidden beam's chain there shows the line's own colour, as World 3's)
+		for(UWORD k = BEAM_SIX_AT - 2; k <= BEAM_SIX_AT && k < uwAll; ++k) {
+			if(!beamW4Clamped(k)) continue;
+			UWORD *p = (UWORD *)((UBYTE *)pList + pOff[k]);
+			const UBYTE isPair = k < uwPair, h0 = logicBeamGroupHidden(s_ubBeamHide, 0, isPair, s_ubBeamSolo), h1 = logicBeamGroupHidden(s_ubBeamHide, 1, 1, s_ubBeamSolo);
+			if(k >= uwWide) { p[3] = (h0 ? pBg : isPair ? pC0 : pCs)[k]; if(isPair) p[9] = (h1 ? pBg : pC1)[k]; }
+			else {
+				const UWORD *pa = h0 ? pBg : isPair ? pH0 : pHs, *pb = h0 ? pBg : isPair ? pC0 : pCs;
+				p[3] = pa[k]; p[5] = pb[k]; p[7] = pa[k];
+				if(isPair) { p[13] = (h1 ? pBg : pH1)[k]; p[15] = (h1 ? pBg : pC1)[k]; p[17] = (h1 ? pBg : pH1)[k]; }
+			}
+		}
+	}
 }
 
 // A beam's centre walk for the writer: its own, or the parked one when it is hidden (world 4, SPEC 14.13: at BEAM_PARK_X, upright, so the table clamps it right)
@@ -1021,6 +1056,18 @@ static void beamWalk(UBYTE b, LONG *pAcc, LONG *pStep, LONG *pBase) {
 	*pBase = (LONG)(pB->x0 + 2 - BEAM_PX_OFF) << 14;
 }
 
+// World 4 (SPEC 14.25): can the pair's chains collide on any pair line this picture? Not with a beam hidden (its chains are parked in the blank: the pair loop's
+// sort already puts them first), and not when the centres are a gap apart at both ends of the pair lines (their difference is linear in the line): most pictures
+// pay two compares, not the divides
+static UBYTE beamMayCross(LONG lAccA, LONG lStepA, LONG lAccB, LONG lStepB) {
+	if(!s_ubBeamNarrow || s_ubBeamHide) return 0;
+	const LONG lG = (LONG)BEAM_GAP_CELLS << 8;   // (1/256 cell, as logicBeamCross)
+	LONG lS = (WORD)((lStepA - lStepB) >> 8);
+	__asm__("muls.w %1,%0" : "+d"(lS) : "d"((WORD)(s_ubBeamPair - s_ubBeamFirst)));   // (16 x 16: one MULS, not the maths library)
+	const LONG l0 = (lAccA - lAccB) >> 8, l1 = l0 + lS;
+	return (UBYTE)(!((l0 >= lG && l1 >= lG) || (l0 <= -lG && l1 <= -lG)));
+}
+
 // The two beams' WAIT bytes into the back list, by the 68000 loops: the centre cell of each beam walks down its lines
 __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pList, UBYTE ubBfr) {
 	tBeamRun sRun;
@@ -1034,13 +1081,42 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 		if((WORD)(lTip >> 16) < BEAM_CELL_MIN || (WORD)(lTip >> 16) >= BEAM_CELL_MIN + BEAM_TAB_CELLS ||
 			(WORD)(lBase >> 16) < BEAM_CELL_MIN || (WORD)(lBase >> 16) >= BEAM_CELL_MIN + BEAM_TAB_CELLS) return;
 	}
+	// (world 4, SPEC 14.25: the pair lines where the two chains collide, for each chain width; there beam A is drawn alone, in front)
+	if(!s_pBeamStrideDone[ubBfr]) {   // (once a list: each pair run's stride, 0 where its chains are not evenly spaced)
+		s_pBeamStrideDone[ubBfr] = 1;
+		for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
+			const tBeamRunDef *pD = &s_pBeamRuns[r];
+			const UWORD *pO = &s_pBeamOff[ubBfr][pD->ubFirst];
+			UWORD uwS = (pD->ubCount > 1 && s_ubBeamNarrow && pD->isPair) ? (UWORD)(pO[1] - pO[0]) : 0;
+			for(UBYTE k = 1; k < pD->ubCount && uwS; ++k) if((UWORD)(pO[k] - pO[k - 1]) != uwS) uwS = 0;
+			s_pBeamStride[ubBfr][r] = uwS;
+		}
+	}
+	UBYTE ubF = 0, ubN = 0;   // (one stretch for both chain widths: the 6-plane gap, SPEC 14.25)
+	if(beamMayCross(sRun.lAccA, sRun.lStepA, sRun.lAccB, sRun.lStepB)) {   // (the walks start on the first beam line: the stretch is from there)
+		ubN = logicBeamCross(sRun.lAccA, sRun.lStepA, sRun.lAccB, sRun.lStepB, (UBYTE)(s_ubBeamPair - s_ubBeamFirst), BEAM_GAP_CELLS, &ubF);
+		ubF = (UBYTE)(ubF + s_ubBeamFirst);
+	}
 	for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
 		const tBeamRunDef *pD = &s_pBeamRuns[r];
 		sRun.pOff = &s_pBeamOff[ubBfr][pD->ubFirst];
 		sRun.pTab = s_pBeamTab[pD->ubTab] - BEAM_CELL_MIN;
 		sRun.uwCount = pD->ubCount;
 		sRun.uwGroup = pD->ubGroup;
-		if(pD->isPair) beamPairAsm(&sRun);
+		if(pD->isPair) {
+			UBYTE ubA = pD->ubFirst, ubE = (UBYTE)(pD->ubFirst + pD->ubCount);
+			UBYTE ubC0 = ubF < ubA ? ubA : ubF, ubC1 = (UBYTE)(ubF + ubN) > ubE ? ubE : (UBYTE)(ubF + ubN);
+			sRun.uwPark = beamW4Clamped(ubA) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP;   // (lines 86-88: parked in the left border, not the blank, SPEC 14.25)
+			if(!ubN || ubC1 <= ubC0) {
+				sRun.uwStride = s_pBeamStride[ubBfr][r];
+				if(sRun.uwStride) beamPairStrideAsm(&sRun); else beamPairAsm(&sRun);
+			}
+			else {   // (before the collision, the collision, after it: each loop moves both walks on)
+				if(ubC0 > ubA) { sRun.uwCount = (UWORD)(ubC0 - ubA); beamPairAsm(&sRun); sRun.pOff += ubC0 - ubA; }
+				sRun.uwCount = (UWORD)(ubC1 - ubC0); beamCrossAsm(&sRun); sRun.pOff += ubC1 - ubC0;
+				if(ubE > ubC1) { sRun.uwCount = (UWORD)(ubE - ubC1); beamPairAsm(&sRun); }
+			}
+		}
 		else if(!s_ubBeamSolo) beamSoloAsm(&sRun);
 		else {   // (world 4: the solo lines are beam B's: its walk goes in A's place for the loop)
 			LONG lA = sRun.lAccA, lS = sRun.lStepA;
@@ -1057,14 +1133,20 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChainC(tCopCmd *p
 	LONG pAcc[BEAM_N], pStep[BEAM_N], lBase;
 	beamWalk(0, &pAcc[0], &pStep[0], &lBase);
 	beamWalk(1, &pAcc[1], &pStep[1], &lBase);
-	for(UWORD i = 0; i < s_ubBeamAll; ++i) {
+	UBYTE ubF = 0, ubN = 0;
+	if(beamMayCross(pAcc[0], pStep[0], pAcc[1], pStep[1])) {
+		ubN = logicBeamCross(pAcc[0], pStep[0], pAcc[1], pStep[1], (UBYTE)(s_ubBeamPair - s_ubBeamFirst), BEAM_GAP_CELLS, &ubF);
+		ubF = (UBYTE)(ubF + s_ubBeamFirst);
+	}
+	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		const UBYTE *pTab = s_pBeamTab[beamTabOf(i)] - BEAM_CELL_MIN;
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
 		if(i < s_ubBeamPair) {
 			UBYTE ubA = pTab[(WORD)(pAcc[0] >> 16)], ubB = pTab[(WORD)(pAcc[1] >> 16)];
 			pAcc[0] += pStep[0];
 			pAcc[1] += pStep[1];
-			if(ubB < ubA) { UBYTE t = ubA; ubA = ubB; ubB = t; }
+			if(i >= ubF && i < ubF + ubN) { ubB = ubA == BEAM_HIDE_HP ? ubB : ubA; ubA = beamW4Clamped(i) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP; }   // (the collision: A alone, or B where A is parked; lines 86-88 park in the left border)
+			else if(ubB < ubA) { UBYTE t = ubA; ubA = ubB; ubB = t; }
 			p[1] = ubA;
 			p[beamGroupBytes(i) + 1] = ubB;
 		}
@@ -1080,13 +1162,13 @@ static void beamCheck(tCopCmd *pList, UBYTE ubBfr) {
 	static UBYTE pSaved[BEAM_LINES_MAX][2];
 	UWORD uwBad = 0;
 	beamWriteChain(pList, ubBfr);   // (the 68000 loops, then what they wrote is kept, the C ones write over it, and the two are compared)
-	for(UWORD i = 0; i < s_ubBeamAll; ++i) {
+	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
 		pSaved[i][0] = p[1];
 		pSaved[i][1] = p[beamGroupBytes(i) + 1];
 	}
 	beamWriteChainC(pList, ubBfr);
-	for(UWORD i = 0; i < s_ubBeamAll; ++i) {
+	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
 		if(pSaved[i][0] != p[1] || (i < s_ubBeamPair && pSaved[i][1] != p[beamGroupBytes(i) + 1])) ++uwBad;
 	}
@@ -1946,6 +2028,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		s_pBeamListOn[ubBfr] = isW3 && s_pBeamBig[ubBfr];   // (the beam level: chains, and the night's colours, in this list)
 		if(s_pBeamListOn[ubBfr]) s_ubBeamWarm = 12;
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;   // (cwBeamSpans wrote the colours of this generation)
+		s_pBeamStrideDone[ubBfr] = 0;   // (the runs' strides of the new list: beamWriteChain works them out)
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;

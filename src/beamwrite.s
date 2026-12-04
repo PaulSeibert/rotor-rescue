@@ -15,6 +15,8 @@
 ; Out: its accA, accB (the next line's), nothing else
 ; beamPairAsm: two beams on these lines; the one that is further left goes first (min / max a line: a crossing needs no state)
 ; beamSoloAsm: beam A alone
+; beamCrossAsm: world 4's pair lines where the two chains collide (SPEC 14.25): the first chain is parked in the line's blank (HIDE_HP), the second draws
+;   beam A (B where A's own byte is the parked one: A has left the window there)
 
 BR_LIST		equ	0		; UBYTE *: the copper list (chip)
 BR_OFF		equ	4		; const UWORD *: per line, the byte offset of its first chain in the list
@@ -25,10 +27,16 @@ BR_ACCB		equ	20
 BR_STEPB	equ	24
 BR_COUNT	equ	28		; UWORD: lines
 BR_GROUP	equ	30		; UWORD: bytes from a line's first chain to its second (20: 5 entries; 12: world 4's 3 in the 6-plane lines, SPEC 14.19)
+BR_STRIDE	equ	32		; UWORD: beamPairStrideAsm only: bytes from a line's first chain to the next line's (SPEC 14.25)
+BR_PARK		equ	34		; UWORD: beamCrossAsm only: the first chain's WAIT byte (HIDE_HP, or the left border's on lines 86-88)
 
 		section	.text,code
 		xdef	_beamPairAsm
 		xdef	_beamSoloAsm
+		xdef	_beamCrossAsm
+		xdef	_beamPairStrideAsm
+
+HIDE_HP		equ	$01		; BEAM_HIDE_HP (logic.h): a WAIT byte already passed when the copper meets it
 
 _beamPairAsm:
 		movem.l	d2-d7/a2-a4,-(sp)
@@ -85,4 +93,78 @@ _beamSoloAsm:
 		dbra	d7,.sloop
 .sdone:		move.l	d0,BR_ACCA(a3)
 		movem.l	(sp)+,d2-d7/a2-a3
+		rts
+
+_beamCrossAsm:
+		movem.l	d2-d7/a2-a4,-(sp)
+		movea.l	a0,a3
+		movea.w	BR_GROUP(a3),a4
+		movea.l	BR_LIST(a3),a0
+		movea.l	BR_OFF(a3),a1
+		movea.l	BR_TAB(a3),a2
+		move.l	BR_ACCA(a3),d0
+		move.l	BR_STEPA(a3),d1
+		move.l	BR_ACCB(a3),d2
+		move.l	BR_STEPB(a3),d3
+		move.w	BR_COUNT(a3),d7
+		move.w	BR_PARK(a3),d6		; the first chain's byte
+		subq.w	#1,d7
+		bmi.s	.cdone
+.cloop:		move.w	(a1)+,d4		; the line's chain
+		move.l	d0,d5
+		swap	d5
+		move.b	(a2,d5.w),d5		; beam A's start byte
+		cmpi.b	#HIDE_HP,d5
+		bne.s	.cown
+		move.l	d2,d5			; (A is parked there: B)
+		swap	d5
+		move.b	(a2,d5.w),d5
+.cown:		move.b	d6,1(a0,d4.w)		; the first chain: in the blank (or the left border)
+		add.w	a4,d4
+		move.b	d5,1(a0,d4.w)
+		add.l	d1,d0
+		add.l	d3,d2
+		dbra	d7,.cloop
+.cdone:		move.l	d0,BR_ACCA(a3)
+		move.l	d2,BR_ACCB(a3)
+		movem.l	(sp)+,d2-d7/a2-a4
+		rts
+
+; beamPairStrideAsm: beamPairAsm for a run whose lines' chains are BR_STRIDE bytes apart (world 4, SPEC 14.25): the first line's offset is read once, then a0
+; walks the list (no offset read and no index add a line: fewer bus accesses in the 6-plane lines)
+_beamPairStrideAsm:
+		movem.l	d2-d7/a2-a5,-(sp)
+		movea.l	a0,a3
+		movea.w	BR_GROUP(a3),a4
+		movea.w	BR_STRIDE(a3),a5
+		movea.l	BR_LIST(a3),a0
+		movea.l	BR_OFF(a3),a1
+		adda.w	(a1),a0
+		addq.l	#1,a0			; (the WAIT's HP byte)
+		movea.l	BR_TAB(a3),a2
+		move.l	BR_ACCA(a3),d0
+		move.l	BR_STEPA(a3),d1
+		move.l	BR_ACCB(a3),d2
+		move.l	BR_STEPB(a3),d3
+		move.w	BR_COUNT(a3),d7
+		subq.w	#1,d7
+		bmi.s	.tdone
+.tloop:		move.l	d0,d5
+		swap	d5
+		move.b	(a2,d5.w),d5		; beam A's start byte
+		move.l	d2,d6
+		swap	d6
+		move.b	(a2,d6.w),d6		; beam B's
+		cmp.b	d5,d6
+		bcc.s	.tord
+		exg	d5,d6
+.tord:		move.b	d5,(a0)			; the leftmost chain's WAIT byte
+		move.b	d6,(a0,a4.w)		; the second chain's
+		adda.w	a5,a0
+		add.l	d1,d0
+		add.l	d3,d2
+		dbra	d7,.tloop
+.tdone:		move.l	d0,BR_ACCA(a3)
+		move.l	d2,BR_ACCB(a3)
+		movem.l	(sp)+,d2-d7/a2-a5
 		rts
