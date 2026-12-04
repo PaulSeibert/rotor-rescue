@@ -7471,14 +7471,17 @@ static void testW4TellTable(void) {
 static void testW4BeamPlaceFollowsTheCamera(void) {
 	tBeam b[BEAM_SLOTS] = {{0, 123, BEAM_A_LINES, 0}, {0, 110, BEAM_B_LINES, 0}};
 	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) b[s].slope = logicBeamSlope(0, s);
-	// the start (camera 3256): both towers of the pair in view, x0 = tower x - camera
+	// the start (camera 3256): both towers of the pair in view, x0 = tower x - camera, moved along the lean from the baked lens to the beam's last line (SPEC 14.25)
 	CHECK(logicW4BeamPlace(3256, b) == 0);
-	CHECK(b[0].x0 == logicW4Tower(0)->x - 3256 && b[1].x0 == logicW4Tower(1)->x - 3256);
+	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) {
+		const tW4Tower *t = logicW4Tower(s);
+		CHECK(b[s].x0 == t->x - 3256 + (((t->bakedLens - b[s].yBase) * b[s].slope) >> 6));
+	}
 	// T2 alone, centred: slot 0 only
-	tBeam c[BEAM_SLOTS] = {{0, 123, BEAM_A_LINES, 0}, {0, 110, BEAM_B_LINES, 0}};
+	tBeam c[BEAM_SLOTS] = {{0, logicW4BeamBase(0), (uint8_t)(logicW4BeamBase(0) - BEAM_TOP + 1), 0}, {0, logicW4BeamBase(1), (uint8_t)(logicW4BeamBase(1) - BEAM_TOP + 1), 0}};
 	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) c[s].slope = logicBeamSlope(0, s);
-	CHECK(logicW4BeamPlace((int16_t)(logicW4Tower(2)->x - 160), c) == 2);   // slot 1 hidden (bit 1), slot 0 shown
-	CHECK(c[0].x0 == 160);
+	CHECK(logicW4BeamPlace((int16_t)(logicW4Tower(2)->x - 60), c) == 2);   // slot 1 hidden (bit 1), slot 0 shown (T2 at x 60, its 70-degree beam leaning into the window)
+	CHECK(c[0].x0 == 60 + (((logicW4Tower(2)->bakedLens - c[0].yBase) * c[0].slope) >> 6));
 	// the west end of the map: nothing in view, both hidden
 	CHECK(logicW4BeamPlace(0, c) == 3);
 }
@@ -7525,6 +7528,98 @@ static void testW4BeamGroupHidden(void) {
 	// solo lines of world 4 (beam B's alone below A's lens, SPEC 14.19): hidden when B is
 	CHECK(!logicBeamGroupHidden(0, 0, 0, 1) && !logicBeamGroupHidden(1, 0, 0, 1));
 	CHECK(logicBeamGroupHidden(2, 0, 0, 1) && logicBeamGroupHidden(3, 0, 0, 1));
+}
+
+
+// ---- SPEC 14.25: world 4's beam look: a chain the edges would clamp is parked in the blank; crossing beams draw A alone where their chains collide; the fade
+static void testW4BeamTabParksAtTheEdges(void) {
+	static uint8_t t[BEAM_TAB_CELLS], w[BEAM_TAB_CELLS];
+	static const uint8_t pHalf[3] = {BEAM_CH_HALF3, BEAM_CH_HALF6, BEAM_CH_HALF6N}, pMax[3] = {BEAM_HP_MAX_W4, BEAM_HP_SWITCH, BEAM_HP_MAX};
+	uint16_t uwHidL = 0, uwHidR = 0;
+	for(uint8_t h = 0; h < 3; ++h) for(uint8_t m = 0; m < 3; ++m) {
+		logicBeamStartTab(pHalf[h], pMax[m], t);
+		logicBeamStartTabW4(pHalf[h], pMax[m], w);
+		for(int cell = BEAM_CELL_MIN; cell < BEAM_CELL_MIN + BEAM_TAB_CELLS; ++cell) {
+			int16_t c = (int16_t)(BEAM_HP0 + 2 * cell), s = (int16_t)(c - pHalf[h]);
+			uint8_t got = w[cell - BEAM_CELL_MIN];
+			if(s < BEAM_HP_MIN || s > pMax[m] - 2 * pHalf[h]) {   // (the old table clamps it: world 4's parks it)
+				CHECK(got == BEAM_HIDE_HP);
+				if(s < BEAM_HP_MIN) ++uwHidL; else ++uwHidR;
+			}
+			else CHECK(got == t[cell - BEAM_CELL_MIN] && got == (uint8_t)(s | 1));   // (inside: the same byte as World 3's table)
+		}
+	}
+	CHECK(uwHidL > 0 && uwHidR > 0);
+	CHECK(BEAM_HIDE_HP < BEAM_HP_MIN && (BEAM_HIDE_HP & 1));   // (a WAIT byte before any chain: sorted first, run in the blank)
+	// world 4's last byte lets a chain end at the window's right edge and restore before the line's end (cc 0xE2)
+	CHECK(BEAM_HP_MAX_W4 > BEAM_HP_MAX && BEAM_HP_MAX_W4 + 2 + 4 <= 0xE2);
+	// the parked (hidden) beam lands in the blank too: its colours no longer matter
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_MAX_W4, w);
+	CHECK(w[((BEAM_PARK_X + 2 - BEAM_PX_OFF) >> 2) - BEAM_CELL_MIN] == BEAM_HIDE_HP);
+}
+
+static int beamCrossRef(int32_t a, int32_t sa, int32_t b, int32_t sb, int n, int gap, int *pFirst) {   // (the plain loop the divides replace)
+	int first = -1, cnt = 0;
+	for(int i = 0; i < n; ++i) {
+		int32_t d = ((a - b) >> 8) + i * ((sa - sb) >> 8);   // (1/256 cell, as the function rounds)
+		if(d > -(gap << 8) && d < (gap << 8)) { if(first < 0) first = i; ++cnt; }
+	}
+	*pFirst = first < 0 ? 0 : first;
+	return cnt;
+}
+
+static void testW4BeamCrossSpan(void) {
+	// two beams of the start's pair (A on T0 leaning right, B on T1 224 px east leaning left) cross: the colliding lines are one stretch around the crossing
+	for(int sa = BEAM_SLOPE_MIN; sa <= BEAM_SLOPE_MAX; sa += 17) for(int sb = BEAM_SLOPE_MIN; sb <= BEAM_SLOPE_MAX; sb += 23) for(int x = 8; x < 300; x += 37) {   // (x0 >= 0: logicBeamAcc0 shifts it left)
+		tBeam a = {(int16_t)x, 107, 84, (int16_t)sa}, b = {(int16_t)(x + 224), 107, 84, (int16_t)-sb};
+		for(int g = 0; g < 2; ++g) {
+			const uint8_t gap = g ? BEAM_GAP6N_CELLS : BEAM_GAP3_CELLS;
+			uint8_t first;
+			uint8_t n = logicBeamCross(logicBeamAcc0(&a), logicBeamAccStep(&a), logicBeamAcc0(&b), logicBeamAccStep(&b), 84, gap, &first);
+			int rf, rn = beamCrossRef(logicBeamAcc0(&a), logicBeamAccStep(&a), logicBeamAcc0(&b), logicBeamAccStep(&b), 84, gap, &rf);
+			CHECK(n == rn);
+			if(n) CHECK(first == rf && first + n <= 84);
+		}
+	}
+	// parallel beams far apart never collide; on top of each other they collide on every line; a run that starts inside the collision
+	tBeam a = {40, 107, 84, 60}, b = {200, 107, 84, 60};
+	uint8_t first = 99;
+	CHECK(logicBeamCross(logicBeamAcc0(&a), logicBeamAccStep(&a), logicBeamAcc0(&b), logicBeamAccStep(&b), 84, BEAM_GAP3_CELLS, &first) == 0 && first == 0);
+	b.x0 = 60;
+	CHECK(logicBeamCross(logicBeamAcc0(&a), logicBeamAccStep(&a), logicBeamAcc0(&b), logicBeamAccStep(&b), 84, BEAM_GAP3_CELLS, &first) == 84 && first == 0);
+	// the crossing in the middle (line 41 from the tip): the stretch is centred on it and as long as the gap allows (2 * 12 cells at 0.75 cells a line: 32 lines)
+	tBeam c = {100, 107, 84, 96}, d = {(int16_t)(100 + 2 * 42 * 96 / 64), 107, 84, -96};
+	uint8_t n = logicBeamCross(logicBeamAcc0(&c), logicBeamAccStep(&c), logicBeamAcc0(&d), logicBeamAccStep(&d), 84, BEAM_GAP3_CELLS, &first);
+	CHECK(n >= 31 && n <= 33 && first + n / 2 >= 39 && first + n / 2 <= 43);
+}
+
+static void testW4BeamPointsAtItsLamp(void) {
+	// the beam's axis, followed down past its last line to the baked lens, meets the tower's lens: within a pixel, at every angle of the sweep, for every tower
+	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
+		const tW4Tower *t = logicW4Tower(i);
+		for(uint16_t f = 0; f < 512; f += 7) {
+			tBeam b[BEAM_SLOTS] = {{0, logicW4BeamBase(0), (uint8_t)(logicW4BeamBase(0) - BEAM_TOP + 1), 0}, {0, logicW4BeamBase(1), (uint8_t)(logicW4BeamBase(1) - BEAM_TOP + 1), 0}};
+			for(uint8_t s = 0; s < BEAM_SLOTS; ++s) b[s].slope = logicBeamSlope(f, s);
+			const int16_t cam = (int16_t)(t->x - 160);
+			if(logicW4BeamPlace(cam, b) & (1 << t->slot)) continue;   // (hidden: its centre is outside the window at this angle)
+			const tBeam *p = &b[t->slot];
+			int32_t xAtLens = (int32_t)p->x0 * 64 - (int32_t)(t->bakedLens - p->yBase) * p->slope;   // (64ths of a pixel)
+			int32_t want = (int32_t)(t->x - cam) * 64;
+			CHECK(xAtLens - want < 64 && want - xAtLens < 64);
+		}
+	}
+}
+
+static void testW4BeamFadesToTheSky(void) {
+	// 0 at the tip (the beam's colour is the sky's there), rising, full from ubFade lines down
+	CHECK(logicBeamFade(0, 40) == 0 && logicBeamFade(40, 40) == 255 && logicBeamFade(83, 40) == 255);
+	for(uint8_t i = 1; i < 40; ++i) CHECK(logicBeamFade(i, 40) > logicBeamFade((uint8_t)(i - 1), 40));
+	uint16_t pBg[BEAM_LINES_MAX], pHalo[2][BEAM_LINES_MAX], pCore[2][BEAM_LINES_MAX];
+	for(int i = 0; i < BEAM_LINES_MAX; ++i) pBg[i] = 0x113;
+	logicBeamTintsFade(pBg, BEAM_CORE, BEAM_HALO, 87, 40, &pHalo[0][0], &pCore[0][0]);
+	CHECK(pCore[0][0] == 0x113 && pHalo[0][0] == 0x113 && pCore[1][0] == 0x113);   // (the tip is the sky: no cut under the HUD)
+	CHECK(pCore[0][86] == BEAM_CORE && pHalo[0][86] == BEAM_HALO && pCore[1][86] == BEAM_CORE_LOCK && pHalo[1][86] == BEAM_HALO_LOCK);
+	for(int i = 0; i < 87; ++i) CHECK(pCore[0][i] == logicBeamBlend12(0x113, BEAM_CORE, logicBeamFade((uint8_t)i, 40)));
 }
 
 static void w4Game(void);
@@ -8495,6 +8590,10 @@ int main(void) {
 	testW4BeamLensTable();
 	testW4BeamCopperFitsTheReservation();
 	testW4BeamSmoothTints();
+	testW4BeamTabParksAtTheEdges();
+	testW4BeamCrossSpan();
+	testW4BeamFadesToTheSky();
+	testW4BeamPointsAtItsLamp();
 	testW4FlashAtTheLock();
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();

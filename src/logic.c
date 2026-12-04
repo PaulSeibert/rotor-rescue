@@ -4421,6 +4421,62 @@ COLD void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 	}
 }
 
+// World 4's table (SPEC 14.25): a chain the clamps would move is parked in the blank instead
+COLD void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
+	for(int16_t i = 0; i < BEAM_TAB_CELLS; ++i) {
+		int16_t c = (int16_t)(BEAM_HP0 + 2 * (i + BEAM_CELL_MIN)), w = (int16_t)(c - ubHalf);
+		pTab[i] = (uint8_t)((w < BEAM_HP_MIN || w > ubMax - 2 * ubHalf) ? BEAM_HIDE_HP : (w | 1));
+	}
+}
+
+// The collision span of two straight walks (SPEC 14.25): the difference of the centres is linear in the line, d(i) = d0 + i * s (1/256 cell), so the lines
+// with |d(i)| < gap are one stretch found with two divides, not a loop. Only 16-bit DIVUs (no maths library in a per-picture path).
+static inline uint16_t beamDivu(uint32_t a, uint16_t b) {
+#if defined(__mc68000__)
+	__asm__("divu.w %1,%0" : "+d"(a) : "dmi"(b));
+	return (uint16_t)a;
+#else
+	return (uint16_t)(a / b);
+#endif
+}
+// the first i >= 0 with i * s > n (s > 0), capped at ubCount; n < 0 gives 0
+static uint8_t beamFirstAbove(int32_t n, uint16_t s, uint8_t ubCount) {
+	if(n < 0) return 0;
+	if((uint32_t)n >= (uint32_t)ubCount * s) return ubCount;
+	return (uint8_t)(beamDivu((uint32_t)n, s) + 1);
+}
+// the first i >= 0 with i * s >= n (s > 0), capped
+static uint8_t beamFirstAtLeast(int32_t n, uint16_t s, uint8_t ubCount) {
+	if(n <= 0) return 0;
+	if((uint32_t)n > (uint32_t)ubCount * s) return ubCount;
+	return (uint8_t)beamDivu((uint32_t)(n + s - 1), s);
+}
+__attribute__((noinline)) uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lStepB, uint8_t ubCount, uint8_t ubGap, uint8_t *pFirst) {
+	int32_t d0 = (lAccA - lAccB) >> 8, s = (lStepA - lStepB) >> 8, g = (int32_t)ubGap << 8;
+	*pFirst = 0;
+	if(!s) return (uint8_t)((d0 > -g && d0 < g) ? ubCount : 0);
+	if(s < 0) { s = -s; d0 = -d0; }   // (|d| is symmetric: a falling difference is a rising one of the opposite sign)
+	uint8_t lo = beamFirstAbove(-g - d0, (uint16_t)s, ubCount), hi = beamFirstAtLeast(g - d0, (uint16_t)s, ubCount);
+	if(hi <= lo) return 0;
+	*pFirst = lo;
+	return (uint8_t)(hi - lo);
+}
+
+COLD uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade) {
+	if(ubI >= ubFade) return 255;
+	return (uint8_t)beamDivu((uint32_t)ubI * 255u, ubFade);   // (one DIVU: lint keeps the maths library out)
+}
+
+COLD void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore) {
+	for(uint16_t i = 0; i < ubLines; ++i) {
+		uint8_t t = logicBeamFade((uint8_t)i, ubFade);
+		pHalo[i] = logicBeamBlend12(pBg[i], uwHalo, t);
+		pCore[i] = logicBeamBlend12(pBg[i], uwCore, t);
+		pHalo[BEAM_LINES_MAX + i] = logicBeamBlend12(pBg[i], BEAM_HALO_LOCK, t);
+		pCore[BEAM_LINES_MAX + i] = logicBeamBlend12(pBg[i], BEAM_CORE_LOCK, t);
+	}
+}
+
 // World 4 M10's towers (SPEC 14.13): world x of the beam's base, the map's building it stands on (g_pW4M10Buildings), the beam slot. The start's pair
 // (T0 on the 88 px tower beside the pad, T1 at the east end of the pad's building: A leans right, B leans left, crossing over the start), then T2 mid-map.
 // The lens line (SPEC 14.19): the head art's lens row (W4_HEAD_LENS_ROW) on a head on the 30 px base on the roof for T0 (roof 148: lens 107); T2's roof is at 152 and
@@ -4465,7 +4521,7 @@ COLD uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame) {
 
 COLD uint8_t logicW4TowerCount(void) { return 3; }
 COLD const tW4Tower *logicW4Tower(uint8_t i) { return &g_pW4M10Towers[i]; }
-COLD uint8_t logicW4BeamBase(uint8_t ubSlot) { return g_pW4M10Towers[ubSlot].lens; }   // (towers 0 and 1 are slots 0 and 1: testW4TowersTable)
+COLD uint8_t logicW4BeamBase(uint8_t ubSlot) { return W4_BEAM_LENS ? g_pW4M10Towers[ubSlot].bakedLens : g_pW4M10Towers[ubSlot].lens; }   // (W4_BEAM_LENS: the baked lens, slot A on T0's)   // (towers 0 and 1 are slots 0 and 1: testW4TowersTable)
 
 // Each picture in world 4: which tower each beam stands on, and which beams are hidden. 16-bit maths only (the sweep's slope is already in pBeam).
 __attribute__((noinline)) uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam) {
@@ -4476,7 +4532,8 @@ __attribute__((noinline)) uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam) {
 		int16_t wX0 = 0;
 		for(uint8_t i = 0; i < 3; ++i) {
 			if(g_pW4M10Towers[i].slot != s) continue;
-			int16_t x0 = (int16_t)(g_pW4M10Towers[i].x - wCam);
+			// (SPEC 14.25: the beam's axis runs through the baked lens below its last line: x0 is where it crosses that line)
+			int16_t x0 = (int16_t)(g_pW4M10Towers[i].x - wCam + (int16_t)(((int16_t)(g_pW4M10Towers[i].bakedLens - (int16_t)b->yBase) * b->slope) >> 6));
 			int16_t wMid = (int16_t)(x0 + (int16_t)(((int16_t)(b->lines >> 1) * b->slope) >> 6));   // (the centre: the axis at half its length)
 			if(wMid < -BEAM_HIDE_MARGIN || wMid >= SCREEN_W + BEAM_HIDE_MARGIN) continue;
 			int16_t wD = (int16_t)(wMid - SCREEN_W / 2);

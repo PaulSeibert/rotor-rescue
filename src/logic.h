@@ -1147,8 +1147,18 @@ typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 #define BEAM_B_LINES 87        // the second tower's beam (lines 24-110 have both, 111-123 only beam A)
 #define BEAM_TOP PLAY_TOP      // a beam's tip line: both beams' first line (World 3 and world 4)
 #define BEAM_SIX_AT 64         // the first line index (from BEAM_TOP) with 6 planes: line 88, the far skyline
+// W4_BEAM_LENS 1 runs world 4's beams down to their baked lenses (SPEC 14.25: A to line 138, B to 160): measured too heavy for the A500's limits, so it is OFF; the
+// switch keeps the build Paul can look at (the arrays and the copper reservation grow with it)
+#ifndef W4_BEAM_LENS
+#define W4_BEAM_LENS 0
+#endif
+#if W4_BEAM_LENS
+#define BEAM_LINES_MAX 137     // world 4's B from line 24 to its baked lens, 160
+#define BEAM_COP_RESERVE 1012  // world 4's chains to the baked lenses: 64 x 10 + 51 x 6 + 22 x 3 (World 3's 935 fit in it)
+#else
 #define BEAM_LINES_MAX BEAM_A_LINES   // the longest beam of either world (World 3's A, 100 lines; world 4's are 84 and 87, SPEC 14.19): the writer's arrays are this long
 #define BEAM_COP_RESERVE (5 * (BEAM_A_LINES + BEAM_B_LINES))   // 935: the entries a beam list is made bigger by (World 3's 187 chains of 5)
+#endif
 #define BEAM_Q3 8              // px a chained MOVE lasts, 3 bitplanes (the copper's pace: 4 colour clocks)
 #define BEAM_Q6 16             // ...6 bitplanes (8 colour clocks)
 #define BEAM_CH_HALF3 (3 * BEAM_Q3 / 4)   // half the chain's three slots in WAIT bytes (2 px each)
@@ -1177,8 +1187,8 @@ uint16_t logicBeamCopEntries(uint8_t ubLinesA, uint8_t ubLinesB, uint8_t isNarro
 uint16_t logicBeamBlend12(uint16_t uwA, uint16_t uwB, uint8_t ubT);     // A toward B, ubT 0..255 (12-bit colours)
 uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines);                // 255 at the base, 96 at the tip
 // The centre walks down the beam as a 16.16 number of 4 px cells (x0 and the lean folded in, so a line is one add and a swap)
-static inline int32_t logicBeamAcc0(const tBeam *b) { return ((int32_t)(b->x0 + 2 - BEAM_PX_OFF) << 14) + ((int32_t)((int16_t)(b->lines - 1) * b->slope) << 8); }
-static inline int32_t logicBeamAccStep(const tBeam *b) { return -((int32_t)b->slope << 8); }
+static inline int32_t logicBeamAcc0(const tBeam *b) { return (int32_t)(b->x0 + 2 - BEAM_PX_OFF) * 16384 + (int32_t)((int16_t)(b->lines - 1) * b->slope) * 256; }   // (multiplies, not shifts: defined for a negative x0 or lean; the compiler shifts)
+static inline int32_t logicBeamAccStep(const tBeam *b) { return -((int32_t)b->slope * 256); }
 
 // The chain's first WAIT byte for a beam centred at c: the chain is 2 * half bytes long (its three slots), inside the window and
 // finished before the line's last byte
@@ -1191,6 +1201,24 @@ static inline int16_t logicBeamChainStart(int16_t c, int16_t half, int16_t max) 
 // The writer's table (68000 loop in beamwrite.s): index = a beam's centre cell - BEAM_CELL_MIN, entry = the WAIT's HP byte with bit 0 set.
 // The clamps are in the table, so the loop has none.
 void logicBeamStartTab(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
+// ---- World 4's beam look (SPEC 14.25) ----
+// A chain parked in the line's horizontal blank: its WAIT byte is HP 0 (bit 0 set), already passed when the copper reaches it, so its MOVEs run right after the
+// line's own sky MOVE, before the window's left border shows (predicted: done by cc 0x1E on OCS, 0x2A on AGA; the left border shows from about 0x2E: SPEC 14.25): it draws nothing.
+#define BEAM_HIDE_HP 0x01
+#define BEAM_HP_MAX_W4 0xDC    // world 4's last byte on a line without a plane switch: a chain starting at max - 2 * half still restores the sky before the line ends (cc 0xE2)
+#define BEAM_GAP3_CELLS 12     // 4 px cells: two chains on a 3-plane line closer than this cannot both land (the second starts 6 MOVE slots, 48 px, after the first: SPEC 14.12)
+#define BEAM_GAP6N_CELLS 16    // ...on a 6-plane line with world 4's narrow chains (4 slots of 16 px: 64 px)
+// World 4's writer table: as logicBeamStartTab, but a chain the window's edges would clamp is parked in the blank (BEAM_HIDE_HP): a beam leaves through the edge
+// instead of piling up against it.
+void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab);
+// The pair lines where the two beams' chains collide (centre cells closer than ubGap): the beams' walks are lAccA / lAccB at the run's first line and step by
+// lStepA / lStepB (16.16 cells). Returns how many lines from *pFirst (0..ubCount) collide; there the writer draws beam A alone (A crosses in front, SPEC 14.25).
+uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAccB, int32_t lStepB, uint8_t ubCount, uint8_t ubGap, uint8_t *pFirst);
+// World 4's falloff along a beam: 0 at the tip line, rising to full over ubFade lines (ubI = the line from the tip), full below: the beam dissolves into the
+// sky before the HUD instead of being cut by it. The tints of world 4 use it in place of logicBeamFalloff.
+uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade);
+#define BEAM_FADE_W4 40        // lines from the tip over which a world 4 beam rises from the sky to its full colour (SPEC 14.25)
+void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore);
 
 // ---- World 4 mission 10: the beams stand on the map's towers (SPEC 14.13) ----
 // A tower is a world x on a building of the map and the beam slot it lights: slot 0 is beam A (leans right), slot 1 is beam B (leans left). A slot
@@ -1217,7 +1245,8 @@ const tW4Tell *logicW4Tell(uint8_t i);
 uint8_t logicW4TellTile(int16_t col, uint8_t isLit);   // the tile to show in strip column col: a tower's plain tile, or its tell tile while lit; 0xFF where no tower stands
 uint8_t logicW4Flame(uint16_t uwFrame);      // the burning penthouse's frame (2 or 3), the flames' two drawings alternating every 7 pictures (SPEC 14.23)
 uint8_t logicW4SplashFrame(uint8_t ubTimer, uint16_t uwFrame);   // the splash's frame (0-2): the touch's three, 6 pictures each, then 1 and 2 every 8 while the skids stay wet
-// Sets x0 (tower x - camera) of each slot's beam whose tower is in view, leaving the slope; returns the hidden slots as a bit mask (bit b = beam b).
+// Sets x0 of each slot's beam whose tower is in view, leaving the slope: where the axis through the tower's baked lens (tower x - camera on line bakedLens) crosses the
+// beam's last line (SPEC 14.25: the beam points at its lamp); returns the hidden slots as a bit mask (bit b = beam b).
 uint8_t logicW4BeamPlace(int16_t wCam, tBeam *pBeam);
 // Is a chain of this group on a line to be drawn in the line's own colour? Pair lines have two chains, sorted left to right by the writer, so a parked one
 // is the second; solo lines follow the longer beam, ubSolo (World 3: A; world 4: B, SPEC 14.19).
