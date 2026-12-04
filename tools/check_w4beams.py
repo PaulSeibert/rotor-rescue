@@ -113,7 +113,7 @@ def load_towers():
     """g_pW4M10Towers of src/logic.c: (world x, building, slot, lens line)."""
     src = open(os.path.join(root, "src", "logic.c"), encoding="utf8").read()
     m = re.search(r"g_pW4M10Towers\[\d+\] = \{(.*?)\};", src, re.S)
-    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+)\}", m.group(1))]
+    return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+)(?:, \d+)?\}", m.group(1))]   # (x, building, slot, beam END line; a fifth number is the baked lens, SPEC 14.23)
 
 
 TOWERS = load_towers()
