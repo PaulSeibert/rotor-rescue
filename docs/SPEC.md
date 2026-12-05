@@ -1901,6 +1901,42 @@ The look to meet is a hand-made Amiga horizon: smooth banding whose edges are di
 **Proof (red first):** `tests/unit` `testW4BeamTabParksAtTheEdges`, `testW4BeamCrossSpan` (against the plain loop on a sweep of angles and bases), `testW4BeamFadesToTheSky`, `testW4BeamPointsAtItsLamp` (the axis meets the baked lens within a pixel at every angle; did not compile before the new functions); `tools/check_w4beams.py` ports the parked chains (and the A1200's 12-bit line), the cross rule, world 4's last byte, the fade and the aim, and stays exact on four profiles (red on the 6c3 pictures); the scenarios' goldens show the X, the edges and the fade.
 **Not here:** a wider merged chain at the crossing (it needs per-line colour writes); the lamp glow sprites (channels 4-5, STYLE-world4: set dressing, a later art job); the A1200 edge fix (14.11 point 6).
 
+### 14.26 Measured (v1.62; vAmiga, the gated build, head 52e6223 on main 63046a2; nothing here is WinUAE or real hardware)
+- **Paul played PLAYTEST-w4look and accepted the look** (default build; the beams do not run to the lamps, `W4_BEAM_LENS` stays 0).
+- **Gate (one profile a call under flock):**
+  - **a500 69/70.** The one failure is `preview` stalling at 0.0 s on the boot snapshot. `world2` passed with a build, 283.7 s.
+  - **a500-ks31 70/70.**
+  - **a500-aros 69/70.** The one failure is `world2` stalling at 0.0 s, as on main's builds (14.24).
+  - **a1200 70/70.**
+  - Build 0 errors, lint clean, unit 1/1.
+  - `world2` run alone with `--no-build` stalls at 0.0 s on every profile, also with an unchanged build: the boot-snapshot stall of 14.18 and 14.24, a harness effect. With a build it passes on a500, and it passes inside the full gates of a500-ks31 and a1200.
+- **The checker:** `tools/check_w4beams.py` passes on all four profiles: a500 96 checks, ks31 141, aros 96, a1200 141.
+- **Goldens:** recorded in one all-profile call (28 of 28). The w4lock flight was then fixed and w4lock re-recorded on four profiles.
+- **Two defects found by measuring, after 14.25:**
+  1. **The visible beam lost lines 86-88 when the other beam hid.** The colour patch for the clamped lines took its colours from pointers already switched to the sky by world 4's parked-first rule. `check_w4beams` caught it in leave1, fly2 and east2 on every profile (a 3-line gap where the beam crosses the top of the skyline). Fix: those lines use the beam's own colours. Only those four shots' goldens changed.
+  2. **On the A1200, two chains parked in one line's blank can show in the window's first 8-40 px.** The line's four 24-bit sky MOVEs come first. This happens when one beam hides and the other's line is off the left edge (leave1, lines 72 and 89). OCS keeps it in the border. Documented with 14.11 point 6: the checker does not judge the first 48 px of such a line on the A1200 only, and a mutant with the old hidden-colour rule still fails 8 checks there.
+- **Flights:**
+  - `w4lock` drops 15 frames back into the sweep after the lock: the beams start on line 36, and the climb had left the chopper above them.
+  - `w4beams` climbs above the beams before the stipple, off and back pictures: the aimed beams caught the hover point again, and a lock in stipple mode dropped a frame.
+- **Frame load, worst single picture, a500 / a500-ks31 / a500-aros / a1200 (main 63046a2 in brackets, 14.24):**
+  - `w4beams` (limit 94): 89 / 89 / 66 / 36 (90 / 90 / 70 / 42)
+  - `w4people` (limit 87): 86 / 86 / 64 / 36 (87 / 87 / 66 / 35)
+  - `w4lock` (limit 94): 77 / 76 / 60 / 29 (74 / 74 / 59 / 28)
+  - `w4nest` (limit 94): 88 / 91 / 69 / 33 (89 / 92 / 69 / 32)
+  - `w4radar` (limit 90): 81 / 85 / 64 / 35 (83 / 87 / 65 / 35)
+  - `w4towers`: 77 / 76 / 60 / 28
+  - `w4bake`: 81 / 85 / 63 / 34
+  - `w2frtr` (limit 98): 98 / 98 / 88 / 52
+  - aros `bootvbl`: 2,132 of 2,300.
+  - **No limit moved.** The `w2frtr` 99 of one a500-ks31 gate run was not the branch: an A/B on the same host gave 98 for this branch and 98 for main 63046a2.
+- **What the look costs and what paid for it:**
+  - The cross-and-park writer costs about +4 points in steady pictures where the beams converge. The cost is C work (the collision stretch and the run splits), not the 68000 loops: the profiler gives pair+cross 15.5 % against pair alone 15.7 %.
+  - Paid back by: the beam starting on line 36 (12 faded pair lines fewer for the writer), the inline collision function, and the stride pair loop.
+  - Executable: 331,488 B (main 328,284 B).
+- **Copper:** world 4's beam list is OCS 1,280 of 1,596 and AGA 1,982 of 2,275 (649 chain entries; was 769).
+- **The beams to the lamps (`W4_BEAM_LENS 1`):** measured +10 to +14 points on the A500 (w4people 97, w4beams 101 with dropped frames), off. A generated, unrolled writer is estimated at -27 % per pair line and -46 % per solo line, which would bring it to about +3 to +6. That still needs a w4people limit of about 90-92. Not built.
+- **Not proven here (Prove It, Paul on WinUAE PLAYTEST-w4look):** the parked chains stay out of a real display's left overscan; 50 FPS with the host idle; the A1200 picture.
+
 ## Open questions for Paul
 
 (Numbers are kept from before. Questions 2, 4, 5 and 7 are decided, decided by Paul, 2026-11-11: see v1.2.)
@@ -1977,4 +2013,4 @@ The look to meet is a hand-made Amiga horizon: smooth banding whose edges are di
 | v1.59 | 2026-12-02 | World 4 mission 10: the radar for the 3,584 px map, the landing and home prompts, the home pad's marker, the burning penthouse's flicker and the sound check (pilot job 6d, branch `w4-m10-radar`, section 14.19; v1.58 is job 6f's): baseline, stop rule and predicted frame cost before the code |
 | v1.60 | 2026-12-02 | World 4 mission 10: the beams' look on WinUAE and the lens (pilot job 6f, branch `w4-m10-beamfix`, section 14.21): Paul's WinUAE pictures match the engine's model pixel for pixel (not a WinUAE timing difference; the FPS was the host's load); the beam narrows to a 16 px core in the 6-plane lines, its colours come from a smoothed sky (no stripes), each beam ends on its tower's lens (lens lines in `g_pW4M10Towers`: A 24-107, B 24-110 on a 93 px mast at T1; a lens at 159 measured +7 points a picture), the chopper flashes 55 % toward white for 40 frames at a lock (CPU colour writes in the vertical blank, no copper); copper 769 of the 935 reserved; World 3's beam level unchanged |
 | v1.61 | 2026-12-02 | World 4 mission 10: the baked art goes in (pilot job 6c3, branch `w4-m10-bake`, section 14.21; v1.58 is job 6f's, v1.59 job 6d's): the converter bakes by default, the dock crane, the three towers and the hangar door are strip tiles, the crane and tower BOBs and `Ctrl+L, W, T` are removed, the crane at x 976 with the nest on its deck (top 123), T2 at x 2168, a lens table (138 / 160 / 142), the tell as a tile swap, the burning penthouse alternates its two flame frames every 7 frames, the 16 x 16 splash is drawn while the skids are wet; baseline, stop rule and predicted frame cost before any code |
-| v1.62 | 2026-12-03 | World 4 mission 10: the beams against the approved look (pilot job 6g, branch `w4-m10-beamlook`, section 14.25): crossing beams stay an X (beam A drawn alone where the chains collide, the other chain parked in the line's horizontal blank), a beam leaves through the window's edges instead of piling up against them, the tip fades into the sky over 40 lines, the beam's axis points at its tower's baked lens; the beam to the baked lens built behind `W4_BEAM_LENS` (off) and measured |
+| v1.62 | 2026-12-03 | World 4 mission 10: the beams against the approved look (pilot job 6g, branch `w4-m10-beamlook`, section 14.25): crossing beams stay an X (beam A drawn alone where the chains collide, the other chain parked in the line's horizontal blank), a beam leaves through the window's edges instead of piling up against them, the tip fades into the sky over 40 lines, the beam's axis points at its tower's baked lens; the beam to the baked lens built behind `W4_BEAM_LENS` (off) and measured; 14.26 measured: gate a500 69/70, ks31 70/70, aros 69/70, a1200 70/70 (the failures are boot-snapshot stalls), w4people 86 of 87, the lines 86-88 colour fix and the A1200 double-park guard |
