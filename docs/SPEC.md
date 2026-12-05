@@ -1937,6 +1937,60 @@ The look to meet is a hand-made Amiga horizon: smooth banding whose edges are di
 - **The beams to the lamps (`W4_BEAM_LENS 1`):** measured +10 to +14 points on the A500 (w4people 97, w4beams 101 with dropped frames), off. A generated, unrolled writer is estimated at -27 % per pair line and -46 % per solo line, which would bring it to about +3 to +6. That still needs a w4people limit of about 90-92. Not built.
 - **Not proven here (Prove It, Paul on WinUAE PLAYTEST-w4look):** the parked chains stay out of a real display's left overscan; 50 FPS with the host idle; the A1200 picture.
 
+### 14.27 Mission 10's card text, its map card, and the fairness review (v1.63; pilot job 6e, branch `w4-m10-card`, off main bf47304)
+
+**What this is:** the card before mission 10 still said "WORLD 4: THE TERRAIN STRIP" and "THE TERRAIN ONLY: NO ENEMIES YET", over a map that drew land, one pad and the chopper. The mission is built now (people 14.15, lit gauntlet 14.17, radar and hints 14.19, baked art 14.23, beams 14.25). This section gives the card its words and its map, and records a fairness review of the mission's rules with the cheap fixes. Written before the code; the measured half is 14.28.
+
+**1. The card (World 3's and World 2's pattern: line 0 the mission, line 1 its name, the strip map, then two lines of brief; the card is 40 columns, a brief line at most 33).**
+
+| line | text |
+|---|---|
+| 0 | `MISSION 10` |
+| 1 | `NIGHT DOCKS` |
+| (map) | the strip map, below |
+| 2 | `64 HELD IN 4 PENTHOUSES` |
+| 3 (the brief) | `THREE SEARCHLIGHTS AND AN AA NEST` (33) |
+
+- The words are ours, honest about what is out there (World 2's rule, 2026-11-17: "the card must be honest"): three searchlight towers (T0, T1 and T2), one AA nest on the dock's quay roof. No count of beams: two are lit at a time. `logicBrief` returns the brief; `logicW4CardName` and `logicW4CardHeld` return lines 1 and 2, so the unit test holds them. Every letter is in the HUD font. M11 and M12 are not built: they keep showing mission 10's card until their jobs.
+- Typing cost: 6 letters more than before on lines 2-3; the card's typing budget is per picture (`MSG_TYPE_PER_FRAME`), so no picture gets heavier.
+
+**2. The map card (`routeMap3`, world 4; the same 256 x 10 px panel as the other worlds; x / 16, the 224 columns centred: `W4_CARD_X0` 16).** Back to front:
+
+1. the land (`ROUTE_ISLAND`) in runs of the columns that are not water, so the sea's four gaps (columns 0-3, 9-14, 20-23, 26-32: the dock's and the quay's water) show as gaps: the same "crossing" the player will meet;
+2. the base roof (`ROUTE_HOME`, blue, ours): columns 209-223;
+3. the AA nest (`ROUTE_ENEMY`, red hatch, 3 px) at the quay roof, x 998;
+4. the four penthouses (`ROUTE_BARRACKS`, World 3's lodge hut) at the sites' middle columns;
+5. the three searchlight towers (`ROUTE_RADAR`, the 3 px tick, as World 2's radar sites) at their x;
+6. the pad beds: the four 48 px site beds (`ROUTE_PAD`, 3 px) and the home pad (8 px, columns 213-220);
+7. the hangar door (`ROUTE_HANGAR`, 2 px) at x 3,544;
+8. the chopper's arrow (`ROUTE_HERE`).
+
+Nineteen marks of `ROUTE_MARKS`. No new art, no new drawing code (the kinds exist), no Retro Diffusion call: the RD balance is untouched (3.47). It is made once at the world's load (`routeCreate`), as every world's. The approved mock-ups in `reports\w4-art-pilot\` are the baked art's; there is no separate mock-up of a mission map card: this one follows World 3's card map exactly (hut, tick, pad, hangar).
+
+**3. The fairness review (the rules of 14.17-14.19 against the design playbook: tells >= 12 frames, a way out, nothing unseen).**
+
+| rule | finding | action |
+|---|---|---|
+| dwell 60/50/40/34/28 pictures by skill, the sweep rests on the chopper | readable only as "the beam stopped on me": the player is told nothing, and a beam that stops is new to anybody who played World 3 | **fix 1:** a prompt, `BEAM HAS YOU: FLY OUT OF IT`, when a beam has rested `HINT_BEAM_DWELL` (6) pictures, in the air, `HINT_BEAM_SHOWS` (2) times a game, 500 pictures apart, ends when the beam lets go or locks (the landing prompts' machinery, 14.19: the same text line, never over a showing prompt) |
+| the lock | warm beams, the chopper's flash and, 12 pictures later, the flare: all visual; a player watching the pad or the penthouse hears nothing | **fix 2:** the alert sound (`SOUND_SFX_JETWARN`, the one World 2 uses for a jet) at the lock, once a lock (90 pictures): one effect, no extra channel policy |
+| flare 12 pictures, then the nest's tell 26/22/18/16/14 pictures to the first burst | 38-26 pictures from the lock to the first burst: above the playbook's 12 | none |
+| the volley: 2 puffs (skill 1-3) or 3 (skill 4-5), 14 px apart, 12 pictures apart | the puffs are the markers: a chopper that leaves is not hit; sticks are free | none |
+| free sticks | the one forced change from World 3 (14.17), it is what makes the volley fair | none |
+| the dwell decays 2 a picture when the beam loses the chopper | a brush does not add up | none |
+| the nest answers at any distance | the nest is 1,300 px or more from any tower: the player never sees it fire; the puffs and the flare show where, not who | **for Paul** (below), not changed |
+| the pad bed, 48 px on every skill | World 3's skill 5 pad; no roof is wide enough for 64 | **for Paul**, not changed |
+| a landed chopper is lit | the start's pad is under both beams, and a landed chopper that stays is locked, flared and volleyed | not changed: the prompt is in the air only (a landed player is loading or unloading; the lock's alert sound now tells them) |
+| skills 1-5 | dwell 60 / 50 / 40 / 34 / 28, tell 26 / 22 / 18 / 16 / 14, volley 2 / 2 / 2 / 3 / 3: every tell >= 12, monotonic | none; the unit tests of 14.17 hold them |
+| the landing prompts and the radar | 14.19; no unreadable case found | none |
+
+**Decisions for Paul (the conservative option is built):** (a) the nest answering "by radio" at any distance, or a second nest near the towers (feel, a map change, 6c's question again; unchanged); (b) the 48 px bed on every skill (unchanged); (c) whether a landed chopper under a beam should be locked (unchanged; it is the gauntlet, and the home pad is under it); (d) the prompt wording and the alert sound.
+
+**Frame budget (asked for first).** Card text: none (typing is budgeted). Map: eleven more marks drawn once at the world's load (a few spans each; measured by `w4load` and the card pictures of `w4beams`, `w4people`). Prompt: one more text key, the same cost as the landing prompts (`w4people` is 87 of 87: the prompt shows with a beam on the chopper, which is the beam level's picture, 89 of 94; measured in 14.28). Alert sound: one `soundPlay` a lock. **Stop rule:** any limit over (`w4people` 87, beam level 94, `w2frtr` 98, aros `bootvbl` 2,300) drops the part that did it and reports it.
+
+**Proof (the unit tests, written first and red on bf47304):** `testW4CardText` (the three strings, 33 columns at most, in the font, the placeholders gone), `testW4CardMap` (the marks: counts, columns, land runs equal the non-water columns, the home bed, the arrow last), `testW4BeamHint` (the dwell threshold, the end, two shows 500 apart, none landed, none in a lock). Screens: the card's pictures (`card` in `w4beams`, `w4people`, `w4towers`, `w4bake`, `w4load`'s `w4card1-3`) change and are re-recorded once on four profiles; a new scenario `tests/w4card.agk` asserts the card's pixels (the map's marks by `expect-color`) and the hint.
+
+**Not proven here (Prove It):** WinUAE or a real A500 (Paul): whether the card's words and map read, whether the prompt's 27 letters are read in time on skill 4-5 (dwell 34-28 pictures), and the alert sound's loudness against the rotor.
+
 ## Open questions for Paul
 
 (Numbers are kept from before. Questions 2, 4, 5 and 7 are decided, decided by Paul, 2026-11-11: see v1.2.)
@@ -2014,3 +2068,4 @@ The look to meet is a hand-made Amiga horizon: smooth banding whose edges are di
 | v1.60 | 2026-12-02 | World 4 mission 10: the beams' look on WinUAE and the lens (pilot job 6f, branch `w4-m10-beamfix`, section 14.21): Paul's WinUAE pictures match the engine's model pixel for pixel (not a WinUAE timing difference; the FPS was the host's load); the beam narrows to a 16 px core in the 6-plane lines, its colours come from a smoothed sky (no stripes), each beam ends on its tower's lens (lens lines in `g_pW4M10Towers`: A 24-107, B 24-110 on a 93 px mast at T1; a lens at 159 measured +7 points a picture), the chopper flashes 55 % toward white for 40 frames at a lock (CPU colour writes in the vertical blank, no copper); copper 769 of the 935 reserved; World 3's beam level unchanged |
 | v1.61 | 2026-12-02 | World 4 mission 10: the baked art goes in (pilot job 6c3, branch `w4-m10-bake`, section 14.21; v1.58 is job 6f's, v1.59 job 6d's): the converter bakes by default, the dock crane, the three towers and the hangar door are strip tiles, the crane and tower BOBs and `Ctrl+L, W, T` are removed, the crane at x 976 with the nest on its deck (top 123), T2 at x 2168, a lens table (138 / 160 / 142), the tell as a tile swap, the burning penthouse alternates its two flame frames every 7 frames, the 16 x 16 splash is drawn while the skids are wet; baseline, stop rule and predicted frame cost before any code |
 | v1.62 | 2026-12-03 | World 4 mission 10: the beams against the approved look (pilot job 6g, branch `w4-m10-beamlook`, section 14.25): crossing beams stay an X (beam A drawn alone where the chains collide, the other chain parked in the line's horizontal blank), a beam leaves through the window's edges instead of piling up against them, the tip fades into the sky over 40 lines, the beam's axis points at its tower's baked lens; the beam to the baked lens built behind `W4_BEAM_LENS` (off) and measured; 14.26 measured: gate a500 69/70, ks31 70/70, aros 69/70, a1200 70/70 (the failures are boot-snapshot stalls), w4people 86 of 87, the lines 86-88 colour fix and the A1200 double-park guard |
+| v1.63 | 2026-12-05 | World 4 mission 10: the card's text and its map, the fairness review (pilot job 6e, branch `w4-m10-card`, section 14.27): the placeholders replaced (`NIGHT DOCKS`, `64 HELD IN 4 PENTHOUSES`, `THREE SEARCHLIGHTS AND AN AA NEST`), the strip map drawn with the sea's gaps, the nest, penthouses, towers, pad beds, the home bed and door, the beam prompt `BEAM HAS YOU: FLY OUT OF IT`, the lock's alert sound; decisions for Paul listed |
