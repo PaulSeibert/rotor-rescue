@@ -852,6 +852,7 @@ static UBYTE s_ubBeamWarm;            // pictures left after a beam list is writ
 static UBYTE s_pBeamGenList[2] = {0xFF, 0xFF};
 static UBYTE s_ubBeamLockState;
 static UBYTE s_ubBeamDiag;            // Ctrl+L, C: where the CPU time goes (beamDiagKey)
+static UBYTE s_ubBeamUnr = 1;         // world 4's generated writer (SPEC 14.29); Ctrl+L, C, C, C, C, C, C (diag 6) runs the loops instead, for A/B measurements
 static UWORD s_uwBeamLock;            // frames left locked
 static UBYTE s_ubBeamOver;            // consecutive pictures over the budget
 static UWORD s_pBeamOff[2][BEAM_LINES_MAX];     // [list][line from the top]: the line's first chain, a byte offset into the list
@@ -901,7 +902,23 @@ static UBYTE s_pBeamStrideDone[2];
 void beamPairAsm(AGK_REG(tBeamRun *pRun, "a0"));   // (src/beamwrite.s)
 void beamSoloAsm(AGK_REG(tBeamRun *pRun, "a0"));
 void beamCrossAsm(AGK_REG(tBeamRun *pRun, "a0"));
-void beamPairStrideAsm(AGK_REG(tBeamRun *pRun, "a0"));   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
+void beamPairStrideAsm(AGK_REG(tBeamRun *pRun, "a0"));
+// World 4's unrolled writer (SPEC 14.29: tools/gen_beamunroll.py writes src/beamunroll.s): a picture's stretches of beam lines, each one table, one stride and one
+// kind (BEAM_UNR_*: no sort, sort, collision, B alone), run by one call with the walks in registers. The stretches of a list are made once (beamSegBuild); a picture
+// with a collision stretch splits them (beamSegSplit).
+typedef struct { UBYTE *pAt; const UBYTE *pTab; UWORD uwStride, uwGroup, uwPasses; UBYTE ubEntry, ubKind; UWORD uwPark; } tBeamSeg;   // (beamunroll.s reads it: 18 bytes)
+_Static_assert(sizeof(tBeamSeg) == 18 && offsetof(tBeamSeg, uwStride) == 8 && offsetof(tBeamSeg, uwPasses) == 12 && offsetof(tBeamSeg, ubEntry) == 14 && offsetof(tBeamSeg, uwPark) == 16, "beamunroll.s: tBeamSeg");
+typedef struct { LONG lAccA, lStepA, lAccB, lStepB; UBYTE ubKindPark, ubKindClamp; const tBeamSeg *pSegs; } tBeamUnr;
+_Static_assert(offsetof(tBeamUnr, ubKindPark) == 16 && offsetof(tBeamUnr, pSegs) == 18, "beamunroll.s: tBeamUnr");
+void beamUnrAsm(AGK_REG(const tBeamUnr *pUnr, "a0"));   // (src/beamunroll.s, generated)
+#define BEAM_UNR_PARK 0x80    // a stretch's kind is its table class's, from the picture's header: parking tables (world 4's), or
+#define BEAM_UNR_CLAMP 0x81   // ...the clamping ones of lines 86-88
+#define BEAM_SEG_MAX 20
+static tBeamSeg s_pBeamSeg[2][BEAM_SEG_MAX + 1];      // per list: its stretches (a null pAt ends them)
+static UBYTE s_pBeamSegFirst[2][BEAM_SEG_MAX], s_pBeamSegN[2][BEAM_SEG_MAX];   // ...each one's first line (from BEAM_TOP) and lines
+static UBYTE s_pBeamSegCount[2];                       // 0: not made yet for the list; 0xFF: the unrolled writer does not fit it (the loops write it)
+static tBeamSeg s_pBeamSegX[2 * BEAM_SEG_MAX + 1];     // a picture with a collision: the stretches split around it
+static int16_t s_wBeamUnLo, s_wBeamUnHi;               // the cells no pair line's parking table parks (logicBeamTabUnparked, all of them)   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
 
 // The night's tables: three stops (sky top, mid, H) over the sky, H to V over the haze (AGA: the 24-bit ramp, split high / low as world 3's)
 __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
@@ -1009,6 +1026,46 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 #define BEAM_SLOT(pList, ubBfr, i) ((UWORD *)((UBYTE *)(pList) + ((ubBfr) ? s_pBeamOff[1] : s_pBeamOff[0])[i]))   // (no multiply by the row: lint)
 
 
+// World 4 (SPEC 14.29): the colour pass of beamColors without the restores (the list's own, written with it: the line's colour never changes after the load)
+// and only for the groups whose colours changed since this list's last pass (a beam hiding or showing changes one group: with the beams to the lamps a
+// full pass was a 95 % picture on the A500); lines 86-88 (clamped) are written whole every pass
+static const UWORD *s_pBeamColLast[2][6];   // per list: the colour columns of its last pass (pH0, pC0, pH1, pC1, pHs, pCs); [0] null: none yet
+__attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, const UWORD *pH0, const UWORD *pC0, const UWORD *pH1, const UWORD *pC1,
+	const UWORD *pHs, const UWORD *pCs, const UWORD *pH, const UWORD *pC) {
+	const UWORD **pLast = ubBfr ? s_pBeamColLast[1] : s_pBeamColLast[0];
+	const UWORD *pBg = s_pBeamBgLine;
+	const UWORD *pOff = ubBfr ? s_pBeamOff[1] : s_pBeamOff[0];
+	const UBYTE isAll = !pLast[0];
+	const UBYTE is0 = isAll || pLast[0] != pH0 || pLast[1] != pC0, is1 = isAll || pLast[2] != pH1 || pLast[3] != pC1, isS = isAll || pLast[4] != pHs || pLast[5] != pCs;
+	pLast[0] = pH0; pLast[1] = pC0; pLast[2] = pH1; pLast[3] = pC1; pLast[4] = pHs; pLast[5] = pCs;
+	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT, uwPairW = uwPair < uwWide ? uwPair : uwWide;
+	UWORD i;
+	// (entry k's value is the word 2k + 1; a 5-entry chain's second group starts 10 words on, a 3-entry one's 6; the restores, words 9 / 19 and 5 / 11, stay)
+	if(is0) {
+		for(i = s_ubBeamFirst; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pH0[i]; p[5] = pC0[i]; p[7] = pH0[i]; }
+		for(i = uwWide; i < uwPair; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pC0[i];
+	}
+	if(is1) {
+		for(i = s_ubBeamFirst; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[13] = pH1[i]; p[15] = pC1[i]; p[17] = pH1[i]; }
+		for(i = uwWide; i < uwPair; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[9] = pC1[i];
+	}
+	if(isS) {
+		for(i = uwPair; i < uwWide; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pHs[i]; p[5] = pCs[i]; p[7] = pHs[i]; }
+		for(i = uwPair > uwWide ? uwPair : uwWide; i < uwAll; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pCs[i];
+	}
+	// (lines 86-88 are clamped, not parked: a hidden beam's chain there shows the line's own colour, as World 3's; written whole, whatever changed)
+	for(UWORD k = BEAM_SIX_AT - 2; k <= BEAM_SIX_AT && k < uwAll; ++k) {
+		UWORD *p = (UWORD *)((UBYTE *)pList + pOff[k]);
+		const UBYTE isPair = k < uwPair, h0 = logicBeamGroupHidden(s_ubBeamHide, 0, isPair, s_ubBeamSolo), h1 = logicBeamGroupHidden(s_ubBeamHide, 1, 1, s_ubBeamSolo);
+		if(k >= uwWide) { p[3] = (h0 ? pBg : pC)[k]; if(isPair) p[9] = (h1 ? pBg : pC)[k]; }
+		else {
+			const UWORD *pa = h0 ? pBg : pH, *pb = h0 ? pBg : pC;
+			p[3] = pa[k]; p[5] = pb[k]; p[7] = pa[k];
+			if(isPair) { p[13] = (h1 ? pBg : pH)[k]; p[15] = (h1 ? pBg : pC)[k]; p[17] = (h1 ? pBg : pH)[k]; }
+		}
+	}
+}
+
 // The chains' colours, every line, both beams: the beams' (lock or not), or the gradient's where nothing shows (stipple, off). (No test in the loops: each
 // group's colour columns are picked once, a hidden or switched-off group's are the lines' own; the lock's picture is the beam level's heaviest.)
 __attribute__((noinline)) static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
@@ -1026,6 +1083,7 @@ __attribute__((noinline)) static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
 	const UWORD uwWide = s_ubBeamNarrow ? BEAM_SIX_AT : s_ubBeamAll;   // (the lines with 5-entry chains; world 4's below them have 3)
 	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwPairW = uwPair < uwWide ? uwPair : uwWide;
 	UWORD i = s_ubBeamFirst;
+	if(s_ubBeamNarrow) { beamColorsW4(pList, ubBfr, pH0, pC0, pH1, pC1, pHs, pCs, pH, pC); return; }
 	// (entry k's value is the word 2k + 1; a 5-entry chain's second group starts 10 words on, a 3-entry one's 6)
 	for(; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pH0[i]; p[5] = pC0[i]; p[7] = pH0[i]; p[9] = pBg[i]; p[13] = pH1[i]; p[15] = pC1[i]; p[17] = pH1[i]; p[19] = pBg[i]; }
 	for(; i < uwWide; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pHs[i]; p[5] = pCs[i]; p[7] = pHs[i]; p[9] = pBg[i]; }
@@ -1072,6 +1130,112 @@ static UBYTE beamMayCross(LONG lAccA, LONG lStepA, LONG lAccB, LONG lStepB) {
 	return (UBYTE)(!((l0 >= lG && l1 >= lG) || (l0 <= -lG && l1 <= -lG)));
 }
 
+// (n lines from a block: the Duff entry of the generated loops, 8 blocks a pass)
+static void beamSegLines(tBeamSeg *pS, UBYTE ubN) { pS->uwPasses = (UWORD)((ubN + 7) >> 3); pS->ubEntry = (UBYTE)((8 - (ubN & 7)) & 7); }
+
+// A list's stretches for the unrolled writer (once a list, at its first picture): each run (one table, pair or solo) cut where its lines' chains stop being
+// evenly spaced; the tables' classes. Returns 0 where the writer does not fit (World 3's solo beam is A's; too many stretches): the loops write that list.
+__attribute__((noinline, optimize("Os"))) static UBYTE beamSegBuild(tCopCmd *pList, UBYTE ubBfr) {
+	const UWORD *pOff = ubBfr ? s_pBeamOff[1] : s_pBeamOff[0];   // (no multiply by the row length: lint)
+	tBeamSeg *pSeg = ubBfr ? s_pBeamSeg[1] : s_pBeamSeg[0];
+	UBYTE *pFirst = ubBfr ? s_pBeamSegFirst[1] : s_pBeamSegFirst[0], *pN = ubBfr ? s_pBeamSegN[1] : s_pBeamSegN[0];
+	if(!s_ubBeamSolo) return 0;
+	s_wBeamUnLo = BEAM_CELL_MIN;
+	s_wBeamUnHi = BEAM_CELL_MIN + BEAM_TAB_CELLS - 1;
+	UBYTE n = 0;
+	for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
+		const tBeamRunDef *pD = &s_pBeamRuns[r];
+		int16_t wLo, wHi;
+		UBYTE ubKind = BEAM_UNR_SOLOB;
+		if(pD->isPair) {
+			if(!logicBeamTabUnparked(s_pBeamTab[pD->ubTab], &wLo, &wHi)) ubKind = BEAM_UNR_SORT;
+			else if(wLo == BEAM_CELL_MIN && wHi == BEAM_CELL_MIN + BEAM_TAB_CELLS - 1) ubKind = BEAM_UNR_CLAMP;
+			else {
+				ubKind = BEAM_UNR_PARK;
+				if(wLo > s_wBeamUnLo) s_wBeamUnLo = wLo;
+				if(wHi < s_wBeamUnHi) s_wBeamUnHi = wHi;
+			}
+		}
+		for(UBYTE k = 0; k < pD->ubCount;) {   // (the run's evenly spaced pieces)
+			const UBYTE i0 = (UBYTE)(pD->ubFirst + k);
+			UWORD uwStride = (UWORD)(k + 1 < pD->ubCount ? pOff[i0 + 1] - pOff[i0] : 0);
+			UBYTE m = 1;
+			while(k + m < pD->ubCount && (UWORD)(pOff[i0 + m] - pOff[i0 + m - 1]) == uwStride) ++m;
+			if(n >= BEAM_SEG_MAX) return 0;
+			tBeamSeg *pS = &pSeg[n];
+			pS->pAt = (UBYTE *)pList + pOff[i0] + 1;
+			pS->pTab = s_pBeamTab[pD->ubTab] - BEAM_CELL_MIN;
+			pS->uwStride = uwStride;
+			pS->uwGroup = pD->ubGroup;
+			pS->ubKind = ubKind;
+			pS->uwPark = beamW4Clamped(i0) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP;   // (lines 86-88: the left border, SPEC 14.25)
+			beamSegLines(pS, m);
+			pFirst[n] = i0;
+			pN[n] = m;
+			++n;
+			k = (UBYTE)(k + m);
+		}
+	}
+	pSeg[n].pAt = 0;
+	return n;
+}
+
+// (UWORD x UWORD: one MULU, not the maths library)
+static inline ULONG beamMulu(UWORD a, UWORD b) { ULONG r = a; __asm__("mulu.w %1,%0" : "+d"(r) : "d"(b)); return r; }
+
+// A picture whose pair lines collide on lines [c0, c1) (from BEAM_TOP): the list's stretches split there; the lines before take the kinds pPre, after it pPost
+// ([0] the parking tables', [1] the clamping ones'), the collision CROSS. Returns the split list.
+__attribute__((noinline, optimize("Os"))) static const tBeamSeg *beamSegSplit(UBYTE ubBfr, UBYTE c0, UBYTE c1, const UBYTE *pPre, const UBYTE *pPost) {
+	const tBeamSeg *pSeg = ubBfr ? s_pBeamSeg[1] : s_pBeamSeg[0];
+	const UBYTE *pFirst = ubBfr ? s_pBeamSegFirst[1] : s_pBeamSegFirst[0], *pN = ubBfr ? s_pBeamSegN[1] : s_pBeamSegN[0];
+	tBeamSeg *pOut = s_pBeamSegX;
+	for(UBYTE j = 0; pSeg[j].pAt; ++j) {
+		const tBeamSeg *pS = &pSeg[j];
+		const UBYTE f = pFirst[j], e = (UBYTE)(f + pN[j]);
+		if(pS->ubKind == BEAM_UNR_SOLOB) { *pOut++ = *pS; continue; }
+		UBYTE pCut[4] = {f, c0 < f ? f : c0 > e ? e : c0, c1 < f ? f : c1 > e ? e : c1, e};   // (the stretch's lines before, in and after the collision)
+		for(UBYTE q = 0; q < 3; ++q) {
+			if(pCut[q + 1] <= pCut[q]) continue;
+			*pOut = *pS;
+			pOut->pAt = pS->pAt + beamMulu((UWORD)(pCut[q] - f), pS->uwStride);
+			pOut->ubKind = q == 1 ? BEAM_UNR_CROSS : !(pS->ubKind & 0x80) ? pS->ubKind : (q ? pPost : pPre)[pS->ubKind & 1];
+			beamSegLines(pOut, (UBYTE)(pCut[q + 1] - pCut[q]));
+			++pOut;
+		}
+	}
+	pOut->pAt = 0;
+	return s_pBeamSegX;
+}
+
+// World 4 (SPEC 14.29): the WAIT bytes by the generated writer. The kinds: from the walks at the ends of the pair lines (both table classes), once a picture;
+// with a collision, for the lines before it and after it.
+__attribute__((noinline, optimize("Os"))) static void beamWriteUnr(tBeamUnr *pU, UBYTE ubBfr, UBYTE ubF, UBYTE ubN) {
+	const UBYTE ubPair = (UBYTE)(s_ubBeamPair - s_ubBeamFirst);   // (the pair lines; the walks start on the first)
+	pU->pSegs = ubBfr ? s_pBeamSeg[1] : s_pBeamSeg[0];
+	if(!ubN) {
+		const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(ubPair - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(ubPair - 1));
+		pU->ubKindPark = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_wBeamUnLo, s_wBeamUnHi);
+		pU->ubKindClamp = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, -32768, 32767);
+	}
+	else {
+		UBYTE pPre[2] = {BEAM_UNR_SORT, BEAM_UNR_SORT}, pPost[2] = {BEAM_UNR_SORT, BEAM_UNR_SORT};
+		const UBYTE i0 = (UBYTE)(ubF - s_ubBeamFirst), i1 = (UBYTE)(i0 + ubN);   // (from the first beam line)
+		if(i0) {
+			const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(i0 - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(i0 - 1));
+			pPre[0] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_wBeamUnLo, s_wBeamUnHi);
+			pPre[1] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, -32768, 32767);
+		}
+		if(i1 < ubPair) {
+			const LONG lA0 = logicBeamAccAt(pU->lAccA, pU->lStepA, i1), lB0 = logicBeamAccAt(pU->lAccB, pU->lStepB, i1);
+			const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(ubPair - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(ubPair - 1));
+			pPost[0] = logicBeamUnrKind(lA0, lA1, lB0, lB1, s_wBeamUnLo, s_wBeamUnHi);
+			pPost[1] = logicBeamUnrKind(lA0, lA1, lB0, lB1, -32768, 32767);
+		}
+		pU->pSegs = beamSegSplit(ubBfr, ubF, (UBYTE)(ubF + ubN), pPre, pPost);
+	}
+	beamUnrAsm(pU);
+}
+
 // The two beams' WAIT bytes into the back list, by the 68000 loops: the centre cell of each beam walks down its lines
 __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pList, UBYTE ubBfr) {
 	tBeamRun sRun;
@@ -1102,6 +1266,14 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 	if(beamMayCross(sRun.lAccA, sRun.lStepA, sRun.lAccB, sRun.lStepB)) {   // (the walks start on the first beam line: the stretch is from there)
 		ubN = logicBeamCross(sRun.lAccA, sRun.lStepA, sRun.lAccB, sRun.lStepB, (UBYTE)(s_ubBeamPair - s_ubBeamFirst), BEAM_GAP_CELLS, &ubF);
 		ubF = (UBYTE)(ubF + s_ubBeamFirst);
+	}
+	if(s_ubBeamNarrow && s_ubBeamUnr) {   // (world 4: the generated writer, SPEC 14.29)
+		if(!s_pBeamSegCount[ubBfr]) s_pBeamSegCount[ubBfr] = beamSegBuild(pList, ubBfr) ? 1 : 0xFF;
+		if(s_pBeamSegCount[ubBfr] == 1) {
+			tBeamUnr sU = {sRun.lAccA, sRun.lStepA, sRun.lAccB, sRun.lStepB, 0, 0, 0};
+			beamWriteUnr(&sU, ubBfr, ubF, ubN);
+			return;
+		}
 	}
 	for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
 		const tBeamRunDef *pD = &s_pBeamRuns[r];
@@ -1163,8 +1335,10 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChainC(tCopCmd *p
 	}
 }
 
-// One picture's check of the 68000 loop against the C one: the bytes of every chain's WAIT
-static void beamCheck(tCopCmd *pList, UBYTE ubBfr) {
+// One picture's check of the 68000 loop against the C one: the bytes of every chain's WAIT (isQuiet: diag 5, every picture, a line only for a difference and
+// a count every 50 pictures)
+static UWORD s_uwBeamChecks, s_uwBeamBad;
+static void beamCheck(tCopCmd *pList, UBYTE ubBfr, UBYTE isQuiet) {
 	static UBYTE pSaved[BEAM_LINES_MAX][2];
 	UWORD uwBad = 0;
 	beamWriteChain(pList, ubBfr);   // (the 68000 loops, then what they wrote is kept, the C ones write over it, and the two are compared)
@@ -1176,9 +1350,15 @@ static void beamCheck(tCopCmd *pList, UBYTE ubBfr) {
 	beamWriteChainC(pList, ubBfr);
 	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
-		if(pSaved[i][0] != p[1] || (i < s_ubBeamPair && pSaved[i][1] != p[beamGroupBytes(i) + 1])) ++uwBad;
+		if(pSaved[i][0] != p[1] || (i < s_ubBeamPair && pSaved[i][1] != p[beamGroupBytes(i) + 1])) {
+			if(isQuiet && !uwBad) { agkState("beam check line", i); agkState("got", pSaved[i][0]); agkState("got2", pSaved[i][1]); agkState("want", p[1]); agkState("want2", p[beamGroupBytes(i) + 1]); agkEnd(); }
+			++uwBad;
+		}
 	}
-	agkPrint(uwBad ? "AGK beam check=0\n" : "AGK beam check=1\n");
+	if(!isQuiet) { agkPrint(uwBad ? "AGK beam check=0\n" : "AGK beam check=1\n"); return; }
+	++s_uwBeamChecks;
+	if(uwBad) { ++s_uwBeamBad; agkPrint("AGK beam check=0\n"); }
+	if(s_uwBeamChecks % 50 == 0) { agkState("beam checks", s_uwBeamChecks); agkState("bad", s_uwBeamBad); agkEnd(); }
 }
 
 // The line queue (the stipple): blitter lines whose registers are worked out when the picture is made, started where the CPU polls the
@@ -1285,7 +1465,8 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	if(s_ubBeamMode != BM_COPPER) return;
 	if(s_ubBeamDiag == 1) return;   // (diagnostic: no per-picture writes)
 	if(s_ubBeamDiag == 2) beamWriteChainC(pList, ubBfr);
-	else if(s_ubBeamDiag == 4) beamCheck(pList, ubBfr), s_ubBeamDiag = 0;
+	else if(s_ubBeamDiag == 4) beamCheck(pList, ubBfr, 0), s_ubBeamDiag = 0;
+	else if(s_ubBeamDiag == 5) beamCheck(pList, ubBfr, 1);   // (SPEC 14.29: every picture, until the key)
 	else beamWriteChain(pList, ubBfr);
 }
 
@@ -1369,8 +1550,12 @@ __attribute__((noinline)) static void beamKey(void) {
 
 static UBYTE s_ubBeamFreeze;   // the sweep held at frame 0 (tests/beamlock.agk: beam 0 at its steep end, through x 176 at line 82)
 static void beamDiagKey(void) {
-	// 0 the 68000 writer, 1 no per-picture writes, 2 the C writer, 3 no sweep or hit test, 4 (once) the check of the 68000 writer against the C one
-	s_ubBeamDiag = s_ubBeamDiag >= 4 ? 0 : (UBYTE)(s_ubBeamDiag + 1);
+	// 0 the 68000 writer, 1 no per-picture writes, 2 the C writer, 3 no sweep or hit test, 4 (once) the check of the 68000 writer against the C one;
+	// SPEC 14.29: 5 that check every picture, 6 the 68000 writer with world 4's loops instead of the generated one (an A/B for the frame numbers)
+	static UBYTE s_ubKey;   // (the key's own count: diag 4 resets s_ubBeamDiag after its one picture, the next press is still 5)
+	s_ubKey = s_ubKey >= 6 ? 0 : (UBYTE)(s_ubKey + 1);
+	s_ubBeamDiag = s_ubKey;
+	s_ubBeamUnr = s_ubBeamDiag != 6;
 	agkState("beam diag", s_ubBeamDiag);
 	agkEnd();
 }
@@ -2037,6 +2222,8 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		if(s_pBeamListOn[ubBfr]) s_ubBeamWarm = 12;
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;   // (cwBeamSpans wrote the colours of this generation)
 		s_pBeamStrideDone[ubBfr] = 0;   // (the runs' strides of the new list: beamWriteChain works them out)
+		s_pBeamSegCount[ubBfr] = 0;     // (and the unrolled writer's stretches, SPEC 14.29)
+		s_pBeamColLast[ubBfr][0] = 0;   // (and the colour pass: its next one is whole)
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
