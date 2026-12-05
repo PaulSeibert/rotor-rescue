@@ -31,6 +31,7 @@ expect-color flare 215 57 0xFEC
 expect-color flare 208 42 0xE99   # (SPEC 14.19: the chopper flashed, its red stripe 0xD22 55 % toward white; 0xD22 without the flash)
 release
 wait-serial "AGK beam released" 200
+press down 15   # (SPEC 14.25: the beams start on line 36: back down from the ceiling into the sweep)
 wait-serial "beam rest=40 k=" 900   # (the next rest after the release, whatever its count: SPEC 14.25)
 wait 25
 screenshot rest2
