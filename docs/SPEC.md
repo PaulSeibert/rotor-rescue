@@ -1991,6 +1991,25 @@ The look to meet is a hand-made Amiga horizon: smooth banding whose edges are di
 
 **Not proven here (Prove It):** WinUAE or a real A500 (Paul): whether the card's words and map read, whether the prompt's 18 letters (typed a letter a picture, so complete 18 pictures after it starts, 10 before a skill 5 lock; they stay through the lock) are read in time, and the alert sound's loudness against the rotor.
 
+### 14.28 Measured (v1.63; vAmiga, the gated build, branch `w4-m10-card` off main bf47304; nothing here is WinUAE or real hardware)
+
+- **Red first:** the unit tests of 14.27 did not compile on bf47304 (`logicW4CardName`, `HINT_BEAM` ... undeclared: 0/1) and pass on the branch (1/1). `agk lint` clean. Build 0 errors (executable 331,380 B; main 331,488 B).
+- **Gate (one all-profile `agk test --update` call, then `w4card` and `w4lock` run plain on all four profiles against the new goldens): 284 of 284** (71 a scenario on a500, a500-ks31, a500-aros, a1200; no boot stall this time). No dropped frame anywhere.
+- **A defect found by looking at the first screenshot, fixed here:** the card's strip map was World 1's on the cards of worlds 2, 3 and 4 (14.27, item 2). The old goldens showed it (the huts and fence of World 1 under "FOOTHILLS", "REEF RUN", "TYPHOON STRAIT", "NIGHT DOCKS"). The fix is one compare in `routeShow`'s call; the goldens of every card changed in the map band only (rows 138-147 of the full frame): `w2dest`, `w2play`, `world2`, `w3m7`, `w3pilot`, `w3load/m7card`, `w4load` (`w2` and `w4card1-3`), `w4sky`, `w4strip`, `w4towers`, `w4beams` `card`, and the new `w4card`. The goldens with the beam prompt (`w4beams` `caught` and `locked`, `w4lock` `flare`, `w4towers` `lit`) changed in the text line only (870 pixels). All 56 changed or new files were compared by pixel bounding box: nothing outside those bands moved.
+- **Frame load, worst single picture, a500 / a500-ks31 / a500-aros / a1200 (main bf47304 in brackets, job 6g's gated numbers on the same commit):**
+  - `w4people` (limit 87): 86 / 86 / 65 / 35 (86 / 86 / 64 / 36)
+  - `w4beams` (limit 94): 89 / 89 / 67 / 36 (89 / 89 / 66 / 36)
+  - `w4lock` (limit 94): 88 / 88 / 68 / 31 (77 / 76 / 60 / 29): **+11 / +12 / +8 / +2, the prompt's 18 letters typed during a lock** (and the alert sound); under the limit and under the stop rule's 90, but it is the one real cost of this job
+  - `w4towers`: 84 / 80 / 63 / 29 (77 / 76 / 60 / 28): the same, in its `lit` picture
+  - `w4nest` (limit 94): 88 / 92 / 69 / 32 (88 / 91 / 69 / 33)
+  - `w4radar` (limit 90): 81 / 85 / 63 / 35 (81 / 85 / 64 / 35)
+  - `w4bake`: 81 / 85 / 63 / 33 (81 / 85 / 63 / 34)
+  - new `w4card`: 67 / 71 / 59 / 29
+  - `w2frtr` (limit 98): 98 / 98 / 87 / 51 (98 / 98 / 88 / 52)
+  - aros `bootvbl`: 2,134 of 2,300 (2,132). **No limit moved.**
+- **What the card's map fix cost:** nothing measurable: the world 2, 3 and 4 card pictures are within the limits above (`w4card` 67 / 71 / 59 / 29, the card of `w4people` 86 inside its flight). The map is copied one or two pictures later (after the load picture) instead of in it.
+- **Not proven here (Prove It):** WinUAE or a real A500 (Paul): see 14.27. The alert's loudness against the rotor and the prompt's readability on skill 4-5 are only an argument here (the text is typed a letter a picture: complete 18 pictures after the beam's fourth, 10 before a skill 5 lock).
+
 ## Open questions for Paul
 
 (Numbers are kept from before. Questions 2, 4, 5 and 7 are decided, decided by Paul, 2026-11-11: see v1.2.)
