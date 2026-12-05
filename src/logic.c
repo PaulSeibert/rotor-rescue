@@ -4450,6 +4450,33 @@ COLD void logicBeamStartTabW4(uint8_t ubHalf, uint8_t ubMax, uint8_t *pTab) {
 	}
 }
 
+// SPEC 14.29: the unrolled writer's tables and kinds (see logic.h)
+COLD uint8_t logicBeamTabUnparked(const uint8_t *pTab, int16_t *pLo, int16_t *pHi) {
+	int16_t lo = -1, hi = -1;
+	for(int16_t i = 0; i < BEAM_TAB_CELLS; ++i) {
+		if(pTab[i] == BEAM_HIDE_HP) continue;
+		if(lo < 0) lo = i;
+		else if(hi != i - 1 || pTab[i] < pTab[hi]) return 0;   // (a parked cell inside, or a byte that falls)
+		hi = i;
+	}
+	if(lo < 0) return 0;
+	*pLo = (int16_t)(lo + BEAM_CELL_MIN);
+	*pHi = (int16_t)(hi + BEAM_CELL_MIN);
+	return 1;
+}
+
+uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, int16_t wLo, int16_t wHi) {
+	const int16_t a0 = (int16_t)(lA0 >> 16), a1 = (int16_t)(lA1 >> 16), b0 = (int16_t)(lB0 >> 16), b1 = (int16_t)(lB1 >> 16);
+	// (a cell is monotone in the line: both ends on one side of the unparked cells means parked on every line; both ends inside, inside on every line)
+	if((a0 < wLo && a1 < wLo) || (a0 > wHi && a1 > wHi)) return BEAM_UNR_AB;   // (A's byte is the smallest there is: first, or equal)
+	if((b0 < wLo && b1 < wLo) || (b0 > wHi && b1 > wHi)) return BEAM_UNR_BA;
+	if(a0 < wLo || a0 > wHi || a1 < wLo || a1 > wHi || b0 < wLo || b0 > wHi || b1 < wLo || b1 > wHi) return BEAM_UNR_SORT;
+	// (both unparked: the bytes follow the cells, and the cells the walks, whose difference is linear: the same sign at both ends is the same on every line)
+	if(lA0 <= lB0 && lA1 <= lB1) return BEAM_UNR_AB;
+	if(lA0 >= lB0 && lA1 >= lB1) return BEAM_UNR_BA;
+	return BEAM_UNR_SORT;
+}
+
 COLD uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade) {
 	if(ubI >= ubFade) return 255;
 	return (uint8_t)logicBeamDivu((uint32_t)ubI * 255u, ubFade);   // (one DIVU: lint keeps the maths library out)

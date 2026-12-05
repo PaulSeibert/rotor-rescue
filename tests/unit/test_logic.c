@@ -7593,6 +7593,65 @@ static void testW4BeamCrossSpan(void) {
 	CHECK(n >= 31 && n <= 33 && first + n / 2 >= 39 && first + n / 2 <= 43);
 }
 
+// SPEC 14.29: the unrolled writer's kinds. A stretch the kind says is AB (or BA) must write, on every line, what the plain sort writes (the smaller byte
+// first): over a sweep of walks (both edges, the hidden beam's parked walk, crossings) and every table world 4's lens build uses (parking and clamping)
+static void testW4BeamUnrKindMatchesTheSort(void) {
+	static uint8_t pTab[7][BEAM_TAB_CELLS];
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_MAX_W4, pTab[0]);
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_SWITCH, pTab[1]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_MAX_W4, pTab[2]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_SWITCH, pTab[3]);
+	logicBeamStartTab(BEAM_CH_HALF3, BEAM_HP_MAX, pTab[4]);
+	logicBeamStartTab(BEAM_CH_HALF3, BEAM_HP_SWITCH, pTab[5]);
+	logicBeamStartTab(BEAM_CH_HALF6N, BEAM_HP_MAX, pTab[6]);
+	int16_t pLo[7], pHi[7];
+	for(int t = 0; t < 7; ++t) CHECK(logicBeamTabUnparked(pTab[t], &pLo[t], &pHi[t]));
+	CHECK(pLo[0] > BEAM_CELL_MIN && pHi[0] < BEAM_CELL_MIN + BEAM_TAB_CELLS - 1);   // (a parking table parks at both edges)
+	CHECK(pLo[4] == BEAM_CELL_MIN && pHi[4] == BEAM_CELL_MIN + BEAM_TAB_CELLS - 1);   // (a clamping table never parks)
+	const uint8_t ubLines = 103;   // (the lens build's pair lines: A from line 36 to its lamp on 138)
+	long lFast = 0, lAll = 0;
+	for(int t = 0; t < 7; ++t) for(int xa = -60; xa <= 500; xa += 41) for(int sa = -BEAM_SLOPE_MAX; sa <= BEAM_SLOPE_MAX; sa += 29) {
+		tBeam a = {(int16_t)xa, 138, ubLines, (int16_t)(xa == 500 ? 0 : sa)};   // (x 500 upright: a hidden beam's parked walk, beamWalk)
+		for(int xb = -40; xb <= 500; xb += 47) for(int sb = -BEAM_SLOPE_MAX; sb <= BEAM_SLOPE_MAX; sb += 37) {
+			tBeam b = {(int16_t)xb, 138, ubLines, (int16_t)(xb == 500 ? 0 : sb)};
+			const int32_t lA = logicBeamAcc0(&a), lSA = logicBeamAccStep(&a), lB = logicBeamAcc0(&b), lSB = logicBeamAccStep(&b);
+			int isInTab = 1;
+			for(int i = 0; i < ubLines && isInTab; ++i) {
+				int ca = (int16_t)((lA + i * lSA) >> 16) - BEAM_CELL_MIN, cb = (int16_t)((lB + i * lSB) >> 16) - BEAM_CELL_MIN;
+				isInTab = ca >= 0 && ca < BEAM_TAB_CELLS && cb >= 0 && cb < BEAM_TAB_CELLS;
+			}
+			if(!isInTab) continue;   // (the writer writes nothing then: beamWriteChain's range check)
+			for(int i0 = 0; i0 < ubLines; i0 += 34) for(int i1 = i0; i1 < ubLines; i1 += 25) {
+				CHECK(logicBeamAccAt(lA, lSA, (uint8_t)i1) == lA + i1 * lSA);
+				uint8_t k = logicBeamUnrKind(logicBeamAccAt(lA, lSA, (uint8_t)i0), logicBeamAccAt(lA, lSA, (uint8_t)i1), logicBeamAccAt(lB, lSB, (uint8_t)i0), logicBeamAccAt(lB, lSB, (uint8_t)i1), pLo[t], pHi[t]);
+				CHECK(k == BEAM_UNR_AB || k == BEAM_UNR_BA || k == BEAM_UNR_SORT);
+				++lAll;
+				if(k == BEAM_UNR_SORT) continue;
+				++lFast;
+				for(int i = i0; i <= i1; ++i) {
+					uint8_t ba = pTab[t][(int16_t)((lA + i * lSA) >> 16) - BEAM_CELL_MIN], bb = pTab[t][(int16_t)((lB + i * lSB) >> 16) - BEAM_CELL_MIN];
+					uint8_t g0 = ba, g1 = bb;
+					if(bb < ba) { g0 = bb; g1 = ba; }   // (beamPairAsm: B first only when its byte is smaller)
+					CHECK(k == BEAM_UNR_AB ? (g0 == ba && g1 == bb) : (g0 == bb && g1 == ba));
+				}
+			}
+		}
+	}
+	CHECK(lFast * 2 > lAll);   // (most stretches need no sort: the point of the kinds)
+	// the plain cases: both inside and apart, A left: AB; B left: BA; a hidden (parked) beam goes first; walks that cross inside the stretch: SORT
+	tBeam a = {60, 138, ubLines, 20}, b = {260, 138, ubLines, -20}, h = {500, 138, ubLines, 0};
+	const int32_t l1 = 102;
+	#define KIND(p, q, t) logicBeamUnrKind(logicBeamAcc0(&p), logicBeamAccAt(logicBeamAcc0(&p), logicBeamAccStep(&p), l1), logicBeamAcc0(&q), logicBeamAccAt(logicBeamAcc0(&q), logicBeamAccStep(&q), l1), pLo[t], pHi[t])
+	CHECK(KIND(a, b, 2) == BEAM_UNR_AB);
+	CHECK(KIND(b, a, 2) == BEAM_UNR_BA);
+	CHECK(KIND(h, b, 2) == BEAM_UNR_AB);
+	CHECK(KIND(a, h, 2) == BEAM_UNR_BA);
+	CHECK(KIND(a, h, 4) == BEAM_UNR_AB);   // (on a clamping table the hidden beam is clamped right: it goes last)
+	tBeam c = {100, 138, ubLines, 96}, d = {(int16_t)(100 + 2 * 50 * 96 / 64), 138, ubLines, -96};
+	CHECK(KIND(c, d, 2) == BEAM_UNR_SORT);
+	#undef KIND
+}
+
 static void testW4BeamPointsAtItsLamp(void) {
 	// the beam's axis, followed down past its last line to the baked lens, meets the tower's lens: within a pixel, at every angle of the sweep, for every tower
 	for(uint8_t i = 0; i < logicW4TowerCount(); ++i) {
@@ -8685,6 +8744,7 @@ int main(void) {
 	testW4BeamCrossSpan();
 	testW4BeamFadesToTheSky();
 	testW4BeamPointsAtItsLamp();
+	testW4BeamUnrKindMatchesTheSort();
 	testW4FlashAtTheLock();
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();

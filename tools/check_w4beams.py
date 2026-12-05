@@ -24,7 +24,8 @@ Takes the screenshots of tests/w4beams.agk (`agk test -p a500 --only w4beams` le
      logicW4WispX puts them (as tools/check_w4sky.py), on a500 and a500-aros (OCS Agnus: channel 6 is the null sprite) there is none;
   5. `stip` (Ctrl+L, V once): no beam colour at all, the dotted PF1 lines in pen 4 (0xFEC) only on the beams' three lines; `off` (twice): the plain sky, job 3's picture.
 
-    python tools/check_w4beams.py [--dir DIR] [PROFILE] [SHOT ...]       (Windows Python: Pillow and numpy; exit 1 on a failed check)
+    python tools/check_w4beams.py [--dir DIR] [--lens 0|1] [PROFILE] [SHOT ...]   (Windows Python: Pillow and numpy; exit 1 on a failed check)
+    (--lens: the beams' ends; by default W4_BEAM_LENS of src/logic.h. 1 (SPEC 14.29): each slot's beam ends on its first tower's baked lamp, A line 138, B 160)
     python tools/check_w4beams.py --model PROFILE FRAME LOCK SHOT       (writes the model's picture as build/model-*.png, for looking at a failed shot)
 """
 import os
@@ -159,9 +160,22 @@ def load_towers():
     return [tuple(int(v) for v in t) for t in re.findall(r"\{(-?\d+), (\d+), (\d+), (\d+), (\d+)\}", m.group(1))]
 
 
+def lens_on(argv):
+    """W4_BEAM_LENS (src/logic.h, SPEC 14.29): 1 runs each beam down to its slot's first tower's baked lamp (bakedLens); `--lens 0|1` overrides it."""
+    if "--lens" in argv:
+        return int(argv[argv.index("--lens") + 1])
+    m = re.search(r"#ifndef W4_BEAM_LENS\s*#define W4_BEAM_LENS (\d)", open(os.path.join(root, "src", "logic.h"), encoding="utf8").read())
+    return int(m.group(1))
+
+
 TOWERS = load_towers()
-LENS = [min(t[3] for t in TOWERS if t[2] == s) for s in range(2)]
-assert all(t[3] == LENS[t[2]] for t in TOWERS)       # one base line a slot (logicW4BeamBase)
+LENS_ON = lens_on(sys.argv)
+if LENS_ON:   # (logicW4BeamBase: towers 0 and 1 are slots 0 and 1; slot A's other tower, T2, aims its axis at its own lamp through slot A's line, SPEC 14.25 decision 4)
+    LENS = [TOWERS[s][4] for s in range(2)]
+    assert all(t[2] == s for s, t in enumerate(TOWERS[:2]))
+else:
+    LENS = [min(t[3] for t in TOWERS if t[2] == s) for s in range(2)]
+    assert all(t[3] == LENS[t[2]] for t in TOWERS)       # one base line a slot (logicW4BeamBase)
 BEAMS = [LENS[s] - BEAM_TOP - FIRST + 1 for s in range(2)]   # world 4's lines of beam A and B from line 36 (SPEC 14.25)
 PAIR, ALL = FIRST + min(BEAMS), FIRST + max(BEAMS)   # (line indices from BEAM_TOP: the ends)
 SOLO = 1 if BEAMS[1] > BEAMS[0] else 0
@@ -419,6 +433,10 @@ def load_world(profile):
 
 def main(argv):
     argv = list(argv)
+    if "--lens" in argv:   # (read at import: lens_on)
+        i = argv.index("--lens")
+        del argv[i:i + 2]
+    print("check_w4beams: beams end on lines %d (A) and %d (B)%s" % (LENS[0], LENS[1], ", the baked lamps (W4_BEAM_LENS 1, SPEC 14.29)" if LENS_ON else ""))
     base = None
     if "--dir" in argv:
         i = argv.index("--dir")
@@ -670,7 +688,7 @@ def main(argv):
         for col in SITES:   # a penthouse and its pad bed (BOBs, 104 px from the roof's first column) stand over the terrain's empty rows: not the haze's
             x0 = col * 16 - cam
             bad[:, max(0, x0):max(0, min(320, x0 + 104))] = False
-        ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines and beam B's chains to its lens (159): %d of %d pixels differ" % (name, int(bad.sum()), int(empty.sum())))
+        ok(int(bad.sum()) == 0, "%s: the haze (130-255) where the terrain is empty is the block's lines and the beams' chains to their ends (%d, %d): %d of %d pixels differ" % (name, LENS[0], LENS[1], int(bad.sum()), int(empty.sum())))
         # the wisps
         img_for_wisp, _ = sky.predict(None if name == "off" else f if name != "stip" else None, lk if name != "stip" else 0, NROWS, cam)
         def bgp(line, x):

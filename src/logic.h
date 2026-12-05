@@ -1256,6 +1256,32 @@ static inline uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAcc
 	return (uint8_t)(hi - lo);
 }
 
+// ---- World 4's unrolled writer (SPEC 14.29: tools/gen_beamunroll.py, src/beamunroll.s) ----
+// The kinds of a stretch of beam lines: AB writes A's byte in the first chain and B's in the second with no sort, BA the other way round, SORT the plain rule
+// (the smaller byte first), CROSS the collision rule (14.25 decision 1), SOLOB beam B alone. The order of AB..SOLOB is the generated code's.
+#define BEAM_UNR_AB 0
+#define BEAM_UNR_BA 1
+#define BEAM_UNR_SORT 2
+#define BEAM_UNR_CROSS 3
+#define BEAM_UNR_SOLOB 4
+// A walk's 16.16 value ubI lines on: lAcc + ubI * lStep, exactly, for a step that is a whole number of 1/256 cells (logicBeamAccStep is -slope * 256): one MULS
+static inline int32_t logicBeamAccAt(int32_t lAcc, int32_t lStep, uint8_t ubI) {
+	int32_t lP = (int16_t)(lStep >> 8);
+#if defined(__mc68000__)
+	__asm__("muls.w %1,%0" : "+d"(lP) : "d"((int16_t)ubI));
+#else
+	lP *= ubI;
+#endif
+	return lAcc + lP * 256;
+}
+// The cells a start table does not park (BEAM_HIDE_HP), [*pLo, *pHi] (cells, the table's index + BEAM_CELL_MIN): 1 if they are one stretch and the bytes in it
+// never fall as the cell rises (so the bytes' order is the cells'); a clamping table (logicBeamStartTab) parks none
+uint8_t logicBeamTabUnparked(const uint8_t *pTab, int16_t *pLo, int16_t *pHi);
+// Which kind a stretch of pair lines can be written with: the two walks' 16.16 values at its first and last line (lA0 / lA1, lB0 / lB1) and the table's unparked
+// cells [wLo, wHi]. A beam parked on every line goes first; with both beams unparked on every line the order of the walks (the same at both ends: they are
+// straight) is the order of the bytes; anything else is SORT. Exact: a stretch said AB or BA writes what the sort writes, on every line (unit-tested).
+uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, int16_t wLo, int16_t wHi);
+
 // World 4's falloff along a beam: 0 at the tip line, rising to full over ubFade lines (ubI = the line from the tip), full below: the beam dissolves into the
 // sky before the HUD instead of being cut by it. The tints of world 4 use it in place of logicBeamFalloff.
 uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade);
