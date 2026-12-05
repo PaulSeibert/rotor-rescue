@@ -1036,11 +1036,12 @@ __attribute__((noinline)) static void beamColors(tCopCmd *pList, UBYTE ubBfr) {
 			if(!beamW4Clamped(k)) continue;
 			UWORD *p = (UWORD *)((UBYTE *)pList + pOff[k]);
 			const UBYTE isPair = k < uwPair, h0 = logicBeamGroupHidden(s_ubBeamHide, 0, isPair, s_ubBeamSolo), h1 = logicBeamGroupHidden(s_ubBeamHide, 1, 1, s_ubBeamSolo);
-			if(k >= uwWide) { p[3] = (h0 ? pBg : isPair ? pC0 : pCs)[k]; if(isPair) p[9] = (h1 ? pBg : pC1)[k]; }
+			// (the beam's own colours pH / pC: pH0 .. pCs already follow world 4's parked-first rule, SPEC 14.26)
+			if(k >= uwWide) { p[3] = (h0 ? pBg : pC)[k]; if(isPair) p[9] = (h1 ? pBg : pC)[k]; }
 			else {
-				const UWORD *pa = h0 ? pBg : isPair ? pH0 : pHs, *pb = h0 ? pBg : isPair ? pC0 : pCs;
+				const UWORD *pa = h0 ? pBg : pH, *pb = h0 ? pBg : pC;
 				p[3] = pa[k]; p[5] = pb[k]; p[7] = pa[k];
-				if(isPair) { p[13] = (h1 ? pBg : pH1)[k]; p[15] = (h1 ? pBg : pC1)[k]; p[17] = (h1 ? pBg : pH1)[k]; }
+				if(isPair) { p[13] = (h1 ? pBg : pH)[k]; p[15] = (h1 ? pBg : pC)[k]; p[17] = (h1 ? pBg : pH)[k]; }
 			}
 		}
 	}

@@ -356,6 +356,8 @@ class Sky:
             if self.aga and any(b == HIDE for b, _g in ch[i]):
                 img[i, :] = hi_rgb   # (A1200: a chain parked in the blank restores with LOCT clear before the window: the whole line is its high nibbles x 17)
             ch_i = [(b, g) for b, g in ch[i] if b != HIDE]   # (a parked chain draws nothing)
+            if self.aga and len(ch[i]) == 2 and all(b == HIDE for b, _g in ch[i]):
+                judged[i, :48] = False   # (A1200, SPEC 14.26: two chains parked in one line's blank run after the line's four 24-bit sky MOVEs, so the second can show in the window's first 40 px; OCS keeps it in the border)
             hid = [group_hidden(mask, g, i < PAIR, i) for _b, g in ch_i]
             nar = i >= SIX_AT   # (world 4: one MOVE of core, then the restore)
             p0s = [((b & 0xFE) - HP0) * 2 + PX_OFF for b, _g in ch_i]
