@@ -532,8 +532,8 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 }
 
 COLD static void hintReset(tGame *g) {
-	g->hint = g->hintT = g->hintShowsB = g->hintShowsS = g->hintShowsL = g->hintShowsH = g->bombUses = 0;
-	g->hintCoolB = g->hintCoolS = g->hintCoolL = g->hintCoolH = 0;
+	g->hint = g->hintT = g->hintShowsB = g->hintShowsS = g->hintShowsL = g->hintShowsH = g->hintShowsM = g->bombUses = 0;
+	g->hintCoolB = g->hintCoolS = g->hintCoolL = g->hintCoolH = g->hintCoolM = 0;
 }
 
 COLD void logicStartGame(tGame *g) {
@@ -2550,6 +2550,7 @@ static void hintUpdate(tGame *g) {
 		if(g->hintCoolS) --g->hintCoolS;
 		if(g->hintCoolL) --g->hintCoolL;
 		if(g->hintCoolH) --g->hintCoolH;
+		if(g->hintCoolM) --g->hintCoolM;
 	}
 	uint8_t isW4 = g->world == W4_WORLD && g->w4People;   // (the landing prompts: mission 10 with its people only)
 	if(g->state != GS_PLAY || g->demo || !c->alive || c->landed || (g->bombUses >= HINT_USES && !isW4)) {
@@ -2559,7 +2560,7 @@ static void hintUpdate(tGame *g) {
 	uint8_t isFront = c->faceTarget == FACE_FRONT;
 	// it ends with its time, or once the player is where it points (in the stance, or back out of it)
 	if(g->hint && (--g->hintT == 0 || ((g->hint == HINT_BOMB || g->hint == HINT_STANCE) ? (g->hint == HINT_BOMB) == isFront :
-		g->hint == HINT_LAND ? !hintLandWants(g) : !hintHomeWants(g)))) g->hint = HINT_NONE;
+		g->hint == HINT_LAND ? !hintLandWants(g) : g->hint == HINT_BEAM ? !(g->lit.dwell && !g->lit.age) : !hintHomeWants(g)))) g->hint = HINT_NONE;
 	if(g->hint || g->hintHold) return;
 	uint8_t isBombs = g->bombUses < HINT_USES;
 	if(isFront) {
@@ -2575,7 +2576,12 @@ static void hintUpdate(tGame *g) {
 		g->hintCoolB = HINT_COOL;
 	}
 	if(!g->hint && isW4) {
-		if(!g->hintCoolL && g->hintShowsL < HINT_LAND_SHOWS && hintLandWants(g)) {
+		if(!g->hintCoolM && g->hintShowsM < HINT_BEAM_SHOWS && g->lit.dwell >= HINT_BEAM_DWELL && !g->lit.age) {   // (SPEC 14.27: the beam has rested on the chopper: say what it is counting to)
+			g->hint = HINT_BEAM;
+			++g->hintShowsM;
+			g->hintCoolM = HINT_COOL;
+		}
+		else if(!g->hintCoolL && g->hintShowsL < HINT_LAND_SHOWS && hintLandWants(g)) {
 			g->hint = HINT_LAND;
 			++g->hintShowsL;
 			g->hintCoolL = HINT_COOL;
@@ -2597,6 +2603,7 @@ uint8_t logicHintKey(const tGame *g) {
 	if(!g->hint) return HINT_KEY_NONE;
 	if(g->hint == HINT_STANCE) return HINT_KEY_STANCE;
 	if(g->hint == HINT_LAND) return HINT_KEY_LAND;
+	if(g->hint == HINT_BEAM) return HINT_KEY_BEAM;
 	if(g->hint == HINT_HOME) {   // (home is the start's x: more than HINT_LAND_RANGE to the right, the arrows; nearer, just where)
 		int16_t d = (int16_t)(W4_M10_START_X - g->chop.x);
 		return d > HINT_LAND_RANGE ? HINT_KEY_HOME_FAR : HINT_KEY_HOME_HERE;
@@ -2609,7 +2616,7 @@ uint8_t logicHintKey(const tGame *g) {
 const char *logicHintText(uint8_t ubKey) {
 	static const char *const pText[8] = {
 		"", "HOLD DOWN, THEN FIRE: BOMB", "BTN 2, THEN FIRE: BOMB", "FIRE: BOMB   UP AND FIRE: GUNS",
-		"LAND ON THE BED, THEN HOLD", "FLY HOME >>> LAND ON THE HOME PAD", "LAND ON THE HOME PAD", ""};
+		"LAND ON THE BED, THEN HOLD", "FLY HOME >>> LAND ON THE HOME PAD", "LAND ON THE HOME PAD", "BEAM HAS YOU: FLY OUT OF IT"};
 	return pText[ubKey & 7];
 }
 
@@ -3739,8 +3746,11 @@ static const char *const s_pW2BriefJets[MISSION_COUNT] = {
 	"PATROL BOATS, GUNBOATS AND JETS", "GUNBOATS AND JETS GUARD THE LANES", "GUNBOATS AND JETS HOLD THE STRAIT",
 };
 
+COLD const char *logicW4CardName(void) { return "NIGHT DOCKS"; }
+COLD const char *logicW4CardHeld(void) { return "64 HELD IN 4 PENTHOUSES"; }
+
 COLD const char *logicBrief(const tGame *g) {
-	if(g->world == W4_WORLD) return "THE TERRAIN ONLY: NO ENEMIES YET";
+	if(g->world == W4_WORLD) return "THREE SEARCHLIGHTS AND AN AA NEST";   // (SPEC 14.27)
 	if(logicIsW3(g)) return g->mission ? "NOT BUILT: PILOT PALETTE" : "A NEST WATCHES EACH LODGE";
 	if(g->world) return logicJetsPossible(g) ? s_pW2BriefJets[g->mission] : s_pW2Brief[g->mission];
 	// the threats this mission starts with (trip 0, this difficulty)
@@ -4253,10 +4263,21 @@ __attribute__((noinline)) static void w3WorldUpdate(tGame *g) {
 // The card's map (x / 16: the whole 256 px): the land, the base, the lodges, the pads, the hangar, the chopper
 COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 	uint8_t n = 0;
-	if(g->world == W4_WORLD) {   // (world 4's card until its mission is built: the land, the pad bed, the chopper; 224 columns of the card's 256)
-		pOut[n++] = (tRouteMark){ROUTE_ISLAND, 0, W4_MAP_COLS - 1};
-		pOut[n++] = (tRouteMark){ROUTE_PAD, W4_M10_PAD_COL0, W4_M10_PAD_COL1 - W4_M10_PAD_COL0 + 1};
-		pOut[n++] = (tRouteMark){ROUTE_HERE, (uint8_t)(g->chop.x >> 4), 1};
+	if(g->world == W4_WORLD) {   // (world 4 mission 10's card, SPEC 14.27: x / 16, the 224 columns centred in the 256 px panel; back to front)
+		for(uint8_t c = 0; c < W4_MAP_COLS;) {   // the land in runs: the sea's columns stay open
+			while(c < W4_MAP_COLS && (g_pW4M10Flags[c] & W4_F_WATER)) ++c;
+			uint8_t c0 = c;
+			while(c < W4_MAP_COLS && !(g_pW4M10Flags[c] & W4_F_WATER)) ++c;
+			if(c > c0) pOut[n++] = (tRouteMark){ROUTE_ISLAND, (uint8_t)(W4_CARD_X0 + c0), (uint8_t)(c - c0)};
+		}
+		pOut[n++] = (tRouteMark){ROUTE_HOME, (uint8_t)(W4_CARD_X0 + W4_M10_PAD_COL0 - 4), (uint8_t)(W4_MAP_COLS - W4_M10_PAD_COL0 + 4)};   // (the base roof: ours)
+		pOut[n++] = (tRouteMark){ROUTE_ENEMY, (uint8_t)(W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4) - 1), 3};   // (the AA nest at the dock)
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_BARRACKS, (uint8_t)(W4_CARD_X0 + g_pW4M10Sites[b].col + 1), 7};   // (a penthouse: its three columns' middle)
+		for(uint8_t i = 0; i < 3; ++i) pOut[n++] = (tRouteMark){ROUTE_RADAR, (uint8_t)(W4_CARD_X0 + (logicW4Tower(i)->x >> 4)), 3};   // (a tower's tick)
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_PAD, (uint8_t)(W4_CARD_X0 + g_pW4M10Sites[b].col + 3), 3};   // (the 48 px beds)
+		pOut[n++] = (tRouteMark){ROUTE_PAD, (uint8_t)(W4_CARD_X0 + W4_M10_PAD_COL0), W4_M10_PAD_COL1 - W4_M10_PAD_COL0 + 1};
+		pOut[n++] = (tRouteMark){ROUTE_HANGAR, (uint8_t)(W4_CARD_X0 + (W4_M10_HANGAR_X >> 4)), 2};
+		pOut[n++] = (tRouteMark){ROUTE_HERE, (uint8_t)(W4_CARD_X0 + (g->chop.x >> 4)), 1};
 		return n;
 	}
 	pOut[n++] = (tRouteMark){ROUTE_ISLAND, 0, ROUTE_W - 1};

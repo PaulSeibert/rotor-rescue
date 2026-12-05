@@ -8539,6 +8539,84 @@ static void testW4HomePadMarker(void) {
 	CHECK(!g.w4Pad);
 }
 
+
+// ---- SPEC 14.27: mission 10's card text and map, the beam hint, the lock's alert
+static const char szCardFont[] = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!/:.-(),@>";
+static void testW4CardText(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	const char *szB = logicBrief(&g);
+	CHECK(!strcmp(logicW4CardName(), "NIGHT DOCKS") && !strcmp(logicW4CardHeld(), "64 HELD IN 4 PENTHOUSES"));
+	CHECK(!strcmp(szB, "THREE SEARCHLIGHTS AND AN AA NEST"));
+	CHECK(strlen(szB) <= 33 && strlen(logicW4CardHeld()) <= 33 && strlen(logicW4CardName()) <= 33);   // (the card is 40 columns: World 2's rule, at most 33)
+	CHECK(strstr(szB, "TERRAIN") == 0 && strstr(szB, "NO ENEMIES") == 0 && strstr(logicW4CardHeld(), "STRIP") == 0);   // (the placeholders are gone)
+	const char *pAll[3] = {szB, logicW4CardName(), logicW4CardHeld()};
+	for(int k = 0; k < 3; ++k) for(int i = 0; pAll[k][i]; ++i) CHECK(strchr(szCardFont, pAll[k][i]) != 0);
+	CHECK(logicW4TowerCount() == 3);
+}
+
+// the map: land where there is land (the sea's gaps left open), the four penthouses, three towers, the nest, the home pad and its door, the chopper last
+static void testW4CardMap(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	tRouteMark pM[ROUTE_MARKS];
+	uint8_t n = logicRouteMap(&g, pM);
+	CHECK(n > 8 && n <= ROUTE_MARKS);
+	CHECK(pM[n - 1].kind == ROUTE_HERE && pM[n - 1].x == W4_CARD_X0 + (g.chop.x >> 4));
+	uint8_t nHut = 0, nTick = 0, nNest = 0, nPad = 0, nHangar = 0;
+	uint8_t pLand[256] = {0};
+	for(uint8_t i = 0; i < n; ++i) {
+		CHECK(pM[i].x >= W4_CARD_X0 - 4 && pM[i].x + pM[i].w <= ROUTE_W);
+		switch(pM[i].kind) {
+			case ROUTE_BARRACKS: CHECK(pM[i].x == W4_CARD_X0 + logicW4Site(nHut)->col + 1); ++nHut; break;
+			case ROUTE_RADAR: CHECK(pM[i].x == W4_CARD_X0 + (logicW4Tower(nTick)->x >> 4)); ++nTick; break;
+			case ROUTE_ENEMY: ++nNest; CHECK(pM[i].x + 1 == W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4)); break;
+			case ROUTE_PAD: ++nPad; break;
+			case ROUTE_HANGAR: ++nHangar; CHECK(pM[i].x == W4_CARD_X0 + (W4_M10_HANGAR_X >> 4)); break;
+			case ROUTE_ISLAND: for(uint8_t c = 0; c < pM[i].w; ++c) pLand[pM[i].x - W4_CARD_X0 + c] = 1; break;
+		}
+	}
+	CHECK(nHut == 4 && nTick == 3 && nNest == 1 && nHangar == 1 && nPad == 5);   // (four site beds, the home bed)
+	for(int c = 0; c < W4_MAP_COLS; ++c) CHECK((pLand[c] != 0) == ((g_pW4M10Flags[c] & W4_F_WATER) == 0));   // (water is the gap in the land line)
+	// the home bed is the map's own columns, 8 wide
+	uint8_t isHome = 0;
+	for(uint8_t i = 0; i < n; ++i) if(pM[i].kind == ROUTE_PAD && pM[i].x == W4_CARD_X0 + W4_M10_PAD_COL0 && pM[i].w == 8) isHome = 1;
+	CHECK(isHome);
+}
+
+// the beam hint: a beam that rests on the chopper (the dwell is counting), in the air, twice a game; it ends with the count
+static void testW4BeamHint(void) {
+	CHECK(HINT_KEY_BEAM == 7 && HINT_BEAM_SHOWS == 2 && HINT_BEAM_DWELL >= 4);
+	CHECK(!strcmp(logicHintText(HINT_KEY_BEAM), "BEAM HAS YOU: FLY OUT OF IT"));
+	w4HintGame();
+	int16_t x = (int16_t)(W4_M10_START_X - 900);
+	w4Hover(x);
+	CHECK(g.hint == HINT_NONE);                                                  // (no beam on it)
+	g.lit.dwell = HINT_BEAM_DWELL - 1; w4Hover(x);
+	CHECK(g.hint == HINT_NONE);                                                  // (a touch, not a rest)
+	g.lit.dwell = HINT_BEAM_DWELL; w4Hover(x);
+	CHECK(g.hint == HINT_BEAM && logicHintKey(&g) == HINT_KEY_BEAM);
+	g.lit.dwell = 0; w4Hover(x);
+	CHECK(g.hint == HINT_NONE);                                                  // (the beam let go, or the lock: the line is its again)
+	// twice a game, 500 pictures from start to start
+	w4HintGame();
+	int iStarts = 0, iLast = -9999;
+	for(int f = 0; f < 3000; ++f) {
+		uint8_t was = g.hint;
+		g.lit.dwell = HINT_BEAM_DWELL; w4Hover(x);
+		if(g.hint == HINT_BEAM && was != HINT_BEAM) { ++iStarts; if(iStarts > 1) CHECK(f - iLast == HINT_COOL); iLast = f; }
+	}
+	CHECK(iStarts == HINT_BEAM_SHOWS);
+	// landed (the start's pad under the pair): no word; world 3's beam level: none either
+	w4HintGame();
+	g.lit.dwell = HINT_BEAM_DWELL; step(NONE, 1);
+	CHECK(g.hint == HINT_NONE);
+	// the bomb prompt's cap does not silence it (the beam is not a bomb), a lock under way does
+	w4HintGame();
+	g.lit.age = 3; g.lit.dwell = HINT_BEAM_DWELL; w4Hover(x);
+	CHECK(g.hint == HINT_NONE);
+}
+
 // every letter of every prompt is in the HUD font (the kit's " 0-9A-Z!/:.-" plus main.c's "(),@>"): the first build drew the arrows of the home prompt as blanks
 static void testHintTextsAreInTheFont(void) {
 	static const char szFont[] = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!/:.-(),@>";
@@ -8556,6 +8634,9 @@ int main(void) {
 	testW4HintHome();
 	testW4HintBombPromptStopsOnlyItself();
 	testHintTextsAreInTheFont();
+	testW4CardText();
+	testW4CardMap();
+	testW4BeamHint();
 	testW4HomePadMarker();
 	testW4TowersTable();
 	testW4PeopleSites();

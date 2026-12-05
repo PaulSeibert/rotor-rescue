@@ -458,8 +458,8 @@ typedef struct {
 	// the first-use bomb prompt (hintUpdate): what shows now (HINT_*), its frames left, the spacing, and
 	// the shows and bombs dropped so far (over the game: a continue keeps them, a new game resets them)
 	uint8_t hint, hintT, hintHold;
-	uint16_t hintCoolB, hintCoolS, hintCoolL, hintCoolH;   // (the bomb prompt's two kinds, then world 4's landing prompts)
-	uint8_t hintShowsB, hintShowsS, hintShowsL, hintShowsH, bombUses;
+	uint16_t hintCoolB, hintCoolS, hintCoolL, hintCoolH, hintCoolM;   // (the bomb prompt's two kinds, then world 4's landing prompts and the beam's)
+	uint8_t hintShowsB, hintShowsS, hintShowsL, hintShowsH, hintShowsM, bombUses;
 	// the hall of fame, and a new entry
 	tHiTable hi;
 	tHiEdit edit;        // the initials being typed (edit.ubPos: the letter being chosen)
@@ -640,6 +640,7 @@ typedef struct {
 #define HINT_STANCE 2        // in the bomb stance: fire bombs, up + fire is the cannon
 #define HINT_LAND 3          // world 4 (SPEC 14.19): an open penthouse with people to board, the chopper within HINT_LAND_RANGE of its bed: where and how to land
 #define HINT_HOME 4          // world 4: somebody aboard, airborne: where home is (the key tells how far)
+#define HINT_BEAM 5          // world 4 (SPEC 14.27): a beam has rested on the chopper for HINT_BEAM_DWELL pictures: it is counting toward the lock
 // logicHintKey: what the line says (0: nothing). The first two alternate every HINT_ALT_FRAMES
 #define HINT_KEY_NONE 0
 #define HINT_KEY_DOWN 1      // HOLD DOWN, THEN FIRE: BOMB   (the stick and the keys)
@@ -648,6 +649,9 @@ typedef struct {
 #define HINT_KEY_LAND 4          // LAND ON THE BED, THEN HOLD
 #define HINT_KEY_HOME_FAR 5      // FLY HOME >>> LAND ON THE HOME PAD   (home is more than HINT_LAND_RANGE to the right)
 #define HINT_KEY_HOME_HERE 6     // LAND ON THE HOME PAD
+#define HINT_KEY_BEAM 7          // BEAM HAS YOU: FLY OUT OF IT
+#define HINT_BEAM_DWELL 6        // dwell pictures counted before the words show (a beam that only brushes past shows nothing)
+#define HINT_BEAM_SHOWS 2        // beam prompts in a game
 #define HINT_LAND_RANGE 200      // px either side of the bed's centre (a site's, or home's)
 #define HINT_LAND_SHOWS 3        // landing prompts of each kind in a game (the bomb prompt's HINT_SHOWS is 4)
 #define HINT_HOME_SHOWS 4
@@ -1118,6 +1122,10 @@ const char *logicHintText(uint8_t ubKey);
 // brief - what's out there this time - and a strip map of the battlefield,
 // world x / ROUTE_SCALE, with a "you are here" marker at the chopper.
 const char *logicBrief(const tGame *g);
+// World 4 mission 10's card (SPEC 14.27): its name and the line under the map (the brief is the third line)
+const char *logicW4CardName(void);
+const char *logicW4CardHeld(void);
+#define W4_CARD_X0 16   // the strip map's first column in the card's 256 px panel (the 224 columns of the map, centred)
 #define ROUTE_SCALE 12
 #define ROUTE_W (WORLD_W / ROUTE_SCALE)   // 256 px
 // (World 2's map is world x / 18: ROUTE_ISLAND the land)

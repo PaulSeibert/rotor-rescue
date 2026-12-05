@@ -1528,6 +1528,9 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 		if(isHit != s_ubRest) { s_ubRest = isHit; if(isHit) { static UBYTE s_ubRestN; agkState("beam rest", logicBeamDwell(s_sGame.difficulty)); agkState("k", ++s_ubRestN); agkEnd(); } }   // (a rare line: a beam has the chopper, and the frames it must keep it)
 		if(!logicLitDwell(&s_sGame, isHit)) return;
 		logicLitStart(&s_sGame);
+		soundPlay(SOUND_SFX_JETWARN);   // (SPEC 14.27: the lock is heard, the alert; once a lock, the beams stay warm 90 pictures)
+		agkPrint("AGK lock alert
+");
 	}
 	else if(!isHit) return;
 	s_uwBeamLock = LIT_FRAMES;
@@ -3971,8 +3974,8 @@ __attribute__((noinline)) static void msgUpdateBody(UBYTE ubBfr, UWORD uwKey, UB
 				szA[8] = '1';
 				szA[9] = '0';
 				szA[10] = 0;
-				pText[1] = "NIGHT DOCKS";
-				pText[2] = "WORLD 4: THE TERRAIN STRIP";
+				pText[1] = logicW4CardName();
+				pText[2] = logicW4CardHeld();
 			}
 			else if(g->world == W3_WORLD) {
 				// world 3, the pilot (SPEC 13.7): only mission 7's first screens are built; 8 and 9 show their palettes on the same map
@@ -5252,7 +5255,7 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 	if(g->hint != s_ubHintSeen) {
 		s_ubHintSeen = g->hint;
 		agkPrint(g->hint == HINT_BOMB ? "AGK hint=bomb\n" : g->hint == HINT_STANCE ? "AGK hint=stance\n" : g->hint == HINT_LAND ? "AGK hint=land\n" :
-			g->hint == HINT_HOME ? "AGK hint=home\n" : "AGK hint=none\n");
+			g->hint == HINT_HOME ? "AGK hint=home\n" : g->hint == HINT_BEAM ? "AGK hint=beam\n" : "AGK hint=none\n");
 	}
 	if(s_ubScrollTrace) {
 		// the mountains' and hills' fine scroll as written to the copper: the
