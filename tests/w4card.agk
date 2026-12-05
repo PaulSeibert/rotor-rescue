@@ -1,7 +1,7 @@
 # World 4, Harbour City, mission 10: the card's words and map, the beam prompt and the lock's alert (SPEC 14.27). Ctrl+L, W, D starts the level as the game does.
 #   card      "MISSION 10 / NIGHT DOCKS", the strip map (the sea's gaps, the nest, the four penthouses, the three towers, the pad beds, the home bed and door, the
 #             chopper's arrow), "64 HELD IN 4 PENTHOUSES", "THREE SEARCHLIGHTS AND AN AA NEST": the card's typing is settled by 60 pictures (the letters appear a few a picture);
-#   hint      a beam rests on the climbing chopper: after 6 pictures the line says "BEAM HAS YOU: FLY OUT OF IT" ("AGK hint=beam"), and the lock that follows sounds the alert ("AGK lock alert");
+#   hint      a beam rests on the climbing chopper: after 4 pictures the line says "BEAM HAS YOU: MOVE" ("AGK hint=beam"), and the lock that follows sounds the alert ("AGK lock alert");
 # Ghost mode, so a volley never matters. The unit tests (testW4Card*, testW4BeamHint) hold the rules; this is what the player sees and what the frame costs. No dropped frames.
 wait-serial "AGK t0" 1000
 key 0x63

@@ -1529,8 +1529,7 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 		if(!logicLitDwell(&s_sGame, isHit)) return;
 		logicLitStart(&s_sGame);
 		soundPlay(SOUND_SFX_JETWARN);   // (SPEC 14.27: the lock is heard, the alert; once a lock, the beams stay warm 90 pictures)
-		agkPrint("AGK lock alert
-");
+		agkPrint("AGK lock alert\n");
 	}
 	else if(!isHit) return;
 	s_uwBeamLock = LIT_FRAMES;
@@ -5474,7 +5473,7 @@ void genericProcess(void) {
 
 	agkBlitqFinish();
 	if(s_ubLineN) beamLineFinish();
-	if(s_sGame.state == GS_INTRO && !s_pRouteLit[ubBfr] && !(s_ubWorld >= W3_WORLD && s_sGame.stateTimer > INTRO_FRAMES - W3_CARD_MAP)) routeShow(ubBfr);   // (world 3: its map some pictures into the card, after the radar's redraw, the hangar and the nests)
+	if(s_sGame.state == GS_INTRO && !s_pRouteLit[ubBfr] && s_sGame.world == s_ubWorld && !(s_ubWorld >= W3_WORLD && s_sGame.stateTimer > INTRO_FRAMES - W3_CARD_MAP)) routeShow(ubBfr);   // (world 3: its map some pictures into the card, after the radar's redraw, the hangar and the nests)
 	else msgUpdate(ubBfr);   // (not both in one picture)
 	msgCoverAll(ubBfr);
 	if(s_ubOverrun) {

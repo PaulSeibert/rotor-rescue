@@ -2560,7 +2560,7 @@ static void hintUpdate(tGame *g) {
 	uint8_t isFront = c->faceTarget == FACE_FRONT;
 	// it ends with its time, or once the player is where it points (in the stance, or back out of it)
 	if(g->hint && (--g->hintT == 0 || ((g->hint == HINT_BOMB || g->hint == HINT_STANCE) ? (g->hint == HINT_BOMB) == isFront :
-		g->hint == HINT_LAND ? !hintLandWants(g) : g->hint == HINT_BEAM ? !(g->lit.dwell && !g->lit.age) : !hintHomeWants(g)))) g->hint = HINT_NONE;
+		g->hint == HINT_LAND ? !hintLandWants(g) : g->hint == HINT_BEAM ? !(g->lit.dwell || g->lit.age) : !hintHomeWants(g)))) g->hint = HINT_NONE;
 	if(g->hint || g->hintHold) return;
 	uint8_t isBombs = g->bombUses < HINT_USES;
 	if(isFront) {
@@ -2616,7 +2616,7 @@ uint8_t logicHintKey(const tGame *g) {
 const char *logicHintText(uint8_t ubKey) {
 	static const char *const pText[8] = {
 		"", "HOLD DOWN, THEN FIRE: BOMB", "BTN 2, THEN FIRE: BOMB", "FIRE: BOMB   UP AND FIRE: GUNS",
-		"LAND ON THE BED, THEN HOLD", "FLY HOME >>> LAND ON THE HOME PAD", "LAND ON THE HOME PAD", "BEAM HAS YOU: FLY OUT OF IT"};
+		"LAND ON THE BED, THEN HOLD", "FLY HOME >>> LAND ON THE HOME PAD", "LAND ON THE HOME PAD", "BEAM HAS YOU: MOVE"};
 	return pText[ubKey & 7];
 }
 
@@ -4271,7 +4271,7 @@ COLD static uint8_t routeMap3(const tGame *g, tRouteMark *pOut) {
 			if(c > c0) pOut[n++] = (tRouteMark){ROUTE_ISLAND, (uint8_t)(W4_CARD_X0 + c0), (uint8_t)(c - c0)};
 		}
 		pOut[n++] = (tRouteMark){ROUTE_HOME, (uint8_t)(W4_CARD_X0 + W4_M10_PAD_COL0 - 4), (uint8_t)(W4_MAP_COLS - W4_M10_PAD_COL0 + 4)};   // (the base roof: ours)
-		pOut[n++] = (tRouteMark){ROUTE_ENEMY, (uint8_t)(W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4) - 1), 3};   // (the AA nest at the dock)
+		pOut[n++] = (tRouteMark){ROUTE_ENEMY, (uint8_t)(W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4) - 2), 5};   // (the AA nest at the dock)
 		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_BARRACKS, (uint8_t)(W4_CARD_X0 + g_pW4M10Sites[b].col + 1), 7};   // (a penthouse: its three columns' middle)
 		for(uint8_t i = 0; i < 3; ++i) pOut[n++] = (tRouteMark){ROUTE_RADAR, (uint8_t)(W4_CARD_X0 + (logicW4Tower(i)->x >> 4)), 3};   // (a tower's tick)
 		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) pOut[n++] = (tRouteMark){ROUTE_PAD, (uint8_t)(W4_CARD_X0 + g_pW4M10Sites[b].col + 3), 3};   // (the 48 px beds)

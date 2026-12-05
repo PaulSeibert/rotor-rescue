@@ -8570,7 +8570,7 @@ static void testW4CardMap(void) {
 		switch(pM[i].kind) {
 			case ROUTE_BARRACKS: CHECK(pM[i].x == W4_CARD_X0 + logicW4Site(nHut)->col + 1); ++nHut; break;
 			case ROUTE_RADAR: CHECK(pM[i].x == W4_CARD_X0 + (logicW4Tower(nTick)->x >> 4)); ++nTick; break;
-			case ROUTE_ENEMY: ++nNest; CHECK(pM[i].x + 1 == W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4)); break;
+			case ROUTE_ENEMY: ++nNest; CHECK(pM[i].x + 2 == W4_CARD_X0 + ((W4_CRANE_X + 22) >> 4) && pM[i].w == 5); break;
 			case ROUTE_PAD: ++nPad; break;
 			case ROUTE_HANGAR: ++nHangar; CHECK(pM[i].x == W4_CARD_X0 + (W4_M10_HANGAR_X >> 4)); break;
 			case ROUTE_ISLAND: for(uint8_t c = 0; c < pM[i].w; ++c) pLand[pM[i].x - W4_CARD_X0 + c] = 1; break;
@@ -8587,7 +8587,7 @@ static void testW4CardMap(void) {
 // the beam hint: a beam that rests on the chopper (the dwell is counting), in the air, twice a game; it ends with the count
 static void testW4BeamHint(void) {
 	CHECK(HINT_KEY_BEAM == 7 && HINT_BEAM_SHOWS == 2 && HINT_BEAM_DWELL >= 4);
-	CHECK(!strcmp(logicHintText(HINT_KEY_BEAM), "BEAM HAS YOU: FLY OUT OF IT"));
+	CHECK(!strcmp(logicHintText(HINT_KEY_BEAM), "BEAM HAS YOU: MOVE"));
 	w4HintGame();
 	int16_t x = (int16_t)(W4_M10_START_X - 900);
 	w4Hover(x);
@@ -8597,7 +8597,14 @@ static void testW4BeamHint(void) {
 	g.lit.dwell = HINT_BEAM_DWELL; w4Hover(x);
 	CHECK(g.hint == HINT_BEAM && logicHintKey(&g) == HINT_KEY_BEAM);
 	g.lit.dwell = 0; w4Hover(x);
-	CHECK(g.hint == HINT_NONE);                                                  // (the beam let go, or the lock: the line is its again)
+	CHECK(g.hint == HINT_NONE);                                                  // (the beam let go: the line is free again)
+	w4HintGame();                                                                // (a fresh game: the first show's cooldown is over)
+	g.lit.dwell = HINT_BEAM_DWELL; w4Hover(x);
+	CHECK(g.hint == HINT_BEAM);
+	g.lit.dwell = 0; g.lit.age = 5; w4Hover(x);
+	CHECK(g.hint == HINT_BEAM);                                                  // (the lock came: the words stay through the flare and the volley)
+	g.lit.age = 0; w4Hover(x);
+	CHECK(g.hint == HINT_NONE);
 	// twice a game, 500 pictures from start to start
 	w4HintGame();
 	int iStarts = 0, iLast = -9999;

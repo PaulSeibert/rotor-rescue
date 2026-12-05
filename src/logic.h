@@ -649,8 +649,8 @@ typedef struct {
 #define HINT_KEY_LAND 4          // LAND ON THE BED, THEN HOLD
 #define HINT_KEY_HOME_FAR 5      // FLY HOME >>> LAND ON THE HOME PAD   (home is more than HINT_LAND_RANGE to the right)
 #define HINT_KEY_HOME_HERE 6     // LAND ON THE HOME PAD
-#define HINT_KEY_BEAM 7          // BEAM HAS YOU: FLY OUT OF IT
-#define HINT_BEAM_DWELL 6        // dwell pictures counted before the words show (a beam that only brushes past shows nothing)
+#define HINT_KEY_BEAM 7          // BEAM HAS YOU: MOVE
+#define HINT_BEAM_DWELL 4        // dwell pictures counted before the words show (a beam that only brushes past shows nothing)
 #define HINT_BEAM_SHOWS 2        // beam prompts in a game
 #define HINT_LAND_RANGE 200      // px either side of the bed's centre (a site's, or home's)
 #define HINT_LAND_SHOWS 3        // landing prompts of each kind in a game (the bomb prompt's HINT_SHOWS is 4)
