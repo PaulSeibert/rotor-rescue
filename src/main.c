@@ -1043,9 +1043,10 @@ void beamColNarrow2Asm(AGK_REG(const tBeamCol *pCol, "a0"));
 static const UWORD *s_pBeamColLast[2][6];
 static UBYTE s_pBeamColPend[2];   // per list: the 6-plane lines of its last pass are still to be written (bits: 1 group 0, 2 group 1, 4 the solo lines), SPEC 14.30
 static UBYTE s_ubBeamColRef;   // (diag 5: the C loops over every group, the reference the 68000 pass is checked against, SPEC 14.30)   // per list: the colour columns of its last pass (pH0, pC0, pH1, pC1, pHs, pCs); [0] null: none yet
-// The 6-plane lines' colours (narrow chains: the core alone): the pair's chains whose bit is set in ubWhich (1, 2), the solo lines (4)
+// The 6-plane lines' colours (narrow chains: the core alone): the pair's chains whose bit is set in ubWhich (1, 2), the solo lines (4). From line 89 on: line 88 is
+// a clamped line, written whole by every pass with the clamped rule (a hidden beam there is World 3's, SPEC 14.25), never by this part
 static void beamColNarrowPart(tCopCmd *pList, const UWORD *pOff, UBYTE ubWhich, const UWORD *pC0, const UWORD *pC1, const UWORD *pCs) {
-	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT, uwNarrowS = uwPair > uwWide ? uwPair : uwWide;
+	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT + 1, uwNarrowS = uwPair > uwWide ? uwPair : uwWide;
 	if((ubWhich & 3) && uwPair > uwWide) {
 		const UBYTE isOne = (UBYTE)!(ubWhich & 1);
 		tBeamCol c = {(UBYTE *)pList + (isOne ? 12 : 0), &pOff[uwWide], 0, (isOne ? pC1 : pC0) + uwWide, 0, pC1 + uwWide, (UWORD)(uwPair - uwWide)};
@@ -1081,10 +1082,10 @@ __attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, 
 		}
 		if(isS && uwWide > uwPair) { tBeamCol c = {(UBYTE *)pList, &pOff[uwPair], pHs + uwPair, pCs + uwPair, 0, 0, (UWORD)(uwWide - uwPair)}; beamColWideAsm(&c); }
 		const UBYTE ubNarrow = (UBYTE)(is0 | is1 << 1 | isS << 2);
-		// (both of a pair line's chains changed (the lock, its release, the beams shown again): the 6-plane lines wait for this list's next picture, SPEC 14.30)
-		// (never when a group becomes hidden: a hidden chain parked in the blank must carry the line's colour at once, SPEC 14.25)
-		if(is0 && is1 && pC0 != pBg && pC1 != pBg) s_pBeamColPend[ubBfr] = ubNarrow;
-		else beamColNarrowPart(pList, pOff, ubNarrow, pC0, pC1, pCs);
+		// (the colours of a whole beam changed (the lock, its release, a beam shown again): the 6-plane lines wait for this list's next picture, SPEC 14.30;
+		// never when a group becomes hidden: a hidden chain parked in the blank must carry the line's colour at once, SPEC 14.25)
+		if(ubNarrow && (!is0 || pC0 != pBg) && (!is1 || pC1 != pBg) && (!isS || pCs != pBg)) s_pBeamColPend[ubBfr] = ubNarrow;
+		else { beamColNarrowPart(pList, pOff, ubNarrow, pC0, pC1, pCs); s_pBeamColPend[ubBfr] = 0; }
 	}
 	// (lines 86-88 are clamped, not parked: a hidden beam's chain there shows the line's own colour, as World 3's; written whole, whatever changed)
 	for(UWORD k = BEAM_SIX_AT - 2; k <= BEAM_SIX_AT && k < uwAll; ++k) {

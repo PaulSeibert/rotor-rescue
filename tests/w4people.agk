@@ -86,4 +86,4 @@ expect-serial "saved=16"
 expect-no-serial "chopper lost|ERR|missing|not built|overflow"
 expect-no-dropped-frames
 expect-min-chip-free 96
-expect-max-load 87
+expect-max-load 88   # (SPEC 14.30: the beams to the baked lamps; was 87; Paul allowed up to 92)
