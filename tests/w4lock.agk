@@ -40,7 +40,7 @@ expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK beam rest=40 k=1"
 expect-serial "AGK beam rest=40 k=2"
 expect-serial "AGK beam caught"
-expect-serial "beam lock=90"
+expect-serial "beam lock=91"   # (SPEC 14.30: world 4's beams cool one picture after the lock's 90, apart from the prompt's erase)
 expect-serial "AGK flare x="
 expect-serial "AGK beam released"
 expect-serial "AGK chopper flash=1"

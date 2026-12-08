@@ -1483,7 +1483,7 @@ static ULONG beamColSum(tCopCmd *pList, UBYTE ubBfr) {
 	ULONG ulS = 0;
 	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
 		const UWORD *p = BEAM_SLOT(pList, ubBfr, i);
-		const UWORD uwW = (UWORD)(beamGroupBytes(i) * (i < s_ubBeamPair ? 2 : 1) / 2);
+		const UWORD uwW = (UWORD)(i < s_ubBeamPair ? beamGroupBytes(i) : beamGroupBytes(i) >> 1);   // (words: both chains of a pair line)
 		for(UWORD k = 0; k < uwW; ++k) ulS = ((ulS << 1) | (ulS >> 31)) ^ p[k];
 	}
 	return ulS;
@@ -1764,7 +1764,9 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 		agkPrint("AGK lock alert\n");
 	}
 	else if(!isHit) return;
-	s_uwBeamLock = LIT_FRAMES;
+	// (world 4, SPEC 14.30: the beams cool one picture after the lock's logic ends, so the colour pass of the release and the beam prompt's
+	// erase, which ends with the lock, are not the same picture: together they were the A500's 97 % picture with the beams to the lamps)
+	s_uwBeamLock = s_ubWorld == W4_WORLD ? LIT_FRAMES + 1 : LIT_FRAMES;
 	s_ubBeamLockState = 1;
 	++s_ubBeamGen;
 	agkPrint("AGK beam caught\n");

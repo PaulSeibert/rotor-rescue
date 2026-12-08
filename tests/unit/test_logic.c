@@ -7736,12 +7736,12 @@ static void testW4BeamLensTable(void) {
 		const int16_t wS = logicW3SurfaceY(t->x);
 		// the lens is the head art's row W4_HEAD_LENS_ROW, the head on its tower on the roof: at least the 30 px base under the 14 px head (44 px up), or a taller mast
 		CHECK(t->lens <= wS - 44 + W4_HEAD_LENS_ROW && t->lens >= BEAM_TOP + BEAM_SIX_AT);
-		CHECK(t->lens == logicW4BeamBase(t->slot));   // one base line a slot: the copper list has one
+		CHECK((W4_BEAM_LENS ? logicW4Tower(t->slot)->bakedLens : t->lens) == logicW4BeamBase(t->slot));   // one base line a slot: the copper list has one (SPEC 14.30: the slot's first tower's baked lens)
 	}
 	CHECK(W4_HEAD_LENS_ROW == 3);
 	CHECK(logicW4Tower(0)->lens == logicW3SurfaceY(logicW4Tower(0)->x) - 44 + 3);   // T0 and T1: the head as the BOB draws it
 	CHECK(logicW3SurfaceY(logicW4Tower(1)->x) - logicW4Tower(1)->lens + 3 == 93);   // T1: a 93 px mast on the base roof (its lens on B's base line of 6c, 110: the frame budget)
-	CHECK(logicW4BeamBase(0) == 107 && logicW4BeamBase(1) == 110);   // the spec's numbers
+	CHECK(W4_BEAM_LENS ? logicW4BeamBase(0) == 138 && logicW4BeamBase(1) == 160 : logicW4BeamBase(0) == 107 && logicW4BeamBase(1) == 110);   // the spec's numbers (14.30: the baked lamps)
 	// the beams fit the engine: from line 24 (the tips) down to the lens, inside the writer's arrays
 	for(uint8_t s = 0; s < BEAM_SLOTS; ++s) CHECK(logicW4BeamBase(s) - BEAM_TOP + 1 <= BEAM_LINES_MAX);
 	CHECK(logicW4BeamBase(0) >= BEAM_TOP + BEAM_SIX_AT);   // (the pair's last line is a 6-plane line: the narrow chains start at line 88 in both)
@@ -7758,15 +7758,21 @@ static void testW4BeamLensTable(void) {
 
 static void testW4BeamCopperFitsTheReservation(void) {
 	// World 3: 187 chains of 5 entries, the beam list's reservation
-	CHECK(logicBeamCopEntries(BEAM_A_LINES, BEAM_B_LINES, 0) == 935 && BEAM_COP_RESERVE == 935);
+	CHECK(logicBeamCopEntries(BEAM_A_LINES, BEAM_B_LINES, 0) == 935 && BEAM_COP_RESERVE == (W4_BEAM_LENS ? 1012 : 935));
 	// world 4: A to its lens (84 lines), B to its lens (87): pair lines 24-87 of 10 entries, 88-107 of 6, B alone 108-110 of 3
 	const uint8_t a = (uint8_t)(logicW4BeamBase(0) - BEAM_TOP + 1), b = (uint8_t)(logicW4BeamBase(1) - BEAM_TOP + 1);
+#if W4_BEAM_LENS
+	// (SPEC 14.30: to the baked lamps, A 138 and B 160: pair lines 24-87 of 10 entries, 88-138 of 6, B alone 139-160 of 3)
+	CHECK(a == 115 && b == 137);
+	CHECK(logicBeamCopEntries(a, b, 1) == 64 * 10 + 51 * 6 + 22 * 3);
+#else
 	CHECK(a == 84 && b == 87);
 	CHECK(logicBeamCopEntries(a, b, 1) == 64 * 10 + 20 * 6 + 3 * 3);
+#endif
 	CHECK(logicBeamCopEntries(a, b, 1) <= BEAM_COP_RESERVE);
 	// SPEC 14.25: world 4's beams start BEAM_FIRST_W4 lines down (line 32): 8 pair lines of 10 entries fewer
 	CHECK(BEAM_TOP + BEAM_FIRST_W4 == 36 && BEAM_FIRST_W4 + BEAM_FADE_W4 < BEAM_SIX_AT);
-	CHECK(logicBeamCopEntries(a, b, 1) - 10 * BEAM_FIRST_W4 == 52 * 10 + 20 * 6 + 3 * 3);
+	CHECK(logicBeamCopEntries(a, b, 1) - 10 * BEAM_FIRST_W4 == (W4_BEAM_LENS ? 52 * 10 + 51 * 6 + 22 * 3 : 52 * 10 + 20 * 6 + 3 * 3));
 	CHECK(logicBeamCopEntries(84, 136, 0) > BEAM_COP_RESERVE && logicBeamCopEntries(84, 136, 1) <= BEAM_COP_RESERVE);   // (a lens on line 159: only the narrow chains fit; measured too slow, SPEC 14.19)
 }
 
@@ -7808,7 +7814,7 @@ static void testW4BeamSmoothTints(void) {
 		CHECK(pCore[0][i] == logicBeamBlend12(pSm[i], BEAM_CORE, t) && pHalo[0][i] == logicBeamBlend12(pSm[i], BEAM_HALO, t));
 		CHECK(pCore[1][i] == logicBeamBlend12(pSm[i], BEAM_CORE_LOCK, t) && pHalo[1][i] == logicBeamBlend12(pSm[i], BEAM_HALO_LOCK, t));
 	}
-	CHECK(pCore[0][fall - 1] == BEAM_CORE && pCore[0][n - 1] == BEAM_CORE && fall == 84);
+	CHECK(pCore[0][fall - 1] == BEAM_CORE && pCore[0][n - 1] == BEAM_CORE && fall == (W4_BEAM_LENS ? 115 : 84));
 	// not striped: from the smoothed sky the beam's colours hardly turn back along it; from the dithered lines they turn at almost every step
 	logicBeamTints(pBg, BEAM_CORE, BEAM_HALO, n, fall, &pOldH[0][0], &pOldC[0][0]);
 	CHECK(beamReversals(pOldC[0], n) >= 10 && beamReversals(pOldH[0], n) >= 10);

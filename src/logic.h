@@ -1155,10 +1155,10 @@ typedef struct { int16_t x0; uint8_t yBase, lines; int16_t slope; } tBeam;
 #define BEAM_B_LINES 87        // the second tower's beam (lines 24-110 have both, 111-123 only beam A)
 #define BEAM_TOP PLAY_TOP      // a beam's tip line: both beams' first line (World 3 and world 4)
 #define BEAM_SIX_AT 64         // the first line index (from BEAM_TOP) with 6 planes: line 88, the far skyline
-// W4_BEAM_LENS 1 runs world 4's beams down to their baked lenses (SPEC 14.25: A to line 138, B to 160): measured too heavy for the A500's limits, so it is OFF; the
-// switch keeps the build Paul can look at (the arrays and the copper reservation grow with it)
+// W4_BEAM_LENS 1 runs world 4's beams down to their baked lenses (SPEC 14.25: A to line 138, B to 160): ON since SPEC 14.30, paid for by the generated writer
+// (src/beamunroll.s) and the 68000 colour pass (src/beamcolor.s); 0 is 14.26's shorter beams (the arrays and the copper reservation shrink with it)
 #ifndef W4_BEAM_LENS
-#define W4_BEAM_LENS 0
+#define W4_BEAM_LENS 1
 #endif
 #if W4_BEAM_LENS
 #define BEAM_LINES_MAX 137     // world 4's B from line 24 to its baked lens, 160

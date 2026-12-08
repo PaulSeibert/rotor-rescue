@@ -96,10 +96,10 @@ expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK world=4 mission=10"
 expect-serial "AGK beam mode=copper"
 expect-serial "AGK w4 wisps=[01]"
-expect-serial "world4 copper_used=(1280|1982) copper_max=(1596|2275)"   # (SPEC 14.25: the chains from line 36 to the lens lines take 649 of the 935 reserved entries)
+expect-serial "world4 copper_used=(1522|2224) copper_max=(1673|2352)"   # (SPEC 14.30: the chains from line 36 to the baked lamps, W4_BEAM_LENS 1; 14.25's lens lines were 1280 / 1982 of 1596 / 2275)
 expect-serial "AGK beam freeze=1"
 expect-serial "AGK beam caught"
-expect-serial "beam lock=90"
+expect-serial "beam lock=91"   # (SPEC 14.30: world 4's beams cool one picture after the lock's 90, apart from the prompt's erase)
 expect-serial "AGK beam released"
 expect-serial "AGK beam hide=2"
 expect-serial "AGK beam hide=3"
