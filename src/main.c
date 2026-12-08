@@ -1027,32 +1027,52 @@ static void cwBeamSpans(tAgkCopWriter *pW, UBYTE ubBfr, UWORD y) {
 #define BEAM_SLOT(pList, ubBfr, i) ((UWORD *)((UBYTE *)(pList) + ((ubBfr) ? s_pBeamOff[1] : s_pBeamOff[0])[i]))   // (no multiply by the row: lint)
 
 
+// World 4's colour pass in 68000 assembly (src/beamcolor.s, SPEC 14.30): lines' chains from their offsets, one or both chains of a pair line
+typedef struct { UBYTE *pList; const UWORD *pOff; const UWORD *pH0, *pC0, *pH1, *pC1; UWORD uwCount; } tBeamCol;
+_Static_assert(offsetof(tBeamCol, pOff) == 4 && offsetof(tBeamCol, pH1) == 16 && offsetof(tBeamCol, pC1) == 20 && offsetof(tBeamCol, uwCount) == 24, "beamcolor.s: BC_*");
+void beamColWideAsm(AGK_REG(const tBeamCol *pCol, "a0"));
+void beamColWide2Asm(AGK_REG(const tBeamCol *pCol, "a0"));
+void beamColNarrowAsm(AGK_REG(const tBeamCol *pCol, "a0"));
+void beamColNarrow2Asm(AGK_REG(const tBeamCol *pCol, "a0"));
+
 // World 4 (SPEC 14.29): the colour pass of beamColors without the restores (the list's own, written with it: the line's colour never changes after the load)
 // and only for the groups whose colours changed since this list's last pass (a beam hiding or showing changes one group: with the beams to the lamps a
 // full pass was a 95 % picture on the A500); lines 86-88 (clamped) are written whole every pass
-static const UWORD *s_pBeamColLast[2][6];   // per list: the colour columns of its last pass (pH0, pC0, pH1, pC1, pHs, pCs); [0] null: none yet
+static const UWORD *s_pBeamColLast[2][6];
+static UBYTE s_ubBeamColRef;   // (diag 5: the C loops over every group, the reference the 68000 pass is checked against, SPEC 14.30)   // per list: the colour columns of its last pass (pH0, pC0, pH1, pC1, pHs, pCs); [0] null: none yet
 __attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, const UWORD *pH0, const UWORD *pC0, const UWORD *pH1, const UWORD *pC1,
 	const UWORD *pHs, const UWORD *pCs, const UWORD *pH, const UWORD *pC) {
 	const UWORD **pLast = ubBfr ? s_pBeamColLast[1] : s_pBeamColLast[0];
 	const UWORD *pBg = s_pBeamBgLine;
 	const UWORD *pOff = ubBfr ? s_pBeamOff[1] : s_pBeamOff[0];
-	const UBYTE isAll = !pLast[0];
+	const UBYTE isAll = !pLast[0] || s_ubBeamColRef;
 	const UBYTE is0 = isAll || pLast[0] != pH0 || pLast[1] != pC0, is1 = isAll || pLast[2] != pH1 || pLast[3] != pC1, isS = isAll || pLast[4] != pHs || pLast[5] != pCs;
 	pLast[0] = pH0; pLast[1] = pC0; pLast[2] = pH1; pLast[3] = pC1; pLast[4] = pHs; pLast[5] = pCs;
 	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT, uwPairW = uwPair < uwWide ? uwPair : uwWide;
-	UWORD i;
-	// (entry k's value is the word 2k + 1; a 5-entry chain's second group starts 10 words on, a 3-entry one's 6; the restores, words 9 / 19 and 5 / 11, stay)
-	if(is0) {
-		for(i = s_ubBeamFirst; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pH0[i]; p[5] = pC0[i]; p[7] = pH0[i]; }
-		for(i = uwWide; i < uwPair; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pC0[i];
-	}
-	if(is1) {
-		for(i = s_ubBeamFirst; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[13] = pH1[i]; p[15] = pC1[i]; p[17] = pH1[i]; }
-		for(i = uwWide; i < uwPair; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[9] = pC1[i];
-	}
-	if(isS) {
+	// (entry k's value is the word 2k + 1; a 5-entry chain's second group starts 10 words on, a 3-entry one's 6; the restores, words 9 / 19 and 5 / 11, stay.
+	// src/beamcolor.s writes them, SPEC 14.30: a pair line's two chains from one offset read when both changed)
+	const UWORD uwF = s_ubBeamFirst, uwNarrowS = uwPair > uwWide ? uwPair : uwWide;
+	if(s_ubBeamColRef) {   // (the reference: gcc's loops of SPEC 14.29, every group)
+		UWORD i;
+		for(i = uwF; i < uwPairW; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pH0[i]; p[5] = pC0[i]; p[7] = pH0[i]; p[13] = pH1[i]; p[15] = pC1[i]; p[17] = pH1[i]; }
+		for(i = uwWide; i < uwPair; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pC0[i]; p[9] = pC1[i]; }
 		for(i = uwPair; i < uwWide; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pHs[i]; p[5] = pCs[i]; p[7] = pHs[i]; }
-		for(i = uwPair > uwWide ? uwPair : uwWide; i < uwAll; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pCs[i];
+		for(i = uwNarrowS; i < uwAll; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pCs[i];
+	}
+	else if(is0 || is1) {
+		const UBYTE isBoth = (UBYTE)(is0 && is1), isOne = (UBYTE)!is0;   // (one chain: the second, the list biased to it)
+		if(uwPairW > uwF) {
+			tBeamCol c = {(UBYTE *)pList + (isOne ? 20 : 0), &pOff[uwF], (isOne ? pH1 : pH0) + uwF, (isOne ? pC1 : pC0) + uwF, pH1 + uwF, pC1 + uwF, (UWORD)(uwPairW - uwF)};
+			if(isBoth) beamColWide2Asm(&c); else beamColWideAsm(&c);
+		}
+		if(uwPair > uwWide) {
+			tBeamCol c = {(UBYTE *)pList + (isOne ? 12 : 0), &pOff[uwWide], 0, (isOne ? pC1 : pC0) + uwWide, 0, pC1 + uwWide, (UWORD)(uwPair - uwWide)};
+			if(isBoth) beamColNarrow2Asm(&c); else beamColNarrowAsm(&c);
+		}
+	}
+	if(isS && !s_ubBeamColRef) {
+		if(uwWide > uwPair) { tBeamCol c = {(UBYTE *)pList, &pOff[uwPair], pHs + uwPair, pCs + uwPair, 0, 0, (UWORD)(uwWide - uwPair)}; beamColWideAsm(&c); }
+		if(uwAll > uwNarrowS) { tBeamCol c = {(UBYTE *)pList, &pOff[uwNarrowS], 0, pCs + uwNarrowS, 0, 0, (UWORD)(uwAll - uwNarrowS)}; beamColNarrowAsm(&c); }
 	}
 	// (lines 86-88 are clamped, not parked: a hidden beam's chain there shows the line's own colour, as World 3's; written whole, whatever changed)
 	for(UWORD k = BEAM_SIX_AT - 2; k <= BEAM_SIX_AT && k < uwAll; ++k) {
@@ -1457,6 +1477,27 @@ __attribute__((noinline, optimize("Os"))) static void chopFlash(void) {
 	agkEnd();
 }
 
+// Diag 5 (SPEC 14.30): the colours the 68000 pass left (only the groups that changed) against the C loops over every group: a sum of every chain's words
+static UWORD s_uwBeamColChecks, s_uwBeamColBad;
+static ULONG beamColSum(tCopCmd *pList, UBYTE ubBfr) {
+	ULONG ulS = 0;
+	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
+		const UWORD *p = BEAM_SLOT(pList, ubBfr, i);
+		const UWORD uwW = (UWORD)(beamGroupBytes(i) * (i < s_ubBeamPair ? 2 : 1) / 2);
+		for(UWORD k = 0; k < uwW; ++k) ulS = ((ulS << 1) | (ulS >> 31)) ^ p[k];
+	}
+	return ulS;
+}
+__attribute__((noinline, optimize("Os"))) static void beamColCheck(tCopCmd *pList, UBYTE ubBfr) {
+	const ULONG ulAsm = beamColSum(pList, ubBfr);
+	s_ubBeamColRef = 1;
+	beamColors(pList, ubBfr);
+	s_ubBeamColRef = 0;
+	++s_uwBeamColChecks;
+	if(beamColSum(pList, ubBfr) != ulAsm) { ++s_uwBeamColBad; agkPrint("AGK beam colour check=0\n"); }
+	agkState("beam colour checks", s_uwBeamColChecks); agkState("bad", s_uwBeamColBad); agkEnd();
+}
+
 // Each picture: the back list's chains (and the colours when they changed)
 __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	if(!s_pBeamListOn[ubBfr]) return;
@@ -1466,6 +1507,7 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	if(s_pBeamGenList[ubBfr] != s_ubBeamGen) {
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;
 		beamColors(pList, ubBfr);
+		if(s_ubBeamDiag == 5 && s_ubBeamNarrow) beamColCheck(pList, ubBfr);
 	}
 	if(s_ubBeamMode != BM_COPPER) return;
 	if(s_ubBeamDiag == 1) return;   // (diagnostic: no per-picture writes)

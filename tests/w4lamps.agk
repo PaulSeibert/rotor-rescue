@@ -2,7 +2,8 @@
 # C writer (beamWriteChainC, the reference). Ctrl+L, C five times is diag 5: each picture the 68000 writer runs, then the C one over it, and every chain's byte is compared
 # ("AGK beam check=0" at a difference, "AGK beam checks=N bad=M" every 50 pictures). The flight is w4beams' (tests/w4beams.agk): the start's pair crossing (the collision
 # stretch, AB / BA / CROSS), the climb, west out of the pair (the beams leave by the right edge: parked lines, SORT, then one beam hidden and both), T2 entering by the
-# left edge and leaving it again going east. The checks cost a picture's C writer each, so the frame load is not judged here (w4beams and w4people do that).
+# left edge and leaving it again going east. SPEC 14.30: diag 5 also checks the colour pass (src/beamcolor.s, only the groups that changed) against the C loops over every group,
+# each time the colours change (the lock and its release, a beam hiding and showing): "AGK beam colour checks=N bad=M". The checks cost a picture's C writer each, so the frame load is not judged here (w4beams and w4people do that).
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
@@ -66,5 +67,6 @@ expect-serial "AGK beam diag=5"
 expect-serial "beam checks=[1-9][0-9]+0 bad=0"
 expect-serial "AGK beam hide=2"
 expect-serial "AGK beam hide=3"
-expect-no-serial "beam check=0|bad=[1-9]"
+expect-serial "beam colour checks=[1-9][0-9]* bad=0"
+expect-no-serial "beam check=0|beam colour check=0|bad=[1-9]"
 expect-no-serial "ERR|missing|not built|overflow"
