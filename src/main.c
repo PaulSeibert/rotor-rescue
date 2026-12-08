@@ -918,7 +918,8 @@ static tBeamSeg s_pBeamSeg[2][BEAM_SEG_MAX + 1];      // per list: its stretches
 static UBYTE s_pBeamSegFirst[2][BEAM_SEG_MAX], s_pBeamSegN[2][BEAM_SEG_MAX];   // ...each one's first line (from BEAM_TOP) and lines
 static UBYTE s_pBeamSegCount[2];                       // 0: not made yet for the list; 0xFF: the unrolled writer does not fit it (the loops write it)
 static tBeamSeg s_pBeamSegX[2 * BEAM_SEG_MAX + 1];     // a picture with a collision: the stretches split around it
-static int16_t s_wBeamUnLo, s_wBeamUnHi;               // the cells no pair line's parking table parks (logicBeamTabUnparked, all of them)   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
+static int16_t s_pBeamUnB[4];                         // the pair lines' parking tables: the cells none of them parks, and the hull of those any leaves (logicBeamUnrKind)
+static const int16_t s_pBeamUnAll[4] = {-32768, 32767, -32768, 32767};   // (the clamping tables park nothing)   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
 
 // The night's tables: three stops (sky top, mid, H) over the sky, H to V over the haze (AGA: the 24-bit ramp, split high / low as world 3's)
 __attribute__((noinline, optimize("Os"))) static void beamInit(void) {
@@ -1140,8 +1141,10 @@ __attribute__((noinline, optimize("Os"))) static UBYTE beamSegBuild(tCopCmd *pLi
 	tBeamSeg *pSeg = ubBfr ? s_pBeamSeg[1] : s_pBeamSeg[0];
 	UBYTE *pFirst = ubBfr ? s_pBeamSegFirst[1] : s_pBeamSegFirst[0], *pN = ubBfr ? s_pBeamSegN[1] : s_pBeamSegN[0];
 	if(!s_ubBeamSolo) return 0;
-	s_wBeamUnLo = BEAM_CELL_MIN;
-	s_wBeamUnHi = BEAM_CELL_MIN + BEAM_TAB_CELLS - 1;
+	s_pBeamUnB[0] = BEAM_CELL_MIN;
+	s_pBeamUnB[1] = BEAM_CELL_MIN + BEAM_TAB_CELLS - 1;
+	s_pBeamUnB[2] = BEAM_CELL_MIN + BEAM_TAB_CELLS - 1;
+	s_pBeamUnB[3] = BEAM_CELL_MIN;
 	UBYTE n = 0;
 	for(UBYTE r = 0; r < s_ubBeamRuns; ++r) {
 		const tBeamRunDef *pD = &s_pBeamRuns[r];
@@ -1152,8 +1155,10 @@ __attribute__((noinline, optimize("Os"))) static UBYTE beamSegBuild(tCopCmd *pLi
 			else if(wLo == BEAM_CELL_MIN && wHi == BEAM_CELL_MIN + BEAM_TAB_CELLS - 1) ubKind = BEAM_UNR_CLAMP;
 			else {
 				ubKind = BEAM_UNR_PARK;
-				if(wLo > s_wBeamUnLo) s_wBeamUnLo = wLo;
-				if(wHi < s_wBeamUnHi) s_wBeamUnHi = wHi;
+				if(wLo > s_pBeamUnB[0]) s_pBeamUnB[0] = wLo;
+				if(wHi < s_pBeamUnB[1]) s_pBeamUnB[1] = wHi;
+				if(wLo < s_pBeamUnB[2]) s_pBeamUnB[2] = wLo;   // (the hull: a cell a wider table leaves is not parked on every line, SPEC 14.30)
+				if(wHi > s_pBeamUnB[3]) s_pBeamUnB[3] = wHi;
 			}
 		}
 		for(UBYTE k = 0; k < pD->ubCount;) {   // (the run's evenly spaced pieces)
@@ -1214,22 +1219,22 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteUnr(tBeamUnr *pU,
 	pU->pSegs = ubBfr ? s_pBeamSeg[1] : s_pBeamSeg[0];
 	if(!ubN) {
 		const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(ubPair - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(ubPair - 1));
-		pU->ubKindPark = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_wBeamUnLo, s_wBeamUnHi);
-		pU->ubKindClamp = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, -32768, 32767);
+		pU->ubKindPark = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_pBeamUnB);
+		pU->ubKindClamp = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_pBeamUnAll);
 	}
 	else {
 		UBYTE pPre[2] = {BEAM_UNR_SORT, BEAM_UNR_SORT}, pPost[2] = {BEAM_UNR_SORT, BEAM_UNR_SORT};
 		const UBYTE i0 = (UBYTE)(ubF - s_ubBeamFirst), i1 = (UBYTE)(i0 + ubN);   // (from the first beam line)
 		if(i0) {
 			const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(i0 - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(i0 - 1));
-			pPre[0] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_wBeamUnLo, s_wBeamUnHi);
-			pPre[1] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, -32768, 32767);
+			pPre[0] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_pBeamUnB);
+			pPre[1] = logicBeamUnrKind(pU->lAccA, lA1, pU->lAccB, lB1, s_pBeamUnAll);
 		}
 		if(i1 < ubPair) {
 			const LONG lA0 = logicBeamAccAt(pU->lAccA, pU->lStepA, i1), lB0 = logicBeamAccAt(pU->lAccB, pU->lStepB, i1);
 			const LONG lA1 = logicBeamAccAt(pU->lAccA, pU->lStepA, (UBYTE)(ubPair - 1)), lB1 = logicBeamAccAt(pU->lAccB, pU->lStepB, (UBYTE)(ubPair - 1));
-			pPost[0] = logicBeamUnrKind(lA0, lA1, lB0, lB1, s_wBeamUnLo, s_wBeamUnHi);
-			pPost[1] = logicBeamUnrKind(lA0, lA1, lB0, lB1, -32768, 32767);
+			pPost[0] = logicBeamUnrKind(lA0, lA1, lB0, lB1, s_pBeamUnB);
+			pPost[1] = logicBeamUnrKind(lA0, lA1, lB0, lB1, s_pBeamUnAll);
 		}
 		pU->pSegs = beamSegSplit(ubBfr, ubF, (UBYTE)(ubF + ubN), pPre, pPost);
 	}

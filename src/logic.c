@@ -4465,11 +4465,13 @@ COLD uint8_t logicBeamTabUnparked(const uint8_t *pTab, int16_t *pLo, int16_t *pH
 	return 1;
 }
 
-uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, int16_t wLo, int16_t wHi) {
+uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, const int16_t *pB) {
 	const int16_t a0 = (int16_t)(lA0 >> 16), a1 = (int16_t)(lA1 >> 16), b0 = (int16_t)(lB0 >> 16), b1 = (int16_t)(lB1 >> 16);
-	// (a cell is monotone in the line: both ends on one side of the unparked cells means parked on every line; both ends inside, inside on every line)
-	if((a0 < wLo && a1 < wLo) || (a0 > wHi && a1 > wHi)) return BEAM_UNR_AB;   // (A's byte is the smallest there is: first, or equal)
-	if((b0 < wLo && b1 < wLo) || (b0 > wHi && b1 > wHi)) return BEAM_UNR_BA;
+	const int16_t wLo = pB[0], wHi = pB[1], wOutLo = pB[2], wOutHi = pB[3];
+	// (a cell is monotone in the line: both ends on one side of every table's unparked cells (the hull) means parked on every line, in every table; both
+	// ends inside every table's (the intersection), inside on every line. A cell between the two is parked in one table and not in another: SORT)
+	if((a0 < wOutLo && a1 < wOutLo) || (a0 > wOutHi && a1 > wOutHi)) return BEAM_UNR_AB;   // (A's byte is the smallest there is: first, or equal)
+	if((b0 < wOutLo && b1 < wOutLo) || (b0 > wOutHi && b1 > wOutHi)) return BEAM_UNR_BA;
 	if(a0 < wLo || a0 > wHi || a1 < wLo || a1 > wHi || b0 < wLo || b0 > wHi || b1 < wLo || b1 > wHi) return BEAM_UNR_SORT;
 	// (both unparked: the bytes follow the cells, and the cells the walks, whose difference is linear: the same sign at both ends is the same on every line)
 	if(lA0 <= lB0 && lA1 <= lB1) return BEAM_UNR_AB;

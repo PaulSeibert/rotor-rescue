@@ -1278,9 +1278,11 @@ static inline int32_t logicBeamAccAt(int32_t lAcc, int32_t lStep, uint8_t ubI) {
 // never fall as the cell rises (so the bytes' order is the cells'); a clamping table (logicBeamStartTab) parks none
 uint8_t logicBeamTabUnparked(const uint8_t *pTab, int16_t *pLo, int16_t *pHi);
 // Which kind a stretch of pair lines can be written with: the two walks' 16.16 values at its first and last line (lA0 / lA1, lB0 / lB1) and the table's unparked
-// cells [wLo, wHi]. A beam parked on every line goes first; with both beams unparked on every line the order of the walks (the same at both ends: they are
-// straight) is the order of the bytes; anything else is SORT. Exact: a stretch said AB or BA writes what the sort writes, on every line (unit-tested).
-uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, int16_t wLo, int16_t wHi);
+// cells of the tables the stretch's lines use, pB: [0..1] the cells every table leaves unparked (the intersection), [2..3] the hull of the cells any table
+// leaves unparked (outside it every table parks). A beam parked on every line goes first; with both beams unparked on every line the order of the walks (the
+// same at both ends: they are straight) is the order of the bytes; anything else is SORT. Exact: a stretch said AB or BA writes what the sort writes, on every
+// line and in every one of the tables (unit-tested; one table's own cells are {lo, hi, lo, hi}).
+uint8_t logicBeamUnrKind(int32_t lA0, int32_t lA1, int32_t lB0, int32_t lB1, const int16_t *pB);
 
 // World 4's falloff along a beam: 0 at the tip line, rising to full over ubFade lines (ubI = the line from the tip), full below: the beam dissolves into the
 // sky before the HUD instead of being cut by it. The tints of world 4 use it in place of logicBeamFalloff.

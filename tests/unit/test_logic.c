@@ -7623,7 +7623,7 @@ static void testW4BeamUnrKindMatchesTheSort(void) {
 			if(!isInTab) continue;   // (the writer writes nothing then: beamWriteChain's range check)
 			for(int i0 = 0; i0 < ubLines; i0 += 34) for(int i1 = i0; i1 < ubLines; i1 += 25) {
 				CHECK(logicBeamAccAt(lA, lSA, (uint8_t)i1) == lA + i1 * lSA);
-				uint8_t k = logicBeamUnrKind(logicBeamAccAt(lA, lSA, (uint8_t)i0), logicBeamAccAt(lA, lSA, (uint8_t)i1), logicBeamAccAt(lB, lSB, (uint8_t)i0), logicBeamAccAt(lB, lSB, (uint8_t)i1), pLo[t], pHi[t]);
+				uint8_t k = logicBeamUnrKind(logicBeamAccAt(lA, lSA, (uint8_t)i0), logicBeamAccAt(lA, lSA, (uint8_t)i1), logicBeamAccAt(lB, lSB, (uint8_t)i0), logicBeamAccAt(lB, lSB, (uint8_t)i1), (const int16_t[4]){pLo[t], pHi[t], pLo[t], pHi[t]});
 				CHECK(k == BEAM_UNR_AB || k == BEAM_UNR_BA || k == BEAM_UNR_SORT);
 				++lAll;
 				if(k == BEAM_UNR_SORT) continue;
@@ -7641,7 +7641,7 @@ static void testW4BeamUnrKindMatchesTheSort(void) {
 	// the plain cases: both inside and apart, A left: AB; B left: BA; a hidden (parked) beam goes first; walks that cross inside the stretch: SORT
 	tBeam a = {60, 138, ubLines, 20}, b = {260, 138, ubLines, -20}, h = {500, 138, ubLines, 0};
 	const int32_t l1 = 102;
-	#define KIND(p, q, t) logicBeamUnrKind(logicBeamAcc0(&p), logicBeamAccAt(logicBeamAcc0(&p), logicBeamAccStep(&p), l1), logicBeamAcc0(&q), logicBeamAccAt(logicBeamAcc0(&q), logicBeamAccStep(&q), l1), pLo[t], pHi[t])
+	#define KIND(p, q, t) logicBeamUnrKind(logicBeamAcc0(&p), logicBeamAccAt(logicBeamAcc0(&p), logicBeamAccStep(&p), l1), logicBeamAcc0(&q), logicBeamAccAt(logicBeamAcc0(&q), logicBeamAccStep(&q), l1), (const int16_t[4]){pLo[t], pHi[t], pLo[t], pHi[t]})
 	CHECK(KIND(a, b, 2) == BEAM_UNR_AB);
 	CHECK(KIND(b, a, 2) == BEAM_UNR_BA);
 	CHECK(KIND(h, b, 2) == BEAM_UNR_AB);
@@ -7650,6 +7650,52 @@ static void testW4BeamUnrKindMatchesTheSort(void) {
 	tBeam c = {100, 138, ubLines, 96}, d = {(int16_t)(100 + 2 * 50 * 96 / 64), 138, ubLines, -96};
 	CHECK(KIND(c, d, 2) == BEAM_UNR_SORT);
 	#undef KIND
+}
+
+#define BEAM_UNR_KIND_CALL(a0, a1, b0, b1, pB) logicBeamUnrKind(a0, a1, b0, b1, pB)
+static void testW4BeamUnrKindHoldsForEveryTableOfAList(void) {
+	// main.c (beamSegBuild) asks one kind for all the pair lines of a picture, whose parking tables differ (chain width, the plane switch): the kind must hold on
+	// each of them. Found by diag 5 (tests/w4lamps.agk): a beam inside a wide table's window but outside a narrow one's was called parked (AB) and went first.
+	static uint8_t pTab[4][BEAM_TAB_CELLS];
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_MAX_W4, pTab[0]);
+	logicBeamStartTabW4(BEAM_CH_HALF3, BEAM_HP_SWITCH, pTab[1]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_MAX_W4, pTab[2]);
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_SWITCH, pTab[3]);
+	int16_t wIn[4] = {BEAM_CELL_MIN, BEAM_CELL_MIN + BEAM_TAB_CELLS - 1, BEAM_CELL_MIN + BEAM_TAB_CELLS - 1, BEAM_CELL_MIN};   // (inside all: the intersection; outside all: the hull)
+	for(int t = 0; t < 4; ++t) {
+		int16_t lo, hi;
+		CHECK(logicBeamTabUnparked(pTab[t], &lo, &hi));
+		if(lo > wIn[0]) wIn[0] = lo;
+		if(hi < wIn[1]) wIn[1] = hi;
+		if(lo < wIn[3]) wIn[3] = lo;
+		if(hi > wIn[2]) wIn[2] = hi;
+	}
+	const int16_t pB[4] = {wIn[0], wIn[1], wIn[3], wIn[2]};
+	CHECK(pB[0] > pB[2] || pB[1] < pB[3]);   // (the tables do differ: the case exists)
+	const uint8_t ubLines = 103;
+	long lBad = 0;
+	for(int xa = -60; xa <= 500; xa += 7) for(int sa = -BEAM_SLOPE_MAX; sa <= BEAM_SLOPE_MAX; sa += 29) {
+		tBeam a = {(int16_t)xa, 138, ubLines, (int16_t)(xa == 500 ? 0 : sa)};
+		for(int xb = -40; xb <= 500; xb += 47) for(int sb = -BEAM_SLOPE_MAX; sb <= BEAM_SLOPE_MAX; sb += 37) {
+			tBeam b = {(int16_t)xb, 138, ubLines, (int16_t)(xb == 500 ? 0 : sb)};
+			const int32_t lA = logicBeamAcc0(&a), lSA = logicBeamAccStep(&a), lB = logicBeamAcc0(&b), lSB = logicBeamAccStep(&b);
+			int isInTab = 1;
+			for(int i = 0; i < ubLines && isInTab; ++i) {
+				int ca = (int16_t)((lA + i * lSA) >> 16) - BEAM_CELL_MIN, cb = (int16_t)((lB + i * lSB) >> 16) - BEAM_CELL_MIN;
+				isInTab = ca >= 0 && ca < BEAM_TAB_CELLS && cb >= 0 && cb < BEAM_TAB_CELLS;
+			}
+			if(!isInTab) continue;
+			for(int i0 = 0; i0 < ubLines; i0 += 34) for(int i1 = i0; i1 < ubLines; i1 += 25) {
+				uint8_t k = BEAM_UNR_KIND_CALL(logicBeamAccAt(lA, lSA, (uint8_t)i0), logicBeamAccAt(lA, lSA, (uint8_t)i1), logicBeamAccAt(lB, lSB, (uint8_t)i0), logicBeamAccAt(lB, lSB, (uint8_t)i1), pB);
+				if(k == BEAM_UNR_SORT) continue;
+				for(int t = 0; t < 4; ++t) for(int i = i0; i <= i1; ++i) {
+					uint8_t ba = pTab[t][(int16_t)((lA + i * lSA) >> 16) - BEAM_CELL_MIN], bb = pTab[t][(int16_t)((lB + i * lSB) >> 16) - BEAM_CELL_MIN];
+					if(k == BEAM_UNR_AB ? ba > bb : bb > ba) ++lBad;
+				}
+			}
+		}
+	}
+	CHECK(lBad == 0);
 }
 
 static void testW4BeamPointsAtItsLamp(void) {
@@ -8745,6 +8791,7 @@ int main(void) {
 	testW4BeamFadesToTheSky();
 	testW4BeamPointsAtItsLamp();
 	testW4BeamUnrKindMatchesTheSort();
+	testW4BeamUnrKindHoldsForEveryTableOfAList();
 	testW4FlashAtTheLock();
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
