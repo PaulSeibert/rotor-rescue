@@ -289,7 +289,9 @@ def land(p0, six):
     return x + (7 - x) % 8
 
 
-LAND_OFF = 4   # (a 6-plane chain whose WAIT is left of the window, p0 < 0, lands its first MOVE on the first slot of the 8 px grid at or after p0 + 4: measured at a beam parked at the left edge; from the window on it is p0 + 5)
+LAND_OFF = 8   # (a 6-plane chain whose WAIT is left of the window, p0 < 0, lands its first MOVE on the first slot of the 8 px grid at or after p0 + 8; from the window on it is p0 + 5.
+               # Was 4, measured at one chain parked at the left border (p0 -30, lands unseen either way); SPEC 14.30: the beams to the lamps cross the left edge in the
+               # 6-plane lines, and vAmiga lands p0 -16 / -20 / -24 / -28 at -1 / -9 / -9 / -17 or before (tests/w4beams.agk enter1): an offset of 8 to 11 fits them all)
 XF = 303   # px: in 6-plane lines the copper gets all its slots from here on (the bitplane fetch has ended), so a chained MOVE lasts 8 px, not 16 (measured on vAmiga, SPEC 14.14)
 
 

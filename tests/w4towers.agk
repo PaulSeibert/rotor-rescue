@@ -20,7 +20,7 @@ key 0x24
 press fire 2
 press up 66
 wait-serial "AGK beam caught" 400
-wait 2
+wait 4   # (SPEC 14.30: the lock's colours reach the 6-plane lines one picture a list later: the warm beam settles 4 pictures after the lock)
 screenshot lit
 wait-serial "AGK beam released" 200
 expect-serial "AGK start world=4 mission=10"

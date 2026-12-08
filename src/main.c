@@ -919,6 +919,7 @@ static UBYTE s_pBeamSegFirst[2][BEAM_SEG_MAX], s_pBeamSegN[2][BEAM_SEG_MAX];   /
 static UBYTE s_pBeamSegCount[2];                       // 0: not made yet for the list; 0xFF: the unrolled writer does not fit it (the loops write it)
 static tBeamSeg s_pBeamSegX[2 * BEAM_SEG_MAX + 1];     // a picture with a collision: the stretches split around it
 static int16_t s_pBeamUnB[4];                         // the pair lines' parking tables: the cells none of them parks, and the hull of those any leaves (logicBeamUnrKind)
+static UBYTE s_ubBeamLateI = 0xFF;                     // world 4: the strip palette line and the next, where a parked chain runs late (beamLateFix, SPEC 14.30)
 static const int16_t s_pBeamUnAll[4] = {-32768, 32767, -32768, 32767};   // (the clamping tables park nothing)   // (the pair loop for a run whose chains are uwStride bytes apart, SPEC 14.25)   // (world 4: the lines where the pair's chains collide: A alone in the second chain, the first parked in the blank, SPEC 14.25)
 
 // The night's tables: three stops (sky top, mid, H) over the sky, H to V over the haze (AGA: the 24-bit ramp, split high / low as world 3's)
@@ -978,6 +979,7 @@ __attribute__((noinline, optimize("Os"))) static void beamGeom(UBYTE isW4) {
 	s_pBeamMax[pLay->b[BK_FAR].y - 3 - BEAM_TOP] = BEAM_HP_SWITCH;
 	s_pBeamMax[pLay->b[BK_FAR].y - 1 - BEAM_TOP] = BEAM_HP_SWITCH;
 	if(pLay->b[BK_GROUND].y - 1 - BEAM_TOP < s_ubBeamAll) s_pBeamMax[pLay->b[BK_GROUND].y - 1 - BEAM_TOP] = BEAM_HP_SWITCH;
+	s_ubBeamLateI = isW4 ? (UBYTE)(pLay->b[BK_GROUND].y - 1 - BEAM_TOP) : 0xFF;   // (SPEC 14.30: the strip's palette line and the strip's first line)
 	// the runs: line stretches that share a table and the number of beams
 	s_ubBeamRuns = 0;
 	for(UWORD i = s_ubBeamFirst; i < s_ubBeamAll; ++i) {
@@ -1039,13 +1041,25 @@ void beamColNarrow2Asm(AGK_REG(const tBeamCol *pCol, "a0"));
 // and only for the groups whose colours changed since this list's last pass (a beam hiding or showing changes one group: with the beams to the lamps a
 // full pass was a 95 % picture on the A500); lines 86-88 (clamped) are written whole every pass
 static const UWORD *s_pBeamColLast[2][6];
+static UBYTE s_pBeamColPend[2];   // per list: the 6-plane lines of its last pass are still to be written (bits: 1 group 0, 2 group 1, 4 the solo lines), SPEC 14.30
 static UBYTE s_ubBeamColRef;   // (diag 5: the C loops over every group, the reference the 68000 pass is checked against, SPEC 14.30)   // per list: the colour columns of its last pass (pH0, pC0, pH1, pC1, pHs, pCs); [0] null: none yet
+// The 6-plane lines' colours (narrow chains: the core alone): the pair's chains whose bit is set in ubWhich (1, 2), the solo lines (4)
+static void beamColNarrowPart(tCopCmd *pList, const UWORD *pOff, UBYTE ubWhich, const UWORD *pC0, const UWORD *pC1, const UWORD *pCs) {
+	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT, uwNarrowS = uwPair > uwWide ? uwPair : uwWide;
+	if((ubWhich & 3) && uwPair > uwWide) {
+		const UBYTE isOne = (UBYTE)!(ubWhich & 1);
+		tBeamCol c = {(UBYTE *)pList + (isOne ? 12 : 0), &pOff[uwWide], 0, (isOne ? pC1 : pC0) + uwWide, 0, pC1 + uwWide, (UWORD)(uwPair - uwWide)};
+		if((ubWhich & 3) == 3) beamColNarrow2Asm(&c); else beamColNarrowAsm(&c);
+	}
+	if((ubWhich & 4) && uwAll > uwNarrowS) { tBeamCol c = {(UBYTE *)pList, &pOff[uwNarrowS], 0, pCs + uwNarrowS, 0, 0, (UWORD)(uwAll - uwNarrowS)}; beamColNarrowAsm(&c); }
+}
+
 __attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, const UWORD *pH0, const UWORD *pC0, const UWORD *pH1, const UWORD *pC1,
 	const UWORD *pHs, const UWORD *pCs, const UWORD *pH, const UWORD *pC) {
 	const UWORD **pLast = ubBfr ? s_pBeamColLast[1] : s_pBeamColLast[0];
 	const UWORD *pBg = s_pBeamBgLine;
 	const UWORD *pOff = ubBfr ? s_pBeamOff[1] : s_pBeamOff[0];
-	const UBYTE isAll = !pLast[0] || s_ubBeamColRef;
+	const UBYTE isAll = !pLast[0] || s_ubBeamColRef || s_pBeamColPend[ubBfr];   // (a pass left half done: this one is whole)
 	const UBYTE is0 = isAll || pLast[0] != pH0 || pLast[1] != pC0, is1 = isAll || pLast[2] != pH1 || pLast[3] != pC1, isS = isAll || pLast[4] != pHs || pLast[5] != pCs;
 	pLast[0] = pH0; pLast[1] = pC0; pLast[2] = pH1; pLast[3] = pC1; pLast[4] = pHs; pLast[5] = pCs;
 	const UWORD uwPair = s_ubBeamPair, uwAll = s_ubBeamAll, uwWide = BEAM_SIX_AT, uwPairW = uwPair < uwWide ? uwPair : uwWide;
@@ -1059,20 +1073,18 @@ __attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, 
 		for(i = uwPair; i < uwWide; ++i) { UWORD *p = (UWORD *)((UBYTE *)pList + pOff[i]); p[3] = pHs[i]; p[5] = pCs[i]; p[7] = pHs[i]; }
 		for(i = uwNarrowS; i < uwAll; ++i) ((UWORD *)((UBYTE *)pList + pOff[i]))[3] = pCs[i];
 	}
-	else if(is0 || is1) {
-		const UBYTE isBoth = (UBYTE)(is0 && is1), isOne = (UBYTE)!is0;   // (one chain: the second, the list biased to it)
-		if(uwPairW > uwF) {
+	else {
+		if((is0 || is1) && uwPairW > uwF) {
+			const UBYTE isOne = (UBYTE)!is0;   // (one chain: the second, the list biased to it)
 			tBeamCol c = {(UBYTE *)pList + (isOne ? 20 : 0), &pOff[uwF], (isOne ? pH1 : pH0) + uwF, (isOne ? pC1 : pC0) + uwF, pH1 + uwF, pC1 + uwF, (UWORD)(uwPairW - uwF)};
-			if(isBoth) beamColWide2Asm(&c); else beamColWideAsm(&c);
+			if(is0 && is1) beamColWide2Asm(&c); else beamColWideAsm(&c);
 		}
-		if(uwPair > uwWide) {
-			tBeamCol c = {(UBYTE *)pList + (isOne ? 12 : 0), &pOff[uwWide], 0, (isOne ? pC1 : pC0) + uwWide, 0, pC1 + uwWide, (UWORD)(uwPair - uwWide)};
-			if(isBoth) beamColNarrow2Asm(&c); else beamColNarrowAsm(&c);
-		}
-	}
-	if(isS && !s_ubBeamColRef) {
-		if(uwWide > uwPair) { tBeamCol c = {(UBYTE *)pList, &pOff[uwPair], pHs + uwPair, pCs + uwPair, 0, 0, (UWORD)(uwWide - uwPair)}; beamColWideAsm(&c); }
-		if(uwAll > uwNarrowS) { tBeamCol c = {(UBYTE *)pList, &pOff[uwNarrowS], 0, pCs + uwNarrowS, 0, 0, (UWORD)(uwAll - uwNarrowS)}; beamColNarrowAsm(&c); }
+		if(isS && uwWide > uwPair) { tBeamCol c = {(UBYTE *)pList, &pOff[uwPair], pHs + uwPair, pCs + uwPair, 0, 0, (UWORD)(uwWide - uwPair)}; beamColWideAsm(&c); }
+		const UBYTE ubNarrow = (UBYTE)(is0 | is1 << 1 | isS << 2);
+		// (both of a pair line's chains changed (the lock, its release, the beams shown again): the 6-plane lines wait for this list's next picture, SPEC 14.30)
+		// (never when a group becomes hidden: a hidden chain parked in the blank must carry the line's colour at once, SPEC 14.25)
+		if(is0 && is1 && pC0 != pBg && pC1 != pBg) s_pBeamColPend[ubBfr] = ubNarrow;
+		else beamColNarrowPart(pList, pOff, ubNarrow, pC0, pC1, pCs);
 	}
 	// (lines 86-88 are clamped, not parked: a hidden beam's chain there shows the line's own colour, as World 3's; written whole, whatever changed)
 	for(UWORD k = BEAM_SIX_AT - 2; k <= BEAM_SIX_AT && k < uwAll; ++k) {
@@ -1085,6 +1097,13 @@ __attribute__((noinline)) static void beamColorsW4(tCopCmd *pList, UBYTE ubBfr, 
 			if(isPair) { p[13] = (h1 ? pBg : pH)[k]; p[15] = (h1 ? pBg : pC)[k]; p[17] = (h1 ? pBg : pH)[k]; }
 		}
 	}
+}
+
+// The rest of a pass left half done (SPEC 14.30): the 6-plane lines, with the columns that pass used
+static void beamColorsW4Rest(tCopCmd *pList, UBYTE ubBfr) {
+	const UWORD **pLast = ubBfr ? s_pBeamColLast[1] : s_pBeamColLast[0];
+	beamColNarrowPart(pList, ubBfr ? s_pBeamOff[1] : s_pBeamOff[0], s_pBeamColPend[ubBfr], pLast[1], pLast[3], pLast[5]);
+	s_pBeamColPend[ubBfr] = 0;
 }
 
 // The chains' colours, every line, both beams: the beams' (lock or not), or the gradient's where nothing shows (stipple, off). (No test in the loops: each
@@ -1477,6 +1496,22 @@ __attribute__((noinline, optimize("Os"))) static void chopFlash(void) {
 	agkEnd();
 }
 
+// World 4 (SPEC 14.30): the strip's palette line (129) and the strip's first line (130) start with copper work of their own (7 palette MOVEs; the strip band's
+// pointers), so a chain parked in the line's blank (BEAM_HIDE_HP) runs late enough to land in the window: with the beams to the lamps a beam leaving by the left
+// edge showed 16 px of core at x 15-38 there (tests/w4beams.agk enter1, tools/check_w4beams.py). On those two lines a parked chain carries the line's own colour,
+// set each picture from the byte the writer left (two lines, at most four words, written only when they change).
+static void beamLateFix(tCopCmd *pList, UBYTE ubBfr) {
+	for(UWORD i = s_ubBeamLateI; i <= (UWORD)(s_ubBeamLateI + 1) && i < s_ubBeamAll; ++i) {
+		UBYTE *p = (UBYTE *)BEAM_SLOT(pList, ubBfr, i);
+		const UBYTE ubG = beamGroupBytes(i), isPair = (UBYTE)(i < s_ubBeamPair);
+		for(UBYTE g = 0; g < (isPair ? 2 : 1); ++g, p += ubG) {
+			const UBYTE isHid = isPair ? (UBYTE)(g ? s_ubBeamHide == 3 : s_ubBeamHide != 0) : logicBeamGroupHidden(s_ubBeamHide, 0, 0, s_ubBeamSolo);   // (as cwBeamSpans)
+			const UWORD uwW = (isHid || p[1] == BEAM_HIDE_HP) ? beamBg(i) : s_pBeamCore[s_ubBeamLockState][i];
+			if(((UWORD *)p)[3] != uwW) ((UWORD *)p)[3] = uwW;   // (a narrow chain: WAIT, the core, the line's own colour)
+		}
+	}
+}
+
 // Diag 5 (SPEC 14.30): the colours the 68000 pass left (only the groups that changed) against the C loops over every group: a sum of every chain's words
 static UWORD s_uwBeamColChecks, s_uwBeamColBad;
 static ULONG beamColSum(tCopCmd *pList, UBYTE ubBfr) {
@@ -1489,10 +1524,12 @@ static ULONG beamColSum(tCopCmd *pList, UBYTE ubBfr) {
 	return ulS;
 }
 __attribute__((noinline, optimize("Os"))) static void beamColCheck(tCopCmd *pList, UBYTE ubBfr) {
+	if(s_ubBeamLateI != 0xFF) beamLateFix(pList, ubBfr);   // (both sums after the late lines' fix: the reference rewrites them, the 68000 pass only the groups that changed)
 	const ULONG ulAsm = beamColSum(pList, ubBfr);
 	s_ubBeamColRef = 1;
 	beamColors(pList, ubBfr);
 	s_ubBeamColRef = 0;
+	if(s_ubBeamLateI != 0xFF) beamLateFix(pList, ubBfr);
 	++s_uwBeamColChecks;
 	if(beamColSum(pList, ubBfr) != ulAsm) { ++s_uwBeamColBad; agkPrint("AGK beam colour check=0\n"); }
 	agkState("beam colour checks", s_uwBeamColChecks); agkState("bad", s_uwBeamColBad); agkEnd();
@@ -1507,7 +1544,11 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	if(s_pBeamGenList[ubBfr] != s_ubBeamGen) {
 		s_pBeamGenList[ubBfr] = s_ubBeamGen;
 		beamColors(pList, ubBfr);
-		if(s_ubBeamDiag == 5 && s_ubBeamNarrow) beamColCheck(pList, ubBfr);
+		if(s_ubBeamDiag == 5 && s_ubBeamNarrow && !s_pBeamColPend[ubBfr]) beamColCheck(pList, ubBfr);
+	}
+	else if(s_pBeamColPend[ubBfr]) {   // (the 6-plane lines of the last pass: the picture after the lock's or the release's is lighter, SPEC 14.30)
+		beamColorsW4Rest(pList, ubBfr);
+		if(s_ubBeamDiag == 5) beamColCheck(pList, ubBfr);
 	}
 	if(s_ubBeamMode != BM_COPPER) return;
 	if(s_ubBeamDiag == 1) return;   // (diagnostic: no per-picture writes)
@@ -1515,6 +1556,7 @@ __attribute__((noinline)) static void beamFrame(tCopCmd *pList, UBYTE ubBfr) {
 	else if(s_ubBeamDiag == 4) beamCheck(pList, ubBfr, 0), s_ubBeamDiag = 0;
 	else if(s_ubBeamDiag == 5) beamCheck(pList, ubBfr, 1);   // (SPEC 14.29: every picture, until the key)
 	else beamWriteChain(pList, ubBfr);
+	if(s_ubBeamLateI != 0xFF) beamLateFix(pList, ubBfr);
 }
 
 // PF1 stipple fallback: dotted blitter lines in pen 4 (plane 2 alone: the sky's PF1 is empty), three a beam; what each buffer showed is
@@ -2273,6 +2315,7 @@ static void copperWriteList(tCopCmd *pList, UBYTE ubBfr, UBYTE ubMission, UBYTE 
 		s_pBeamStrideDone[ubBfr] = 0;   // (the runs' strides of the new list: beamWriteChain works them out)
 		s_pBeamSegCount[ubBfr] = 0;     // (and the unrolled writer's stretches, SPEC 14.29)
 		s_pBeamColLast[ubBfr][0] = 0;   // (and the colour pass: its next one is whole)
+		s_pBeamColPend[ubBfr] = 0;
 	}
 	const UWORD *pSkyCol = isW2 ? s_pW2Sky[ubMission] : s_pSky[ubMission];
 	const UWORD *pSkyColLo = isW2 ? s_pW2SkyLo[ubMission] : s_pSkyLo ? s_pSkyLo[ubMission] : 0;
