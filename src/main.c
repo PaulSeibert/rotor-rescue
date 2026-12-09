@@ -1797,6 +1797,7 @@ __attribute__((noinline)) static void beamLogic(UWORD uwLines) {
 		if(s_ubBeamHide & (1 << b)) continue;   // (a hidden beam catches nothing)
 		isHit = logicBeamHit(&s_sBeam[b], wX, wY);
 	}
+	if(s_ubWorld == W4_WORLD) isHit = logicLitHit(&s_sGame, isHit);   // (SPEC 14.31: a landed chopper is not caught, and the sweep does not rest on it)
 	if(s_ubWorld == W4_WORLD) {   // (world 4: the beam rests on the chopper and counts its skill's dwell; SPEC 14.17)
 		static UBYTE s_ubRest;
 		s_ubBeamHeld = isHit;

@@ -8079,6 +8079,7 @@ static void testW4LitDwellTable(void) {
 
 static void testW4LitDwellCounts(void) {
 	w4Game();                                       // skill 3: 40 frames
+	g.chop.landed = 0;                             // (airborne: a landed chopper is not counted, SPEC 14.31; w4Game starts on the pad)
 	for(int i = 0; i < 39; ++i) CHECK(!logicLitDwell(&g, 1));
 	CHECK(g.lit.dwell == 39);
 	CHECK(logicLitDwell(&g, 1));                    // the 40th picture locks
@@ -8098,6 +8099,27 @@ static void testW4LitDwellCounts(void) {
 	CHECK(logicLitDwell(&g, 1));
 	logicLitStart(&g);                              // lit: nothing counts
 	CHECK(!logicLitDwell(&g, 1) && g.lit.dwell == 0);
+}
+
+// SPEC 14.31: a chopper that is LANDED is not caught by a beam (the home pad is under both beams; a lock would block the unloading)
+static void testW4LitLandedNotCaught(void) {
+	w4Game();
+	g.chop.landed = 0;
+	CHECK(logicLitHit(&g, 1) == 1 && logicLitHit(&g, 0) == 0);   // airborne: the core's hit counts as before
+	for(int i = 0; i < 30; ++i) logicLitDwell(&g, 1);
+	CHECK(g.lit.dwell == 30);
+	g.chop.landed = 1;
+	CHECK(logicLitHit(&g, 1) == 0);                 // landed: no catch, so the sweep does not rest on it either
+	for(int i = 0; i < 200; ++i) CHECK(!logicLitDwell(&g, 1));   // held past every skill's dwell: no lock
+	CHECK(g.lit.dwell == 0);                        // and the count it had is gone (take-off starts fresh)
+	g.chop.landed = 0;
+	for(int i = 0; i < 39; ++i) CHECK(!logicLitDwell(&g, 1));
+	CHECK(logicLitDwell(&g, 1));                    // airborne again: the normal 40
+	for(uint8_t s = 1; s <= DIFFICULTY_MAX; ++s) {
+		logicSetDifficulty(&g, s);
+		g.chop.landed = 1;
+		for(int i = 0; i < 100; ++i) CHECK(!logicLitDwell(&g, 1));
+	}
 }
 
 static void testW4LitTimeline(void) {
@@ -8768,6 +8790,7 @@ int main(void) {
 	testW4PeopleNoPeopleLevel();
 	testW4LitDwellTable();
 	testW4LitDwellCounts();
+	testW4LitLandedNotCaught();
 	testW4LitTimeline();
 	testW4LitVolleyNeedsTheNest();
 	testW4LitWorldRules();

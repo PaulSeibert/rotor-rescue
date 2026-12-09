@@ -4170,9 +4170,12 @@ static const uint8_t s_pBeamDwell[DIFFICULTY_MAX + 1] = {40, 60, 50, 40, 34, 28}
 uint8_t logicBeamDwell(uint8_t ubSkill) { return s_pBeamDwell[ubSkill]; }
 uint8_t logicLitShots(uint8_t ubSkill) { return ubSkill >= 4 ? 3 : 2; }
 
+// SPEC 14.31: a LANDED chopper is not caught (the home pad is under both beams; a lock would block the unloading). The hit as the lock sees it, and the sweep rests on
+uint8_t logicLitHit(const tGame *g, uint8_t isHit) { return (uint8_t)(isHit && !g->chop.landed); }
+
 uint8_t logicLitDwell(tGame *g, uint8_t isHit) {
 	tLit *l = &g->lit;
-	if(l->age) { l->dwell = 0; return 0; }
+	if(l->age || g->chop.landed) { l->dwell = 0; return 0; }   // (lit, or on the ground: nothing counts; a take-off under a beam starts the dwell fresh, SPEC 14.31)
 	if(!isHit) { l->dwell = l->dwell > 2 ? (uint8_t)(l->dwell - 2) : 0; return 0; }
 	if(++l->dwell < logicBeamDwell(g->difficulty)) return 0;
 	l->dwell = 0;

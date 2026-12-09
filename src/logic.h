@@ -1354,6 +1354,7 @@ uint16_t logicFlashColor(uint16_t uwColor);   // a chopper colour in the flash: 
 #define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
 uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)
 uint8_t logicLitShots(uint8_t ubSkill);    // shots of the nest's volley: 2 (skill 1-3), 3 (skill 4-5)
+uint8_t logicLitHit(const tGame *g, uint8_t isHit);   // the hit as the lock sees it: isHit and not landed (SPEC 14.31)
 uint8_t logicLitDwell(tGame *g, uint8_t isHit);   // one picture: the beam has (1) or has not (0) the chopper in its core; 1 when the count reaches the dwell (the lock). Not counted while lit
 void logicLitStart(tGame *g);              // the lock
 void logicLitUpdate(tGame *g);             // each picture: the lit state's clock, the flare, the volley's puffs (the nest's flak slots)
