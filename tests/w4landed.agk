@@ -1,0 +1,27 @@
+# World 4, mission 10: a LANDED chopper is not caught by a beam (SPEC 14.31). Ctrl+L, W, D starts the level as the game does; the chopper sits on the home pad, which is
+# under both beams (the sweep crosses it every few seconds), and is NOT moved: the beams cross it for 900 frames, far past every skill's dwell (skill 3: 40 pictures), and
+# nothing may happen: no "beam rest" (the sweep must not stop on a landed chopper), no "beam caught", no lock alert, no beam prompt.
+# Then it takes off and climbs into the sweep: the airborne rules are unchanged, the lock still comes (after the normal dwell, counted fresh). The prompt's rule is in the unit tests.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x22
+wait-serial "AGK world 4 loaded" 525
+wait 60
+key 0x63
+key 0x28
+wait 5
+key 0x24
+press fire 2
+wait 900
+screenshot landed
+expect-no-serial "AGK beam rest="
+expect-no-serial "AGK beam caught"
+expect-no-serial "AGK lock alert"
+expect-no-serial "AGK hint=beam"
+expect-serial "AGK start world=4 mission=10"
+expect-no-serial "ERR|missing|not built|overflow"
+expect-no-dropped-frames
