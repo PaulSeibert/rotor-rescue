@@ -1004,6 +1004,7 @@ static void beamTints(const UWORD *pGrad, UWORD uwCore, UWORD uwHalo) {
 	if(s_ubBeamNarrow) { logicBeamSmoothBg(s_pBeamBgLine, s_ubBeamAll, pSmooth); pFrom = pSmooth; }   // (world 4: no stripes from the OCS line dither, SPEC 14.19)
 	if(s_ubBeamNarrow) logicBeamTintsFade(pFrom + s_ubBeamFirst, uwCore, uwHalo, (UBYTE)(s_ubBeamAll - s_ubBeamFirst), BEAM_FADE_W4, &s_pBeamHalo[0][s_ubBeamFirst], &s_pBeamCore[0][s_ubBeamFirst]);   // (world 4: the tip dissolves into the sky, SPEC 14.25)
 	else logicBeamTints(pFrom, uwCore, uwHalo, s_ubBeamAll, BEAM_A_LINES, &s_pBeamHalo[0][0], &s_pBeamCore[0][0]);
+	if(s_ubBeamNarrow && s_ubBeamAll > BEAM_SIX_AT) logicBeamNarrowLight(&s_pBeamHalo[0][0], &s_pBeamCore[0][0], BEAM_SIX_AT, s_ubBeamAll);   // (world 4's one-MOVE chains carry the wide chain's light, SPEC 14.32)
 }
 
 // The chains of line y in a list being written (after the line's gradient MOVE): one per beam on the line, five entries each

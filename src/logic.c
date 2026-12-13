@@ -4497,6 +4497,19 @@ COLD void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHa
 	}
 }
 
+// SPEC 14.32: in a 6-plane line world 4's chain is one 16 px MOVE (WAIT, core, restore), so it carries the mean colour of the 24 px chain it stands for
+// (halo, core, halo: per nibble, rounded): the line adds the light a pixel the wide chain would, and the beam does not turn into a paler, brighter bar from the
+// skyline down. Plain colours in pCore[0..], the lock's in pCore[BEAM_LINES_MAX..] (logicBeamTintsFade's layout). Made at the world load: no per-picture cost.
+COLD void logicBeamNarrowLight(const uint16_t *pHalo, uint16_t *pCore, uint8_t ubFrom, uint8_t ubTo) {
+	for(uint16_t k = 0; k < 2 * BEAM_LINES_MAX; k += BEAM_LINES_MAX) {
+		for(uint16_t i = (uint16_t)(k + ubFrom); i < k + ubTo; ++i) {
+			uint16_t uwOut = 0;
+			for(uint8_t s = 0; s < 12; s += 4) uwOut |= (uint16_t)((((2 * ((pHalo[i] >> s) & 15) + ((pCore[i] >> s) & 15) + 1) * 171) >> 9) << s);   // (x * 171 >> 9 is x / 3 for x 0-47: no division routine)
+			pCore[i] = uwOut;
+		}
+	}
+}
+
 // World 4 M10's towers (SPEC 14.13): world x of the beam's base, the map's building it stands on (g_pW4M10Buildings), the beam slot. The start's pair
 // (T0 on the 88 px tower beside the pad, T1 at the east end of the pad's building: A leans right, B leans left, crossing over the start), then T2 mid-map.
 // The lens line (SPEC 14.19): the head art's lens row (W4_HEAD_LENS_ROW) on a head on the 30 px base on the roof for T0 (roof 148: lens 107); T2's roof is at 152 and

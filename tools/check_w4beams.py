@@ -328,9 +328,18 @@ def span_colours_wide(i, lock, bg12):
     return h, c
 
 
+def narrow12(h, c):
+    """logicBeamNarrowLight: per nibble the rounded mean of halo, halo and core (SPEC 14.32)"""
+    out = 0
+    for sh in (0, 4, 8):
+        out |= ((2 * ((h >> sh) & 15) + ((c >> sh) & 15) + 1) // 3) << sh
+    return out
+
+
 def span_colours(i, lock, bg12):
-    """the halo and core the engine draws on beam line i (in a 6-plane line only the core: one 16 px MOVE)"""
-    return span_colours_wide(i, lock, bg12)
+    """the halo and core the engine draws on beam line i: in a 6-plane line one 16 px MOVE of the chain's mean colour (halo, core, halo: SPEC 14.32)"""
+    h, c = span_colours_wide(i, lock, bg12)
+    return (h, narrow12(h, c)) if i >= SIX_AT else (h, c)
 
 
 def luma12(c):

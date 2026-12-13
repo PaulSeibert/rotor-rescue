@@ -1290,6 +1290,7 @@ uint8_t logicBeamFade(uint8_t ubI, uint8_t ubFade);
 #define BEAM_FIRST_W4 12       // world 4's beams start 12 lines under the HUD, line 36 (SPEC 14.25: the faded tip; 12 pair lines less for the writer)
 #define BEAM_FADE_W4 40        // lines from the tip over which a world 4 beam rises from the sky to its full colour (SPEC 14.25)
 void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHalo, uint8_t ubLines, uint8_t ubFade, uint16_t *pHalo, uint16_t *pCore);
+void logicBeamNarrowLight(const uint16_t *pHalo, uint16_t *pCore, uint8_t ubFrom, uint8_t ubTo);   // SPEC 14.32: lines ubFrom.. ubTo-1 (both columns, [0] and [BEAM_LINES_MAX]): the core becomes the nibble mean of halo, halo, core
 
 // ---- World 4 mission 10: the beams stand on the map's towers (SPEC 14.13) ----
 // A tower is a world x on a building of the map and the beam slot it lights: slot 0 is beam A (leans right), slot 1 is beam B (leans left). A slot
