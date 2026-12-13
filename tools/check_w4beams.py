@@ -69,6 +69,7 @@ GAP_N = 4                                           # the same for world 4's nar
 HIDE, HP_MAX_W4 = 0x01, 0xDC
 GAP3_CELLS, GAP6N_CELLS = 12, 16
 FADE = 40
+LIGHT_TOL = 0.12                                    # SPEC 14.32: a 6-plane line's MOVE adds the 24 px chain's light a pixel within 12 %
 FIRST = 12                                          # world 4's first beam line index (line 36, BEAM_FIRST_W4)
 
 
@@ -319,12 +320,52 @@ def smooth12(bg):
     return out
 
 
-def span_colours(i, lock, bg12):
-    """the halo and core of beam line i, from its smoothed sky colour bg12"""
+def span_colours_wide(i, lock, bg12):
+    """the halo and core of a 24 px chain on beam line i, from its smoothed sky colour bg12"""
     t = fade(max(0, i - FIRST))   # (world 4: SPEC 14.25, from the first beam line)
     h = blend12(bg12, HALO_LOCK if lock else HALO, t)
     c = blend12(bg12, CORE_LOCK if lock else CORE, t)
     return h, c
+
+
+def span_colours(i, lock, bg12):
+    """the halo and core the engine draws on beam line i (in a 6-plane line only the core: one 16 px MOVE)"""
+    return span_colours_wide(i, lock, bg12)
+
+
+def luma12(c):
+    """the light of a 12-bit colour on 0..255 (Rec. 601 weights)"""
+    r, g, b = rgb12(c)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def beam_light(sky, i, lock):
+    """(what a 24 px chain of line i adds to the line's light a pixel: the mean of halo, core, halo over its smoothed sky; what line i's drawn chain adds) (SPEC 14.32)"""
+    bg = sky.sm12[i]
+    h, c = span_colours_wide(i, lock, bg)
+    wide = (2 * (luma12(h) - luma12(bg)) + luma12(c) - luma12(bg)) / 3
+    hd, cd = span_colours(i, lock, bg)
+    drawn = luma12(cd) - luma12(bg) if i >= SIX_AT else (2 * (luma12(hd) - luma12(bg)) + luma12(cd) - luma12(bg)) / 3
+    return wide, drawn
+
+
+def light_checks(sky, ok):
+    """SPEC 14.32: across the skyline's top (line 88, where a chain becomes one 16 px MOVE) and down to the lamps the beam adds the light a pixel the 24 px chain
+    would: no brighter, paler bar from the skyline down (Paul, WinUAE 2026-12-13: a flat pale-blue lower part against the banded upper part, a hard break)."""
+    for lock in (0, 1):
+        worst = (0.0, None)
+        for i in range(SIX_AT, ALL):
+            wide, drawn = beam_light(sky, i, lock)
+            if wide > 4:
+                r = drawn / wide
+                if abs(r - 1) > abs(worst[0] - 1) or worst[1] is None:
+                    worst = (r, i)
+        ok(worst[1] is None or abs(worst[0] - 1) <= LIGHT_TOL, "the 6-plane lines add the 24 px chain's light a pixel (lock %d): worst ratio %.2f at line %s (allowed 1 +- %.2f)"
+           % (lock, worst[0], None if worst[1] is None else worst[1] + BEAM_TOP, LIGHT_TOL))
+        _w87, d87 = beam_light(sky, SIX_AT - 1, lock)
+        _w88, d88 = beam_light(sky, SIX_AT, lock)
+        r = d88 / d87 if d87 > 4 else 1.0
+        ok(abs(r - 1) <= LIGHT_TOL, "no step of light at the skyline's top (lock %d): line 88 adds %.0f, line 87 %.0f a pixel (ratio %.2f)" % (lock, d88, d87, r))
 
 
 class Sky:
@@ -486,6 +527,8 @@ def main(argv):
         print(("PASS " if cond else "FAIL ") + msg)
         if not cond:
             fails += 1
+
+    light_checks(sky, ok)
 
     def camera(im):
         part = im[143:256]

@@ -7727,6 +7727,32 @@ static void testW4BeamFadesToTheSky(void) {
 	for(int i = 0; i < 87; ++i) CHECK(pCore[0][i] == logicBeamBlend12(0x113, BEAM_CORE, logicBeamFade((uint8_t)i, 40)));
 }
 
+static uint16_t nibbleMean3(uint16_t uwH, uint16_t uwC) {
+	uint16_t uwOut = 0;
+	for(uint8_t s = 0; s < 12; s += 4) uwOut |= (uint16_t)(((2 * ((uwH >> s) & 15) + ((uwC >> s) & 15) + 1) / 3) << s);
+	return uwOut;
+}
+
+static void testW4BeamNarrowCarriesTheChainsLight(void) {
+	// SPEC 14.32: a 6-plane line's one MOVE carries the mean colour of the 24 px chain (halo, core, halo), plain and lock; the lines above keep both colours
+	uint16_t pBg[BEAM_LINES_MAX], pHalo[2][BEAM_LINES_MAX], pCore[2][BEAM_LINES_MAX], pWide[2][BEAM_LINES_MAX];
+	for(int i = 0; i < BEAM_LINES_MAX; ++i) pBg[i] = (uint16_t)(i < 70 ? 0x113 : 0x534);   // (the sky, then a brown haze)
+	logicBeamTintsFade(pBg, BEAM_CORE, BEAM_HALO, BEAM_LINES_MAX, 40, &pHalo[0][0], &pCore[0][0]);
+	for(int l = 0; l < 2; ++l) for(int i = 0; i < BEAM_LINES_MAX; ++i) pWide[l][i] = pCore[l][i];
+	logicBeamNarrowLight(&pHalo[0][0], &pCore[0][0], 64, BEAM_LINES_MAX);
+	for(int l = 0; l < 2; ++l) {
+		for(int i = 0; i < 64; ++i) CHECK(pCore[l][i] == pWide[l][i]);
+		for(int i = 64; i < BEAM_LINES_MAX; ++i) {
+			CHECK(pCore[l][i] == nibbleMean3(pHalo[l][i], pWide[l][i]));
+			for(uint8_t s = 0; s < 12; s += 4) {   // (between the halo and the core, nibble by nibble)
+				uint16_t h = (pHalo[l][i] >> s) & 15, c = (pWide[l][i] >> s) & 15, n = (pCore[l][i] >> s) & 15;
+				CHECK((n >= h && n <= c) || (n <= h && n >= c));
+			}
+		}
+	}
+	CHECK(pCore[0][BEAM_LINES_MAX - 1] == nibbleMean3(BEAM_HALO, BEAM_CORE) && pCore[1][BEAM_LINES_MAX - 1] == nibbleMean3(BEAM_HALO_LOCK, BEAM_CORE_LOCK));   // (full: no sky left in it)
+}
+
 static void w4Game(void);
 // ---- SPEC 14.19: each beam ends on its tower's lens; the copper the chains take; the tints from a smoothed sky; the chopper's flash
 static void testW4BeamLensTable(void) {
@@ -8818,6 +8844,7 @@ int main(void) {
 	testW4BeamTabParksAtTheEdges();
 	testW4BeamCrossSpan();
 	testW4BeamFadesToTheSky();
+	testW4BeamNarrowCarriesTheChainsLight();
 	testW4BeamPointsAtItsLamp();
 	testW4BeamUnrKindMatchesTheSort();
 	testW4BeamUnrKindHoldsForEveryTableOfAList();
