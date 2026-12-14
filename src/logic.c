@@ -4500,12 +4500,15 @@ COLD void logicBeamTintsFade(const uint16_t *pBg, uint16_t uwCore, uint16_t uwHa
 // SPEC 14.32: in a 6-plane line world 4's chain is one 16 px MOVE (WAIT, core, restore), so it carries the mean colour of the 24 px chain it stands for
 // (halo, core, halo: per nibble, rounded): the line adds the light a pixel the wide chain would, and the beam does not turn into a paler, brighter bar from the
 // skyline down. Plain colours in pCore[0..], the lock's in pCore[BEAM_LINES_MAX..] (logicBeamTintsFade's layout). Made at the world load: no per-picture cost.
+// (x / 3 for x 0..47 by table: a multiply or a division is a library call on the 68000, and this runs in the world load's last picture: measured, the
+// first version with x * 171 >> 9 put the a500-ks31 picture after the load from 77 to 90 %)
+static const uint8_t s_pDiv3[48] = {0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15};
 COLD void logicBeamNarrowLight(const uint16_t *pHalo, uint16_t *pCore, uint8_t ubFrom, uint8_t ubTo) {
 	for(uint16_t k = 0; k < 2 * BEAM_LINES_MAX; k += BEAM_LINES_MAX) {
 		for(uint16_t i = (uint16_t)(k + ubFrom); i < k + ubTo; ++i) {
-			uint16_t uwOut = 0;
-			for(uint8_t s = 0; s < 12; s += 4) uwOut |= (uint16_t)((((2 * ((pHalo[i] >> s) & 15) + ((pCore[i] >> s) & 15) + 1) * 171) >> 9) << s);   // (x * 171 >> 9 is x / 3 for x 0-47: no division routine)
-			pCore[i] = uwOut;
+			const uint16_t h = pHalo[i], c = pCore[i];
+			pCore[i] = (uint16_t)(s_pDiv3[2 * (h & 15) + (c & 15) + 1] | (s_pDiv3[2 * ((h >> 4) & 15) + ((c >> 4) & 15) + 1] << 4)
+				| (s_pDiv3[2 * ((h >> 8) & 15) + ((c >> 8) & 15) + 1] << 8));
 		}
 	}
 }
