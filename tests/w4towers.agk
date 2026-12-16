@@ -2,6 +2,8 @@
 # Ctrl+L, W, D starts the level as the game does; the towers' lamp housings and mast head are strip tiles now. The same flight as the old BOB scenario, so its frame numbers compare:
 #   card, base       the start: T0 (the 12 px lamp housing on the 88 px tower) and T1 (the 44 px mast on the pad building) in the strip, no BOB;
 #   lit              the chopper climbs into the sweep, rests and is locked ("beam caught"): the tell tiles (amber lens, four rim lamps) are swapped in at the three towers;
+# SPEC 14.33 (job 6j): the lens glow. Each baked lamp has a bloom in front of the beam's end (the beam is COLOR00, behind every tile pixel): hot pen 6 over the hood and a pen 5
+# tip above it at T0 (x 72-87, lines 133-138) and at T1 (x 296-311, lines 153-160); the lock's tell tiles swap in an amber (pen 5) bloom. Red on a build without the glow (the pixels are haze).
 # The old worst picture (the card's and the first seconds of the flight) was 99-100 with both towers' BOBs on.
 wait-serial "AGK t0" 1000
 key 0x63
@@ -23,6 +25,12 @@ wait-serial "AGK beam caught" 400
 wait 4   # (SPEC 14.30: the lock's colours reach the 6-plane lines one picture a list later: the warm beam settles 4 pictures after the lock)
 screenshot lit
 wait-serial "AGK beam released" 200
+expect-color card 79 135 0xFC6
+expect-color card 79 133 0xC93
+expect-color card 303 155 0xFC6
+expect-color card 303 153 0xC93
+expect-color lit 79 135 0xC93
+expect-color lit 303 155 0xC93
 expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK beam caught"
 expect-no-serial "ERR|missing|not built|overflow"

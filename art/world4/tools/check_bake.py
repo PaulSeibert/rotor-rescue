@@ -53,12 +53,41 @@ def main(argv):
     check(all(px(135, 142, x) == 7 for x in (7, 8)), "T2 lens: pen 7 at line 142 centre of col 135")
     check(all(px(208, 138, x) == 7 for x in (7, 8)), "T0 lens: pen 7 at line 138 centre of col 208")
     check(all(px(222, 160, x) == 7 for x in (7, 8)), "T1 lens: pen 7 at line 160 centre of col 222")
-    # head tops: first non-zero row of the column
+    # head tops: the first row with an outline pen (1) in the column: the silhouette's top (the lens glow of job 6j sits above it, in pens 5-7)
     def first_line(col):
-        return L.STRIP_Y + int(np.argmax(S[:, col * 16:col * 16 + 16].any(axis=1)))
-    check(first_line(208) == 136, "T0 head top line 136, got %d" % first_line(208))
-    check(first_line(135) == 140, "T2 head top line 140, got %d" % first_line(135))
-    check(first_line(222) == 156, "T1 head top line 156, got %d" % first_line(222))
+        return L.STRIP_Y + int(np.argmax((S[:, col * 16:col * 16 + 16] == 1).any(axis=1)))
+    check(first_line(208) == 136, "T0 head top (outline) line 136, got %d" % first_line(208))
+    check(first_line(135) == 140, "T2 head top (outline) line 140, got %d" % first_line(135))
+    check(first_line(222) == 156, "T1 head top (outline) line 156, got %d" % first_line(222))
+
+    # --- the lens glow (job 6j, SPEC 14.33): the beam's last lines sit behind the housing, so the lens needs a bloom that stands in front of the beam's end.
+    # Pens 5-7 only (no new colour), on pixels that were transparent, above and beside the housing, never in strip rows 0-2.
+    def glow_ok(tag, col, lens, tile_pens=None):
+        x0 = col * 16
+        reg = S[lens - 5 - L.STRIP_Y:lens + 1 - L.STRIP_Y, x0:x0 + 16]
+        slit = S[lens - L.STRIP_Y, x0 + 6:x0 + 10]
+        n = int(np.isin(reg, (5, 6, 7)).sum()) - int(np.isin(S[lens - L.STRIP_Y, x0:x0 + 16], (5, 6, 7)).sum())
+        check(n >= 14, "%s lens glow: %d pen 5-7 pixels in the 5 rows above the lens (>= 14)" % (tag, n))
+        # the beam's visible end: walk each axis ray (20..70 degrees from vertical, both sides) out from the lens; the outermost opaque pixel within 9 px is what the beam stops at
+        bad = []
+        cx, cy = x0 + 7.5, lens - L.STRIP_Y
+        for side in (-1, 1):
+            for ang in (20, 30, 40, 50, 60, 70):
+                a = np.radians(ang)
+                last = None
+                for k in range(0, 37):
+                    r = k * 0.25
+                    x, y = int(np.floor(cx + side * r * np.sin(a))), int(np.floor(cy - r * np.cos(a)))
+                    if 0 <= y < S.shape[0] and 0 <= x < S.shape[1] and S[y, x] > 0:
+                        last = int(S[y, x])
+                if last is not None and last not in (5, 6, 7):
+                    bad.append((side * ang, last))
+                if last is None:
+                    bad.append((side * ang, 0))
+        check(not bad, "%s: every beam axis (20-70 degrees, both sides) ends on the lens glow (pens 5-7), not on the dark housing; offenders %s" % (tag, bad))
+    glow_ok("T0", 208, 138)
+    glow_ok("T2", 135, 142)
+    glow_ok("T1", 222, 160)
 
     # --- the crane's deck: lit top (pen 4) on line 147 under the nest, x 28-47 of the crane = cols 62 (x 12-15) and 63
     check(all(px(63, 147, x) == 4 for x in range(0, 16)) and all(px(62, 147, x) == 4 for x in range(12, 16)), "crane deck lit top on line 147 (x 28-47)")
@@ -91,16 +120,27 @@ def main(argv):
         for nm in K.TOP_NAMES:
             t = tops[nm]
             check(t.shape == (24, 16) and t.max() <= 7, "tile %s is 24 x 16, pens <= 7" % nm)
-        # seams: a housing/hangar/tell tile's parapet (rows 12-23) is the plain roof's, so it joins any neighbour
+        # seams: a housing/hangar/tell tile's parapet is the plain roof's, so it joins any neighbour. The lamp tiles sit GLOW_ROWS higher (job 6j): their parapet rows are flat's rows 12-20
+        # moved down, and flat's last three rows come from the column's own custom fill (LAMP0, LAMP2)
         flat = tops["flat"]
-        for nm in ("lamp", "lamp_tell", "hangar"):
-            check(np.array_equal(tops[nm][12:], flat[12:]), "tile %s parapet rows 12-23 equal 'flat' (3x3 repeat seam)" % nm)
-        # the housing is at most 12 px high: its first row is tile row 0 (head top = surface - 12)
-        check(bool(tops["lamp"][0].any()) and bool(tops["lamp"][11].any()), "lamp housing spans tile rows 0-11 (12 px)")
+        g = K.GLOW_ROWS
+        for nm in ("lamp", "lamp_tell"):
+            check(np.array_equal(tops[nm][12 + g:], flat[12:24 - g]), "tile %s parapet rows %d-23 equal 'flat' rows 12-%d (3x3 repeat seam)" % (nm, 12 + g, 23 - g))
+        check(np.array_equal(tops["hangar"][12:], flat[12:]), "tile hangar parapet rows 12-23 equal 'flat' (3x3 repeat seam)")
+        for nm, col in (("LAMP0", 208), ("LAMP2", 135)):
+            r0 = city.artrow[col] - B.SURF
+            check(np.array_equal(fills[nm][r0 + 24:r0 + 24 + g], flat[24 - g:]), "fill %s: its first %d rows are flat's plain wall rows 21-23 under the raised tile" % (nm, g))
+            check(np.array_equal(fills[nm][r0 + 24 + g:], fills["B9"][r0 + 24 + g:]), "fill %s equals B9 below those rows" % nm)
+        # the housing keeps its place: lamp tile rows GLOW_ROWS.. are the legacy housing (every legacy pixel but the three dropped wall rows, none moved)
+        old_lamp = K._housing(False)
+        check(np.array_equal(np.where(old_lamp[:24 - g] > 0, tops["lamp"][g:], 0), old_lamp[:24 - g]), "lamp tile: the legacy housing is intact, only moved down %d rows" % g)
+        check(np.isin(tops["lamp"][:g + 12][tops["lamp"][:g + 12] != np.pad(old_lamp, ((g, 0), (0, 0)))[:g + 12][:, :16]], (5, 6)).all(), "lamp tile: the only new pixels are glow pens 5 and 6")
+        # the housing's outline top is still tile row GLOW_ROWS (line 136 / 140), the glow's first row is tile row 0 and never above strip row 3
+        check(bool(tops["lamp"][0].any()) and bool((tops["lamp"][g] == 1).any()), "lamp tile: glow from tile row 0, the outline top on tile row %d" % g)
         # tell tiles: same silhouette footprint on the parapet, lens colour differs, four rim lamps (pen 6) added
         for a, b in (("lamp", "lamp_tell"), ("sl_head", "sl_head_tell")):
             d = int((tops[a] != tops[b]).sum())
-            check(6 <= d <= 40, "%s vs %s differ in %d px (red lens + 4 rim lamps)" % (a, b, d))
+            check(6 <= d <= 90, "%s vs %s differ in %d px (red lens, 4 rim lamps, the lock glow amber instead of cream)" % (a, b, d))
             check(((tops[a] > 0) != (tops[b] > 0)).sum() <= 20, "%s / %s: the silhouette differs only by the rim lamps (<= 20 px)" % (a, b))
         # outline rule: no body pixel (pen 2-7) touches a transparent pixel without a pen-1 edge, on the crane and T1 art
         art = {"crane": K.crane_art(), "T1": K.t1_art()}
