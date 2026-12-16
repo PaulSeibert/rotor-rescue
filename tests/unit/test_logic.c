@@ -7593,6 +7593,36 @@ static void testW4BeamCrossSpan(void) {
 	CHECK(n >= 31 && n <= 33 && first + n / 2 >= 39 && first + n / 2 <= 43);
 }
 
+// SPEC 14.33: at a crossing the beams take turns line by line (A on even lines, B on odd; the other where the one whose turn it is is parked), so neither
+// beam that is in the window is left out for more than one line of the collision stretch (14.25's rule left B out for the whole stretch, up to about 30 lines)
+static void testW4BeamCrossTakesTurns(void) {
+	CHECK(logicBeamCrossPick(0, 0x51, 0x61) == 0x51 && logicBeamCrossPick(1, 0x51, 0x61) == 0x61);
+	CHECK(logicBeamCrossPick(36, 0x51, 0x61) == 0x51 && logicBeamCrossPick(37, 0x51, 0x61) == 0x61);
+	CHECK(logicBeamCrossPick(0, BEAM_HIDE_HP, 0x61) == 0x61 && logicBeamCrossPick(1, 0x51, BEAM_HIDE_HP) == 0x51);   // (the one whose turn it is has left the window)
+	CHECK(logicBeamCrossPick(1, BEAM_HIDE_HP, BEAM_HIDE_HP) == BEAM_HIDE_HP);
+	static uint8_t t[BEAM_TAB_CELLS];
+	logicBeamStartTabW4(BEAM_CH_HALF6N, BEAM_HP_MAX_W4, t);
+	uint16_t uwStretches = 0;
+	for(int sa = BEAM_SLOPE_MIN; sa <= BEAM_SLOPE_MAX; sa += 19) for(int sb = BEAM_SLOPE_MIN; sb <= BEAM_SLOPE_MAX; sb += 29) for(int x = 8; x < 300; x += 41) {
+		tBeam a = {(int16_t)x, 138, 103, (int16_t)sa}, b = {(int16_t)(x + 224), 138, 103, (int16_t)-sb};
+		int32_t lA = logicBeamAcc0(&a), lSA = logicBeamAccStep(&a), lB = logicBeamAcc0(&b), lSB = logicBeamAccStep(&b);
+		uint8_t first, n = logicBeamCross(lA, lSA, lB, lSB, 103, BEAM_GAP_CELLS, &first);
+		if(n < 2) continue;
+		++uwStretches;
+		uint8_t ubOutA = 0, ubOutB = 0;   // (lines in a row a beam whose own byte is drawn-able was left out)
+		for(uint8_t i = 0; i < 103; ++i) {
+			const uint8_t ca = t[(int16_t)((lA + i * lSA) >> 16) - BEAM_CELL_MIN], cb = t[(int16_t)((lB + i * lSB) >> 16) - BEAM_CELL_MIN];
+			if(i < first || i >= first + n) continue;
+			const uint8_t ubLine = (uint8_t)(BEAM_FIRST_W4 + i), got = logicBeamCrossPick(ubLine, ca, cb);
+			CHECK(got == ca || got == cb);
+			ubOutA = (ca != BEAM_HIDE_HP && got != ca) ? (uint8_t)(ubOutA + 1) : 0;
+			ubOutB = (cb != BEAM_HIDE_HP && got != cb) ? (uint8_t)(ubOutB + 1) : 0;
+			CHECK(ubOutA <= 1 && ubOutB <= 1);
+		}
+	}
+	CHECK(uwStretches > 50);   // (the sweep really crosses)
+}
+
 // SPEC 14.29: the unrolled writer's kinds. A stretch the kind says is AB (or BA) must write, on every line, what the plain sort writes (the smaller byte
 // first): over a sweep of walks (both edges, the hidden beam's parked walk, crossings) and every table world 4's lens build uses (parking and clamping)
 static void testW4BeamUnrKindMatchesTheSort(void) {
@@ -8843,6 +8873,7 @@ int main(void) {
 	testW4BeamSmoothTints();
 	testW4BeamTabParksAtTheEdges();
 	testW4BeamCrossSpan();
+	testW4BeamCrossTakesTurns();
 	testW4BeamFadesToTheSky();
 	testW4BeamNarrowCarriesTheChainsLight();
 	testW4BeamPointsAtItsLamp();

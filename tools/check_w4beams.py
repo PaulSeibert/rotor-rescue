@@ -64,7 +64,7 @@ SHOTS = ["still1", "caught", "locked", "freed", "leave1", "leave2", "fly1", "ent
 GAP = 6                                             # slots between the first chain's first MOVE and the second's, at least (3 MOVEs, the restore, the WAIT, then the MOVE): measured on vAmiga
 GAP_N = 4                                           # the same for world 4's narrow chain in a 6-plane line (the core, the restore, the WAIT, then the MOVE): SPEC 14.19
 # SPEC 14.25 (world 4's look): a chain the window's edges would clamp is parked in the line's blank (WAIT byte HIDE: it draws nothing); world 4's last byte on a line
-# without a plane switch is HP_MAX_W4; where the pair's chains collide (centres closer than GAP3 / GAP6N cells) beam A is drawn alone (B where A is parked); the tints
+# without a plane switch is HP_MAX_W4; where the pair's chains collide (centres closer than GAP3 / GAP6N cells) the beams take turns line by line (SPEC 14.33: cross_pick); the tints
 # fade from the sky at the tip over FADE lines (logicBeamFade)
 HIDE, HP_MAX_W4 = 0x01, 0xDC
 GAP3_CELLS, GAP6N_CELLS = 12, 16
@@ -238,9 +238,9 @@ def group_hidden(mask, g, pair, i=None):
     return mask != 0 if g else mask == 3
 
 
-def chains(frame, cam):
+def chains(frame, cam, raw=None):
     """Per line i (0..99): the list of (hp byte, group) of the chains in the order the copper meets them (the leftmost first when two, a tie A first); and the hidden mask.
-    A hidden beam is parked: x0 = PARK_X, no lean."""
+    A hidden beam is parked: x0 = PARK_X, no lean. raw: a list that gets (i, A's byte, B's byte, the byte drawn) for each line of a collision stretch."""
     x0s, mask = place(frame, cam)
     sl = [slope(frame, b) for b in range(2)]
     acc, st = [], []
@@ -270,8 +270,11 @@ def chains(frame, cam):
             bb = sb(acc[1] >> 16, half, (HP_SWITCH if i in SWITCH_I else HP_MAX) if i in CLAMPED else mx)
             acc[1] += st[1]
             f, n = cr
-            if f <= i < f + n:   # (the collision: A alone in the second chain, or B where A is parked; the first chain in the blank, on lines 86-88 the left border)
-                ba, bb = ((HP_MIN | 1) if i in CLAMPED else HIDE), (bb if ba == HIDE else ba)
+            if f <= i < f + n:   # (the collision: the second chain draws cross_pick's beam; the first chain in the blank, on lines 86-88 the left border)
+                pick = cross_pick(i, ba, bb)
+                if raw is not None:
+                    raw.append((i, ba, bb, pick))
+                ba, bb = ((HP_MIN | 1) if i in CLAMPED else HIDE), pick
             elif bb < ba:
                 ba, bb = bb, ba
             out.append([(ba, 0), (bb, 1)])
@@ -279,6 +282,35 @@ def chains(frame, cam):
             out.append([((start_byte if i in CLAMPED else start_byte_w4)(acc[SOLO] >> 16, half, (HP_SWITCH if i in SWITCH_I else HP_MAX) if i in CLAMPED else mx), 0)])
             acc[SOLO] += st[SOLO]
     return out, mask
+
+
+def cross_pick(i, ba, bb):
+    """logicBeamCrossPick: the byte of the second chain on collision line i (from BEAM_TOP). SPEC 14.33 (amends 14.25 decision 1): the beams take turns, A on even
+    lines, B on odd ones; where the one whose turn it is is parked (it has left the window), the other"""
+    if i & 1:
+        return ba if bb == HIDE else bb
+    return bb if ba == HIDE else ba
+
+
+def crossing_checks(ok):
+    """SPEC 14.33: over a sweep of sweep frames and cameras, no beam that is in the window (its own byte not parked) is left out for more than one line of a
+    collision stretch (14.25's rule left beam B out for the whole stretch: Paul's floating beam end)."""
+    worst, where, stretches = 0, None, 0
+    for cam in range(0, 3584 - 320, 24):
+        for frame in range(0, 512, 4):
+            raw = []
+            chains(frame, cam, raw)
+            if not raw:
+                continue
+            stretches += 1
+            run = [0, 0]
+            for i, ba, bb, got in raw:
+                for k, own in enumerate((ba, bb)):
+                    run[k] = run[k] + 1 if (own != HIDE and got != own) else 0
+                    if run[k] > worst:
+                        worst, where = run[k], (frame, cam, i + BEAM_TOP, "AB"[k])
+    ok(stretches > 0, "the sweep has crossings (%d collision stretches)" % stretches)
+    ok(worst <= 1, "at a crossing neither beam is left out for more than one line in a row: worst %d lines (sweep frame, camera, line, beam: %s)" % (worst, where))
 
 
 def land(p0, six):
@@ -538,6 +570,7 @@ def main(argv):
             fails += 1
 
     light_checks(sky, ok)
+    crossing_checks(ok)
 
     def camera(im):
         part = im[143:256]
