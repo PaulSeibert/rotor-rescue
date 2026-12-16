@@ -89,3 +89,10 @@ picked pixel was the same, so the test was red there.
 **Open.** The world 2 load on the a500 measured 350-380 ticks on the build before this change and 400-430
 here. The commit blames the floppy read moving with the disk layout; that is not proven. Treat the a500
 world-load slack as thin until someone measures it.
+
+## Searchlight beams against the layers (World 4 jobs 6i, 6j, 6j-art; SPEC 14.32-14.34)
+- A COLOR00 span is the rearmost layer: a beam cannot pass in front of PF2 or PF1 pixels. Where it must meet a lamp, bake an opaque bloom (strip pens 5-7, drawn only on transparent pixels) round the lens so the beam ends in light; `check_bake.py` ray-tests every beam axis (SPEC 14.33).
+- A narrowed (6-plane) chain carries the mean colour of the 24 px chain it replaces (`logicBeamNarrowLight`), so the lower beam continues the upper one (14.32).
+- Where two chains collide the beams take turns, A on even lines and B on odd, via the generated writer's `CROSS` / `CROSSX` kinds chosen per stretch from (first line + Duff entry) & 1 (14.33). Frame-neutral.
+- Measured and stopped: the skyline as CPU-drawn PF1 spans costs +11 to +12 A500 points and has no free PF1 pen (14.34, open question 19). The prototype is on local branch `w4-m10-beampf1-measure`, not for merge.
+- Two traps found: `x * 171 >> 9` is a `__mulsi3` call (use a table); a 16.16 table walk scaled by 8 must be masked (`and.w #-8`) or the 68000 takes an address error.
