@@ -1244,8 +1244,9 @@ __attribute__((noinline, optimize("Os"))) static const tBeamSeg *beamSegSplit(UB
 			if(pCut[q + 1] <= pCut[q]) continue;
 			*pOut = *pS;
 			pOut->pAt = pS->pAt + beamMulu((UWORD)(pCut[q] - f), pS->uwStride);
-			pOut->ubKind = q == 1 ? BEAM_UNR_CROSS : !(pS->ubKind & 0x80) ? pS->ubKind : (q ? pPost : pPre)[pS->ubKind & 1];
 			beamSegLines(pOut, (UBYTE)(pCut[q + 1] - pCut[q]));
+			// (SPEC 14.33: line j of the stretch runs block (entry + j) mod 8, so the even blocks are the even lines when the first line plus the entry is even)
+			pOut->ubKind = q == 1 ? (((pCut[1] + pOut->ubEntry) & 1) ? BEAM_UNR_CROSSX : BEAM_UNR_CROSS) : !(pS->ubKind & 0x80) ? pS->ubKind : (q ? pPost : pPre)[pS->ubKind & 1];
 			++pOut;
 		}
 	}
@@ -1337,7 +1338,7 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChain(tCopCmd *pL
 			}
 			else {   // (before the collision, the collision, after it: each loop moves both walks on)
 				if(ubC0 > ubA) { sRun.uwCount = (UWORD)(ubC0 - ubA); beamPairAsm(&sRun); sRun.pOff += ubC0 - ubA; }
-				sRun.uwCount = (UWORD)(ubC1 - ubC0); beamCrossAsm(&sRun); sRun.pOff += ubC1 - ubC0;
+				sRun.uwCount = (UWORD)(ubC1 - ubC0); sRun.uwPark |= (UWORD)((ubC0 & 1) << 8); beamCrossAsm(&sRun); sRun.pOff += ubC1 - ubC0;   // (bit 8: the first line is odd, B's turn: SPEC 14.33)
 				if(ubE > ubC1) { sRun.uwCount = (UWORD)(ubE - ubC1); beamPairAsm(&sRun); }
 			}
 		}
@@ -1369,7 +1370,7 @@ __attribute__((noinline, optimize("Os"))) static void beamWriteChainC(tCopCmd *p
 			UBYTE ubA = pTab[(WORD)(pAcc[0] >> 16)], ubB = pTab[(WORD)(pAcc[1] >> 16)];
 			pAcc[0] += pStep[0];
 			pAcc[1] += pStep[1];
-			if(i >= ubF && i < ubF + ubN) { ubB = ubA == BEAM_HIDE_HP ? ubB : ubA; ubA = beamW4Clamped(i) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP; }   // (the collision: A alone, or B where A is parked; lines 86-88 park in the left border)
+			if(i >= ubF && i < ubF + ubN) { ubB = logicBeamCrossPick((UBYTE)i, ubA, ubB); ubA = beamW4Clamped(i) ? BEAM_PARK_LEFT_HP : BEAM_HIDE_HP; }   // (the collision: the beams take turns, SPEC 14.33; lines 86-88 park in the left border)
 			else if(ubB < ubA) { UBYTE t = ubA; ubA = ubB; ubB = t; }
 			p[1] = ubA;
 			p[beamGroupBytes(i) + 1] = ubB;

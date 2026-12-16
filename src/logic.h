@@ -1256,14 +1256,22 @@ static inline uint8_t logicBeamCross(int32_t lAccA, int32_t lStepA, int32_t lAcc
 	return (uint8_t)(hi - lo);
 }
 
+// The second chain's byte on collision line ubI (from BEAM_TOP), SPEC 14.33 (amends 14.25 decision 1): the beams take turns, A on even lines, B on odd ones;
+// where the one whose turn it is is parked (it has left the window), the other. (The first chain is parked: beamWriteChainC, the writers.)
+static inline uint8_t logicBeamCrossPick(uint8_t ubI, uint8_t ubA, uint8_t ubB) {
+	if(ubI & 1) return ubB == BEAM_HIDE_HP ? ubA : ubB;
+	return ubA == BEAM_HIDE_HP ? ubB : ubA;
+}
+
 // ---- World 4's unrolled writer (SPEC 14.29: tools/gen_beamunroll.py, src/beamunroll.s) ----
 // The kinds of a stretch of beam lines: AB writes A's byte in the first chain and B's in the second with no sort, BA the other way round, SORT the plain rule
-// (the smaller byte first), CROSS the collision rule (14.25 decision 1), SOLOB beam B alone. The order of AB..SOLOB is the generated code's.
+// (the smaller byte first), CROSS the collision rule (14.33: the turns, A in the even blocks; CROSSX A in the odd ones), SOLOB beam B alone. The order of AB..SOLOB is the generated code's.
 #define BEAM_UNR_AB 0
 #define BEAM_UNR_BA 1
 #define BEAM_UNR_SORT 2
 #define BEAM_UNR_CROSS 3
 #define BEAM_UNR_SOLOB 4
+#define BEAM_UNR_CROSSX 5   // (SPEC 14.33: CROSS with the turns the other way round: A in the odd blocks; picked by the stretch's first line and Duff entry)
 // A walk's 16.16 value ubI lines on: lAcc + ubI * lStep, exactly, for a step that is a whole number of 1/256 cells (logicBeamAccStep is -slope * 256): one MULS
 static inline int32_t logicBeamAccAt(int32_t lAcc, int32_t lStep, uint8_t ubI) {
 	int32_t lP = (int16_t)(lStep >> 8);

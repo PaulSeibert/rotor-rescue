@@ -23,7 +23,8 @@ Kinds (the order of BEAM_UNR_* in src/logic.h):
   AB     A's byte in the first chain, B's in the second: no sort (logicBeamUnrKind proved the order for the stretch), straight from the table to the list.
          BA is AB with the walks exchanged (four EXGs, once, by the dispatcher)
   SORT   the plain rule of beamPairAsm: the smaller byte first
-  CROSS  the collision rule of beamCrossAsm (SPEC 14.25): the first chain parked (d7), the second A's byte, or B's where A's is parked
+  CROSS  the collision rule of beamCrossAsm (SPEC 14.25, 14.33): the first chain parked (d7), the second the beams in turns: A's byte in the even blocks, B's in
+         the odd ones, the other's where that one's is parked; CROSSX the other way round (main.c picks by the stretch's first line and Duff entry)
   SOLOB  beam B alone (the lines under A's lamp)
 
     python3 tools/gen_beamunroll.py            writes src/beamunroll.s
@@ -34,8 +35,8 @@ import sys
 
 UNROLL = 8
 HIDE_HP = 0x01   # BEAM_HIDE_HP (src/logic.h)
-KINDS = ["AB", "BA", "SORT", "CROSS", "SOLOB"]   # BEAM_UNR_AB .. BEAM_UNR_SOLOB
-CODE_KINDS = ["AB", "SORT", "CROSS", "SOLOB"]    # (BA runs AB's code)
+KINDS = ["AB", "BA", "SORT", "CROSS", "SOLOB", "CROSSX"]   # BEAM_UNR_AB .. BEAM_UNR_CROSSX
+CODE_KINDS = ["AB", "SORT", "CROSS", "SOLOB", "CROSSX"]    # (BA runs AB's code)
 
 STEP_A = ["\t\tadd.w\ta3,d0", "\t\taddx.w\td2,d1"]
 STEP_B = ["\t\tadd.w\ta4,d3", "\t\taddx.w\td5,d4"]
@@ -49,8 +50,9 @@ def block(kind, k):
     if kind == "SORT":
         return ["\t\tmove.b\t(a2,d1.w),d6", "\t\tmove.b\t(a2,d4.w),d7", "\t\tcmp.b\td6,d7", "\t\tbcc.s\t%s" % lab, "\t\texg\td6,d7",
                 "%s:\tmove.b\td6,(a0)" % lab, "\t\tmove.b\td7,(a0,a6.w)"] + STEP_A + STEP_B + NEXT
-    if kind == "CROSS":
-        return ["\t\tmove.b\t(a2,d1.w),d6", "\t\tcmpi.b\t#$%02X,d6" % HIDE_HP, "\t\tbne.s\t%s" % lab, "\t\tmove.b\t(a2,d4.w),d6",
+    if kind in ("CROSS", "CROSSX"):   # (SPEC 14.33: the beams take turns; CROSS draws A in its even blocks, CROSSX in its odd ones)
+        mine, other = ("d1", "d4") if (k & 1) == (kind == "CROSSX") else ("d4", "d1")
+        return ["\t\tmove.b\t(a2,%s.w),d6" % mine, "\t\tcmpi.b\t#$%02X,d6" % HIDE_HP, "\t\tbne.s\t%s" % lab, "\t\tmove.b\t(a2,%s.w),d6" % other,
                 "%s:\tmove.b\td7,(a0)" % lab, "\t\tmove.b\td6,(a0,a6.w)"] + STEP_A + STEP_B + NEXT
     if kind == "SOLOB":
         return ["\t\tmove.b\t(a2,d4.w),(a0)"] + STEP_B + NEXT

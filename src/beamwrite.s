@@ -15,8 +15,8 @@
 ; Out: its accA, accB (the next line's), nothing else
 ; beamPairAsm: two beams on these lines; the one that is further left goes first (min / max a line: a crossing needs no state)
 ; beamSoloAsm: beam A alone
-; beamCrossAsm: world 4's pair lines where the two chains collide (SPEC 14.25): the first chain is parked in the line's blank (HIDE_HP), the second draws
-;   beam A (B where A's own byte is the parked one: A has left the window there)
+; beamCrossAsm: world 4's pair lines where the two chains collide (SPEC 14.25, 14.33): the first chain is parked in the line's blank (HIDE_HP), the second draws
+;   the beams in turns, A on even lines and B on odd ones (bit 8 of BR_PARK: the first line is odd), the other where that one's own byte is parked
 
 BR_LIST		equ	0		; UBYTE *: the copper list (chip)
 BR_OFF		equ	4		; const UWORD *: per line, the byte offset of its first chain in the list
@@ -28,7 +28,7 @@ BR_STEPB	equ	24
 BR_COUNT	equ	28		; UWORD: lines
 BR_GROUP	equ	30		; UWORD: bytes from a line's first chain to its second (20: 5 entries; 12: world 4's 3 in the 6-plane lines, SPEC 14.19)
 BR_STRIDE	equ	32		; UWORD: beamPairStrideAsm only: bytes from a line's first chain to the next line's (SPEC 14.25)
-BR_PARK		equ	34		; UWORD: beamCrossAsm only: the first chain's WAIT byte (HIDE_HP, or the left border's on lines 86-88)
+BR_PARK		equ	34		; UWORD: beamCrossAsm only: the first chain's WAIT byte (HIDE_HP, or the left border's on lines 86-88); bit 8: the first line is B's turn
 
 		section	.text,code
 		xdef	_beamPairAsm
@@ -111,15 +111,25 @@ _beamCrossAsm:
 		subq.w	#1,d7
 		bmi.s	.cdone
 .cloop:		move.w	(a1)+,d4		; the line's chain
+		btst	#8,d6
+		bne.s	.cturnb
 		move.l	d0,d5
 		swap	d5
 		move.b	(a2,d5.w),d5		; beam A's start byte
 		cmpi.b	#HIDE_HP,d5
 		bne.s	.cown
 		move.l	d2,d5			; (A is parked there: B)
+		bra.s	.cother
+.cturnb:	move.l	d2,d5			; (B's turn, SPEC 14.33)
 		swap	d5
 		move.b	(a2,d5.w),d5
-.cown:		move.b	d6,1(a0,d4.w)		; the first chain: in the blank (or the left border)
+		cmpi.b	#HIDE_HP,d5
+		bne.s	.cown
+		move.l	d0,d5			; (B is parked there: A)
+.cother:	swap	d5
+		move.b	(a2,d5.w),d5
+.cown:		eori.w	#$100,d6		; (the next line is the other beam's turn)
+		move.b	d6,1(a0,d4.w)		; the first chain: in the blank (or the left border)
 		add.w	a4,d4
 		move.b	d5,1(a0,d4.w)
 		add.l	d1,d0
