@@ -29,7 +29,8 @@ QUAY_ROW = 79                      # the container roof the crane stands on (lin
 T2_COL, T0_COL, HANGAR_COL, T1_COL = 135, 208, 221, 222
 BASE_ROW = 70                      # the base building's roof (line 200), logic height 36
 T1_H = 44                          # base 30 + head 14
-T1_TOP_ROW = BASE_ROW - T1_H       # 26 (line 156)
+GLOW_ROWS = 3                      # job 6j (SPEC 14.33): headroom rows above the head for the lens glow; the tiles start 3 rows higher, the housing art 3 rows lower in them (the lens line does not move)
+T1_TOP_ROW = BASE_ROW - T1_H - GLOW_ROWS   # 23 (line 153; the head's outline top is still line 156)
 LENS_LINE = {"T0": 138, "T1": 160, "T2": 142}
 DECK_LINE = 147                    # the crane's counterweight deck, lit top row
 DECK_TOP_ROW = CRANE_TOP_ROW + 14  # 17
@@ -39,8 +40,8 @@ PAD_LAYOUT = ["pad_post", "pad_chev_r", "pad_chev_r", "pad_h_l", "pad_h_r", "pad
 PAD_NAMES = ["pad_post", "pad_chev_r", "pad_chev_l", "pad_h_l", "pad_h_r"]
 TOP_NAMES = ["crane_0", "crane_1", "crane_2", "lamp", "lamp_tell", "sl_head", "sl_head_tell", "hangar"] + PAD_NAMES
 TELL_NAMES = ("lamp_tell", "sl_head_tell")     # stored for the engine's tell blit, not placed by the map
-FILL_NAMES = ["CRANE0", "CRANE1", "CRANE2", "MAST"]
-FILL_ROW0_OF = {"CRANE0": 27, "CRANE1": 27, "CRANE2": 27, "MAST": 50}
+FILL_NAMES = ["CRANE0", "CRANE1", "CRANE2", "MAST", "LAMP0", "LAMP2"]
+FILL_ROW0_OF = {"CRANE0": 27, "CRANE1": 27, "CRANE2": 27, "MAST": T1_TOP_ROW + 24, "LAMP0": 6 - GLOW_ROWS + 24, "LAMP2": 10 - GLOW_ROWS + 24}   # (LAMP0 / LAMP2: T0's and T2's own fill B9 with the three rows the raised tile no longer holds)
 
 
 def _line(a, x0, y0, x1, y1, pen):
@@ -193,16 +194,70 @@ def _head_art(tell):
     return out
 
 
+def _headroom(a):
+    """GLOW_ROWS blank rows over the art (the glow's room; the art's outline top is then tile row GLOW_ROWS)"""
+    return np.concatenate([np.zeros((GLOW_ROWS, a.shape[1]), a.dtype), a], axis=0)
+
+
 def t1_art():
     """the whole tower, 16 x 44: head 16 x 14 on the lamp platform, the splayed lattice legs down to the roof (the BOB base 18 x 30 cut to 16 columns)"""
     base = B3.sl_base()[:, 1:17]
     head = _head_art(False)
-    return _outline(np.concatenate([head, base], axis=0))      # re-outline the join (the yoke is narrower than the platform)
+    return _headroom(_outline(np.concatenate([head, base], axis=0)))      # re-outline the join (the yoke is narrower than the platform)
 
 
 def t1_art_tell():
     base = B3.sl_base()[:, 1:17]
-    return _outline(np.concatenate([_head_art(True), base], axis=0))
+    return _headroom(_outline(np.concatenate([_head_art(True), base], axis=0)))
+
+
+def _glow(tile, lens_row, tell, up=0):
+    """the lens glow (job 6j, SPEC 14.33): a bloom (centred `up` rows over the lens row: the T1 head's hood stands 4 rows over its lens) drawn only on TRANSPARENT pixels of a 24 x 16 tile, round the lens (centre between columns 7 and 8, row `lens_row`), above and
+    beside the housing, in strip pens 5-7 only. An ellipse 7.5 px wide and 5.2 px high: inside 0.5 the cream pen 7, to 0.64 the hot pen 6, to 0.8 the dim pen 5, the outer ring a sparse dither (one pixel in four) so the haze
+    and the beam's end still show through it. A lock (`tell`) is the amber pen 5, wider and solid, with no hot pen: the lens goes red-hot, not white. Pixels below the lens row stay clear."""
+    h, w = tile.shape
+    cy = lens_row - up
+    for y in range(max(0, cy - 6), lens_row + 1):
+        for x in range(w):
+            if tile[y, x]:
+                continue
+            dx, dy = x - 7.5, y - cy
+            rho = (dx * dx / 56.25 + dy * dy / 27.04) ** 0.5
+            if rho > 1.0:
+                continue
+            if tell:
+                pen = 5 if (rho < 0.85 or (min(x, 15 - x) + 2 * y) % 4 == 0) else 0
+            elif rho < 0.5:
+                pen = 7
+            elif rho < 0.64:
+                pen = 6
+            elif rho < 0.8:
+                pen = 5
+            else:
+                pen = 5 if (min(x, 15 - x) + 2 * y) % 4 == 0 else 0
+            if pen:
+                tile[y, x] = pen
+    if cy - 5 >= 0:
+        tile[cy - 5, 7:9] = 5                    # the flare's tip: two centred pixels on the glow's top row
+
+
+def _lamp_tile(tell):
+    """T0's and T2's lamp tile: the legacy housing (_housing) moved down GLOW_ROWS rows, its lens on tile row 2 + GLOW_ROWS, the glow in the headroom and beside the hood. The legacy
+    tile's last GLOW_ROWS rows (plain wall: 'flat' rows 21-23) no longer fit and come from the column's custom fill (LAMP0, LAMP2)."""
+    old = _housing(tell)
+    t = np.zeros((TOP_H, 16), np.uint8)
+    t[GLOW_ROWS:] = old[:TOP_H - GLOW_ROWS]
+    _glow(t, 2 + GLOW_ROWS, tell)
+    return t
+
+
+def _lamp_fill(fillname, r0_old):
+    """the column's own fill with the legacy tile's last GLOW_ROWS rows put back (stored from the raised tile's first row under it)"""
+    f = C_bank()[1][fillname].copy()
+    yb = r0_old - GLOW_ROWS + TOP_H
+    f[yb:yb + GLOW_ROWS] = _flat()[TOP_H - GLOW_ROWS:]
+    f[:yb] = 0
+    return f
 
 
 def _hangar():
@@ -285,14 +340,17 @@ def build():
     for i in range(3):
         t, f = _crane_tile_fill(i)
         tops["crane_%d" % i], fills["CRANE%d" % i] = t, f
-    tops["lamp"] = _housing(False)
-    tops["lamp_tell"] = _housing(True)
+    tops["lamp"] = _lamp_tile(False)
+    tops["lamp_tell"] = _lamp_tile(True)
+    fills["LAMP0"] = _lamp_fill("B9", 6)       # T0: surface 18, tile row 0 was strip row 6
+    fills["LAMP2"] = _lamp_fill("B9", 10)      # T2: surface 22, tile row 0 was strip row 10
     tops["hangar"] = _hangar()
     for nm in PAD_NAMES:
         tops[nm] = _pad_tile(nm[4:])
     for nm, art in (("sl_head", t1_art()), ("sl_head_tell", t1_art_tell())):
         t = np.zeros((TOP_H, 16), np.uint8)
         t[:] = art[:TOP_H]
+        _glow(t, 4 + GLOW_ROWS, nm.endswith("tell"), up=2)
         tops[nm] = t
     _CACHE["b"] = (tops, fills)
     return _CACHE["b"]
@@ -323,7 +381,7 @@ def apply(city):
     if not hasattr(city, "artrow"):
         city.artrow = {}
     plan = [(c, "crane_%d" % i, "CRANE%d" % i, CRANE_ROW0 + SURF) for i, c in enumerate(CRANE_COLS)]
-    plan += [(T2_COL, "lamp", city.fillname[T2_COL], None), (T0_COL, "lamp", city.fillname[T0_COL], None),
+    plan += [(T2_COL, "lamp", "LAMP2", 22 - GLOW_ROWS), (T0_COL, "lamp", "LAMP0", 18 - GLOW_ROWS),
              (HANGAR_COL, "hangar", city.fillname[HANGAR_COL], None), (T1_COL, "sl_head", "MAST", T1_TOP_ROW + SURF)]
     plan += [(c, nm, city.fillname[c], None) for c, nm in zip(PAD_COLS, PAD_LAYOUT)]
     for c, top, fill, art_row in plan:

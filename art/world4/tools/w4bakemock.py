@@ -157,7 +157,7 @@ def tower_scenes(city, far, outdir):
     xt, xf = K.build()
     for col, nm in ((K.T0_COL, "lamp_tell"),):
         x0 = col * 16
-        r0 = c2.surface[col] - K.SURF
+        r0 = c2.artrow[col] - K.SURF
         c2.strip[r0:r0 + 24, x0:x0 + 16] = xt[nm]
     x0 = K.T1_COL * 16
     r0 = K.T1_TOP_ROW

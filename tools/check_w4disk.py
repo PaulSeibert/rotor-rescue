@@ -228,9 +228,10 @@ def main(argv):
                 bad_sweep += int((r.window(cam) != art_strip[:, cam:cam + 320]).sum())
                 checks += 1
         ok(bad_sweep == 0, "%s strip: one streamed sweep, %d checked windows: 0 differing pixels" % (key, checks), "(%d differ)" % bad_sweep)
-        if key == "m10":   # (SPEC 14.23: the baked crane's mast tip is the one thing in the seam rows 3-5, its columns 61-63 only; rows 0-2 stay empty everywhere)
+        if key == "m10":   # (SPEC 14.23: the baked crane's mast tip is the one thing in the seam rows 3-5, its columns 61-63 only; SPEC 14.33 adds T0's lens glow, column 208, light pens only; rows 0-2 stay empty everywhere)
             ok(not art_strip[:3].any(), "%s strip rows 0-2 empty (seam rows)" % key)
-            ok(not np.delete(art_strip[3:6], np.s_[61 * 16:64 * 16], axis=1).any(), "%s strip rows 3-5 empty outside the crane's columns 61-63" % key)
+            ok(not np.delete(art_strip[3:6], np.s_[np.r_[61 * 16:64 * 16, 208 * 16:209 * 16]], axis=1).any(), "%s strip rows 3-5 empty outside the crane's columns 61-63 and T0's lamp column 208" % key)
+            ok(bool(np.isin(art_strip[3:6, 208 * 16:209 * 16], (0, 5, 6)).all()), "%s T0's lens glow in strip rows 3-5 is light only (pens 5 and 6, no outline; SPEC 14.33): 3 rows clear of the band edge" % key)
         else:
             ok(not art_strip[:6].any(), "%s strip rows 0-5 empty (seam rows)" % key)
         if key == "m10":   # (SPEC 14.23, 14.24) the engine's tables of the baked set, read back against the file and the art

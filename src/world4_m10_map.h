@@ -50,9 +50,9 @@ static const uint8_t g_pW4M10Flags[224] = {
 };
 #define W4_M10_TELLS 3
 static const uint8_t g_pW4M10Tells[3][4] = {   // column, plain tile, tell tile, the tile's ring row
-	{135, 29, 30, 10},
-	{208, 29, 30, 6},
-	{222, 31, 32, 26},
+	{135, 29, 30, 7},
+	{208, 29, 30, 3},
+	{222, 31, 32, 23},
 };
 #define W4_M10_BLINK_WINDOWS 29      // the windows' blinks come first, then the beacons' (SPEC 14.24)
 #define W4_M10_BLINKS 42

@@ -7457,11 +7457,11 @@ static void testW4TellTable(void) {
 		CHECK(iTower >= 0);                                                    // a tower stands in the tell's column
 		CHECK(t->plain != t->tell && t->plain < W4_M10_TILE_COUNT && t->tell < W4_M10_TILE_COUNT);
 		CHECK(t->row + 24 <= W4_RING_ROWS);                                    // the 24-row tile fits the ring
-		if(iTower >= 0) CHECK(t->row == (iTower == 1 ? 26 : (236 - g_pW4M10Height[logicW4Tower(iTower)->x >> 4]) - 12 - 130));   // T1: the head tile's own row; T0, T2: 12 above the roof
+		if(iTower >= 0) CHECK(t->row == (iTower == 1 ? 23 : (236 - g_pW4M10Height[logicW4Tower(iTower)->x >> 4]) - 12 - 130 - 3));   // T1: the head tile's own row; T0, T2: 12 above the roof, and the lens glow's 3 rows of headroom higher (SPEC 14.33)
 	}
-	CHECK(logicW4Tell(0)->col == 135 && logicW4Tell(0)->row == 10);            // T2 (lamp)
-	CHECK(logicW4Tell(1)->col == 208 && logicW4Tell(1)->row == 6);             // T0 (lamp)
-	CHECK(logicW4Tell(2)->col == 222 && logicW4Tell(2)->row == 26);            // T1 (the head)
+	CHECK(logicW4Tell(0)->col == 135 && logicW4Tell(0)->row == 7);             // T2 (lamp; 10 before the glow's headroom, 14.33)
+	CHECK(logicW4Tell(1)->col == 208 && logicW4Tell(1)->row == 3);             // T0 (lamp; 6 before, strip row 3 = line 133, the band rule's first row)
+	CHECK(logicW4Tell(2)->col == 222 && logicW4Tell(2)->row == 23);            // T1 (the head; 26 before)
 	CHECK(logicW4Tell(0)->plain == logicW4Tell(1)->plain && logicW4Tell(0)->tell == logicW4Tell(1)->tell && logicW4Tell(2)->plain != logicW4Tell(0)->plain);   // one lamp tile for T0 and T2
 	CHECK(logicW4TellTile(135, 0) == logicW4Tell(0)->plain && logicW4TellTile(135, 1) == logicW4Tell(0)->tell);   // unlit / lit
 	CHECK(logicW4TellTile(222, 1) == logicW4Tell(2)->tell && logicW4TellTile(222, 0) == logicW4Tell(2)->plain);
