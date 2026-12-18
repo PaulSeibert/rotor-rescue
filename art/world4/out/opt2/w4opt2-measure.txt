@@ -1,0 +1,10 @@
+far band art: first art row / line  before 3 / 91  A 24 / 112  B 29 / 117  A55 19 / 107
+far band art pixels (of 13,440): before 5732  A 2714  B 1832  A55 3398
+far pens used: before [2, 3, 4, 5, 6, 7]  A [2, 3, 4, 5, 6, 7]  B [2, 3, 4, 5, 6, 7]  A55 [2, 3, 4, 5, 6, 7]
+far block raw bytes (the arena counts these): before 10080  A 10080  B 10080  A55 10080  E 10080
+far block packed bytes (floppy only): before 3455  A 2331  B 2041  A55 2624  E 1200
+before beam pixels hidden by the far skyline  17.3 %  (T0 17.9  T1 12.9  T2 17.1), by near strip tiles  2.4 % (unchanged, correct), beam lines with a far pixel on them 32.1 %, of the beam inside lines 88-129 43.9 %
+A      beam pixels hidden by the far skyline   7.9 %  (T0  8.2  T1  5.8  T2  7.9), by near strip tiles  2.4 % (unchanged, correct), beam lines with a far pixel on them 14.2 %, of the beam inside lines 88-129 20.2 %
+B      beam pixels hidden by the far skyline   5.3 %  (T0  5.5  T1  4.0  T2  5.3), by near strip tiles  2.4 % (unchanged, correct), beam lines with a far pixel on them  9.5 %, of the beam inside lines 88-129 13.5 %
+A55    beam pixels hidden by the far skyline  10.0 %  (T0 10.4  T1  7.1  T2  9.9), by near strip tiles  2.4 % (unchanged, correct), beam lines with a far pixel on them 18.7 %, of the beam inside lines 88-129 25.3 %
+E      beam pixels hidden by the far skyline   0.0 %  (T0  0.0  T1  0.0  T2  0.0), by near strip tiles  2.4 % (unchanged, correct), beam lines with a far pixel on them  0.0 %, of the beam inside lines 88-129  0.0 %
