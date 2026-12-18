@@ -233,10 +233,41 @@ class City:
 
 
 # ------------------------------------------------------------------------------------------------ the far skyline
-def far_band(M, raw_name="far_a_0", x_shift=0, rawdir=None):
+FAR_SQUASH_M10 = 0.42                                    # SPEC 14.36: variant A, first art line 112 (M11 and M12 keep None until their own conversion)
+FAR_FOOT = 38                                            # the band's last art row
+
+
+def squash_band(band, k):
+    """Vertical squash of the far band about its foot row (the foot stays dissolved in the haze). Output-driven: each destination row takes the source block it covers;
+    a block with any art keeps the first pen from the top (roofs and left rims survive), a lit window pen 5-7 wins where blue noise (0.8) allows, an all-sky block
+    stays sky. Pens are not changed, per column, so the 320 px loop seam is unchanged. Rows 0-2 and 39-41 stay empty."""
+    out = np.zeros_like(band)
+    n = int(math.ceil((FAR_FOOT - 3 + 1) * k))
+    for d in range(FAR_FOOT, FAR_FOOT - n, -1):
+        s_lo = max(3, FAR_FOOT - int(round((FAR_FOOT - d + 1) / k)) + 1)      # source rows s_lo..s_hi, inclusive
+        s_hi = FAR_FOOT - int(round((FAR_FOOT - d) / k))
+        blk = band[s_lo:s_hi + 1]
+        for x in range(320):
+            col = blk[:, x]
+            nz = col[col > 0]
+            if not nz.size:
+                continue
+            win = nz[nz >= 5]
+            if win.size and L.bn(x, d) < 0.8:
+                out[d, x] = int(win.max())
+            else:
+                body = nz[nz <= 4]
+                out[d, x] = int(body[0]) if body.size else int(nz[0])
+    out[:3] = 0
+    out[39:] = 0
+    return out
+
+
+def far_band(M, raw_name="far_a_0", x_shift=0, rawdir=None, squash=None):
     """42 x 320 pens 1-7 from a Retro Diffusion skyline (generated with the far pens as input palette): sky cut out by a flood from the top (pens >= 4),
     the buildings kept pixel for pixel (windows become pens 5-7), re-lit one pen up with a lit left edge, the foot dissolved into the haze by blue noise
-    from a wandering start row, rows 0-2 and 39-41 empty."""
+    from a wandering start row, rows 0-2 and 39-41 empty. `squash` (SPEC 14.36, variant A = FAR_SQUASH_M10, 0.42) lowers the finished band about its foot row
+    so that no beam crosses a tall skyline: same raw, same pens, same loop seam (the squash is per column); None leaves the band as it was."""
     rawdir = rawdir or L.RAW
     im = Image.open(os.path.join(rawdir, raw_name + ".png")).convert("RGB")
     px = im.load()
@@ -287,6 +318,8 @@ def far_band(M, raw_name="far_a_0", x_shift=0, rawdir=None):
                         band[y, x] = min(4, band[y, x] + int(t * 2.4))
     band[:3] = 0
     band[39:] = 0
+    if squash:
+        band = squash_band(band, squash)
     return band
 
 

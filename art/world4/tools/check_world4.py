@@ -32,7 +32,7 @@ for M in L.MISSIONS:
 for key, mi in (("m10", 0), ("m11", 1), ("m12", 2)):
     M = L.MISSIONS[mi]
     city = C.City(MP.MAPS[key](), seed=40 + mi)
-    far = S.far_plane(M, ("far_a_0", "far_a_1", "far_a_0")[mi], 40 * mi)
+    far = S.far_plane(M, ("far_a_0", "far_a_1", "far_a_0")[mi], 40 * mi, C.FAR_SQUASH_M10 if key == "m10" else None)
     ok(city.ncols == 224, "%s map is 224 columns (3584 px)" % key)
     ok(not city.strip[:6].any(), "%s strip rows 0-5 empty everywhere (highest roof furniture row 6)" % key)
     ok(not far[:3].any() and not far[39:].any(), "%s far band rows 0-2 and 39-41 empty" % key)

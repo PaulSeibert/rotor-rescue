@@ -258,7 +258,7 @@ def main(argv):
                 badb += int(pen != (6 if i < nw else 7))
             ok(badb == 0 and len(bl) >= 30, "m10 blinks: %d entries (%d windows), every masked pixel is the entry's pen (a window pen 6, a beacon pen 7) and the run is whole: %d wrong" % (len(bl), nw, badb))
         # ---- far
-        far_art = A.S.far_plane(Mi, rawfar, shift)
+        far_art = A.S.far_plane(Mi, rawfar, shift, A.C.FAR_SQUASH_M10 if key == "m10" else None)
         far640 = unplanar(ms.blob, ms.off("far"), M.FAR_H, M.FAR_W)
         ok(np.array_equal(far640[:, :320], far_art) and np.array_equal(far640[:, 320:], far_art), "%s far ring is the art's 320 px loop twice" % key)
         badf = 0
@@ -266,6 +266,10 @@ def main(argv):
             x0 = (cam // 4) % 320
             badf += int((far640[:, x0:x0 + 320] != far_art[:, (np.arange(320) + cam // 4) % 320]).sum())
         ok(badf == 0, "%s far: the 320 px fetch window from the 640 px ring at 1/4 speed, %d offsets: 0 differing" % (key, len(offsets)), "(%d differ)" % badf)
+        if key == "m10":   # (SPEC 14.36, variant A: the far skyline is squashed low so no beam crosses it: first art line 112, rows 0-2 and 39-41 empty, pens 2-7 only; the file is read, not the art)
+            fr = np.nonzero(far640[:, :320].any(axis=1))[0]
+            ok(len(fr) > 0 and int(fr[0]) + A.L.FAR_Y >= 112, "m10 far band: no pixel above line 112 (first art line %d)" % (int(fr[0]) + A.L.FAR_Y if len(fr) else -1))
+            ok(not far640[:3].any() and not far640[39:].any() and set(np.unique(far640)) <= set(range(0, 8)) and not (far640 == 1).any(), "m10 far band: rows 0-2 and 39-41 empty, pens 2-7 only")
         # ---- gradients and palettes (SPEC 14.9: one curve for the 232 lines, OCS by vector error diffusion, AGA in 24 bits with the OCS mid stop)
         o = ms.off("skyocs")
         sky = [struct.unpack(">H", ms.blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(M.SKY_LINES)]

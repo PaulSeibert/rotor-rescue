@@ -20,12 +20,12 @@ screenshot card
 press fire 2
 wait 100
 screenshot start
-# the strip's own pixels (M10's strip pens, SPEC 14.7; not world 3's): a building's body, a lit window, a roof lip, and the far skyline's pens 2 and 4; tools/check_w4strip.py is the proof of the whole raster
+# the strip's own pixels (M10's strip pens, SPEC 14.7; not world 3's): a building's body, a lit window, a roof lip, and the far skyline's pens 2 and 4 (since SPEC 14.36 the far band starts at line 112: these were at lines 92-102, now haze); tools/check_w4strip.py is the proof of the whole raster
 expect-color start 43 153 0x123
 expect-color start 74 198 0xC93
 expect-color start 75 180 0xFC6
-expect-color start 252 92 0x435
-expect-color start 191 102 0x657
+expect-color start 212 119 0x435
+expect-color start 193 115 0x657
 # pixels in the fill rows, on an edge (a fill one row off, or the wrong one, changes them)
 expect-color start 43 190 0xC93
 expect-color start 139 215 0x234
@@ -41,7 +41,7 @@ screenshot fly3
 expect-color fly3 188 157 0x123
 expect-color fly3 0 230 0xC93
 expect-color fly3 307 191 0xFC6
-expect-color fly3 261 92 0x435
+expect-color fly3 223 119 0x435
 expect-color fly3 303 190 0xC93
 expect-color fly3 28 219 0x234
 expect-color fly3 139 223 0x456
@@ -54,7 +54,7 @@ screenshot fly6
 expect-color fly6 274 207 0x123
 expect-color fly6 30 211 0x234
 expect-color fly6 30 233 0x456
-expect-color fly6 278 92 0x435
+expect-color fly6 238 119 0x435
 expect-color fly6 273 202 0x456
 expect-color fly6 200 230 0x234
 expect-color fly6 166 234 0xC93

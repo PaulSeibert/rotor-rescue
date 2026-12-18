@@ -21,8 +21,8 @@ def lit_chopper(left=False):
     return rgba
 
 
-def far_plane(M, raw="far_a_0", shift=0):
-    return C.far_band(M, raw, shift)
+def far_plane(M, raw="far_a_0", shift=0, squash=None):
+    return C.far_band(M, raw, shift, squash=squash)
 
 
 def blit(plane, arr, x, y):

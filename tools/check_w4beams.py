@@ -500,7 +500,7 @@ def load_world(profile):
     Mi = L.MISSIONS[idx]
     city = M.plan_city(A, key, idx, seed)      # (baked by default since 6c3: the crane, the towers' lamp housings and mast, the hangar door are in this raster)
     strip = city.strip
-    far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift)
+    far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift, A.C.FAR_SQUASH_M10)
     spal = np.array([(0, 0, 0)] + [L.rgb12(c) for c in Mi["strip"]], np.uint8)
     wpal = [None] + [L.rgb12(c) for c in Mi["wisp"]]
     # the same raster while a lock is on: the three towers' tiles swapped for their tell tiles (SPEC 14.23; the engine's stripTell), at the rows of g_pW4M10Tells

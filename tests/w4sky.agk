@@ -32,6 +32,10 @@ screenshot sky5
 expect-serial "AGK start world=4 mission=10"
 expect-serial "AGK world=4 mission=10"
 expect-serial "world4 copper_used=\d+ copper_max=\d+"
+# SPEC 14.36 (far skyline, variant A): sky1 is the start picture. The far skyline starts at line 112 so no beam crosses it: two of its pixels (pen 2 and pen 4 of the far palette,
+# the same on every profile) stand at lines 115 and 119 where the old band had pen 3 (0x546); tools/check_w4sky.py holds every other pixel (haze above line 112, per profile).
+expect-color sky1 212 119 0x435
+expect-color sky1 193 115 0x657
 expect-serial "AGK w4 wisps=[01]"
 expect-no-serial "ERR|missing"
 expect-no-dropped-frames
