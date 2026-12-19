@@ -233,7 +233,11 @@ class City:
 
 
 # ------------------------------------------------------------------------------------------------ the far skyline
-FAR_SQUASH_M10 = 0.42                                    # SPEC 14.36: variant A, first art line 112 (M11 and M12 keep None until their own conversion)
+# SPEC 14.36 / 14.37: the far skyline's vertical squash per mission (key as in make_world4_disk.MISSION_SPECS). A mission whose beams are on by default MUST have a number
+# (the beams are COLOR00 behind the far city): M10 0.42 = variant A, first art line 112. M11 and M12 have no beams (STYLE-world4: "M11 and M12 have no beams"; main.c turns
+# them on by default for mission index 0 only), so they stay None = the band as drawn, first art line 91; the number comes from the same beam-hiding measure as M10's
+# (w4opt2mock.measure, aim about 8 % of the beam pixels hidden) the day a mission gets towers.
+FAR_SQUASH = {"m10": 0.42, "m11": None, "m12": None}
 FAR_FOOT = 38                                            # the band's last art row
 
 
@@ -266,7 +270,7 @@ def squash_band(band, k):
 def far_band(M, raw_name="far_a_0", x_shift=0, rawdir=None, squash=None):
     """42 x 320 pens 1-7 from a Retro Diffusion skyline (generated with the far pens as input palette): sky cut out by a flood from the top (pens >= 4),
     the buildings kept pixel for pixel (windows become pens 5-7), re-lit one pen up with a lit left edge, the foot dissolved into the haze by blue noise
-    from a wandering start row, rows 0-2 and 39-41 empty. `squash` (SPEC 14.36, variant A = FAR_SQUASH_M10, 0.42) lowers the finished band about its foot row
+    from a wandering start row, rows 0-2 and 39-41 empty. `squash` (SPEC 14.36, variant A = FAR_SQUASH["m10"], 0.42) lowers the finished band about its foot row
     so that no beam crosses a tall skyline: same raw, same pens, same loop seam (the squash is per column); None leaves the band as it was."""
     rawdir = rawdir or L.RAW
     im = Image.open(os.path.join(rawdir, raw_name + ".png")).convert("RGB")

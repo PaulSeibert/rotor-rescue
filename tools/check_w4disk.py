@@ -193,9 +193,42 @@ def file_layout(D, S):
     return blobs
 
 
+FAR_CONSUMERS = ("art/tools/make_world4_disk.py", "tools/check_w4disk.py", "tools/check_w4beams.py", "tools/check_w4sky.py", "art/world4/tools/check_world4.py")
+
+
+OLD_NAME = "FAR_SQUASH" + "_M10"          # (the old per-M10 constant; spelled in two parts so this checker does not match itself)
+CALL = "far_plane" + "("
+
+
+def far_squash_rules(A):
+    """SPEC 14.37: the far skyline's squash is one per-mission table (`FAR_SQUASH` in w4city.py), not a hard-coded M10 in each consumer.
+    (1) the table has a row for every mission; (2) no consumer still names the old per-M10 constant, and every call that builds a far band in them reads the table;
+    (3) a mission whose beams the engine turns on by default (main.c: `s_sGame.mission == N) w4BeamsOn()`) must have a squash (beams are COLOR00 behind
+    the far city: SPEC 14.36); (4) the file's far band of a mission with a squash starts at line 112 or lower, of a beam-free mission at line 91 (unchanged)."""
+    tab = getattr(A.C, "FAR_SQUASH", None)
+    ok(isinstance(tab, dict) and set(tab) == {s[0] for s in M.MISSION_SPECS}, "far squash: one table row per mission (w4city.FAR_SQUASH)", "(table: %r)" % (tab,))
+    tab = tab if isinstance(tab, dict) else {}
+    bad = []
+    for rel in FAR_CONSUMERS:
+        src = open(os.path.join(root, *rel.split("/")), encoding="utf8").read()
+        if OLD_NAME in src:
+            bad.append(rel + ": " + OLD_NAME)
+        for ln in src.splitlines():
+            if CALL in ln and "FAR_SQUASH[" not in ln and "def far_plane" not in ln:
+                bad.append(rel + ": " + ln.strip()[:60])
+    ok(not bad, "far squash: no consumer hard-codes M10's squash, every far-band call reads the table", "(%s)" % "; ".join(bad))
+    main_c = open(os.path.join(root, "src", "main.c"), encoding="utf8").read()
+    beam_idx = [int(x) for x in re.findall(r"s_sGame\.mission == (\d+)\) w4BeamsOn\(\)", main_c)]
+    ok(len(beam_idx) >= 1, "far squash: main.c names the missions whose beams are the default", "(%s)" % beam_idx)
+    for key, idx, rawfar, shift, seed in M.MISSION_SPECS:
+        beams = idx in beam_idx
+        ok(not beams or tab.get(key), "far squash: %s has beams by default, so its far band is squashed" % key if beams else "far squash: %s has no default beams (SPEC 14.37)" % key)
+
+
 def main(argv):
     art = M.find_art(argv)
     A = M.Art(art)
+    far_squash_rules(A)
     D = defines(os.path.join(root, "src", "world4_art.h"))
     S = strings(os.path.join(root, "src", "world4_art.h"))
     blobs = file_layout(D, S)
@@ -258,7 +291,7 @@ def main(argv):
                 badb += int(pen != (6 if i < nw else 7))
             ok(badb == 0 and len(bl) >= 30, "m10 blinks: %d entries (%d windows), every masked pixel is the entry's pen (a window pen 6, a beacon pen 7) and the run is whole: %d wrong" % (len(bl), nw, badb))
         # ---- far
-        far_art = A.S.far_plane(Mi, rawfar, shift, A.C.FAR_SQUASH_M10 if key == "m10" else None)
+        far_art = A.S.far_plane(Mi, rawfar, shift, A.C.FAR_SQUASH[key])
         far640 = unplanar(ms.blob, ms.off("far"), M.FAR_H, M.FAR_W)
         ok(np.array_equal(far640[:, :320], far_art) and np.array_equal(far640[:, 320:], far_art), "%s far ring is the art's 320 px loop twice" % key)
         badf = 0
@@ -266,10 +299,14 @@ def main(argv):
             x0 = (cam // 4) % 320
             badf += int((far640[:, x0:x0 + 320] != far_art[:, (np.arange(320) + cam // 4) % 320]).sum())
         ok(badf == 0, "%s far: the 320 px fetch window from the 640 px ring at 1/4 speed, %d offsets: 0 differing" % (key, len(offsets)), "(%d differ)" % badf)
-        if key == "m10":   # (SPEC 14.36, variant A: the far skyline is squashed low so no beam crosses it: first art line 112, rows 0-2 and 39-41 empty, pens 2-7 only; the file is read, not the art)
+        if True:   # (SPEC 14.36 / 14.37: a mission with a squash has its far skyline low so no beam crosses it: first art line 112 or lower; a beam-free one keeps line 91; rows 0-2 and 39-41 empty, pens 2-7 only; the file is read, not the art)
             fr = np.nonzero(far640[:, :320].any(axis=1))[0]
-            ok(len(fr) > 0 and int(fr[0]) + A.L.FAR_Y >= 112, "m10 far band: no pixel above line 112 (first art line %d)" % (int(fr[0]) + A.L.FAR_Y if len(fr) else -1))
-            ok(not far640[:3].any() and not far640[39:].any() and set(np.unique(far640)) <= set(range(0, 8)) and not (far640 == 1).any(), "m10 far band: rows 0-2 and 39-41 empty, pens 2-7 only")
+            first = int(fr[0]) + A.L.FAR_Y if len(fr) else -1
+            if A.C.FAR_SQUASH[key]:
+                ok(first >= 112, "%s far band: no pixel above line 112 (first art line %d)" % (key, first))
+            else:
+                ok(first == 91, "%s far band: no beams, not squashed: first art line 91 (first art line %d)" % (key, first))
+            ok(not far640[:3].any() and not far640[39:].any() and set(np.unique(far640)) <= set(range(0, 8)) and not (far640 == 1).any(), "%s far band: rows 0-2 and 39-41 empty, pens 2-7 only" % key)
         # ---- gradients and palettes (SPEC 14.9: one curve for the 232 lines, OCS by vector error diffusion, AGA in 24 bits with the OCS mid stop)
         o = ms.off("skyocs")
         sky = [struct.unpack(">H", ms.blob[o + 2 * i:o + 2 * i + 2])[0] for i in range(M.SKY_LINES)]

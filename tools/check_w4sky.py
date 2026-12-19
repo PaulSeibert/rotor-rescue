@@ -82,7 +82,7 @@ def main(argv):
     key, idx, rawfar, shift, seed = M.MISSION_SPECS[0]
     Mi = L.MISSIONS[idx]
     strip = M.plan_city(A, key, idx, seed).strip         # 126 x 3584 pens
-    far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift, A.C.FAR_SQUASH_M10)   # 42 x 320 pens, the far skyline's loop at 1/4 speed
+    far = A.S.far_plane(L.MISSIONS[idx], rawfar, shift, A.C.FAR_SQUASH[key])   # 42 x 320 pens, the far skyline's loop at 1/4 speed
     spal = np.array([(0, 0, 0)] + [L.rgb12(c) for c in Mi["strip"]], np.uint8)
     wpal = [None] + [L.rgb12(c) for c in Mi["wisp"]]
     wcols = {wpal[p]: p for p in (1, 2, 3)}

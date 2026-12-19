@@ -276,7 +276,7 @@ def build_mission(A, spec, city, full_bank):
     blk = Block()
     facts = {"key": key}
 
-    far = A.S.far_plane(M, rawfar, shift, A.C.FAR_SQUASH_M10 if key == "m10" else None)
+    far = A.S.far_plane(M, rawfar, shift, A.C.FAR_SQUASH[key])
     assert far.shape == (FAR_H, FAR_LOOP), far.shape
     blk.add("far", planar_rows(np.concatenate([far, far], axis=1)))
 
