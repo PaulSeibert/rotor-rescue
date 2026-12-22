@@ -82,9 +82,9 @@
 #define W3_CARD_DOTS 15
 #define W3_CARD_MAP 18
 #define MISSIONS_TOTAL (WORLD_COUNT * MISSION_COUNT)
-// The hall of fame knows the missions of all three worlds (1-9: world 3's are reached by the debug entry until it joins the game) and "all
-// done", which is no mission: HI_VICTORY (SPEC 13.8; it was MISSIONS_TOTAL + 1 = 7, which is mission 7 now)
-#define HI_MISSIONS 9
+// The hall of fame knows the missions of all four worlds (1-12: worlds 3 and 4 are reached by the debug entry until they join the game) and
+// "all done", which is no mission: HI_VICTORY (SPEC 14.38; it was MISSIONS_TOTAL + 1 = 7, then 10, which is World 4's mission 10 now)
+#define HI_MISSIONS 12
 #define HI_VICTORY (HI_MISSIONS + 1)
 #define W2_W 4608            // 288 tile columns of 16 px
 #define W2_START_X 4136      // on the base island's pad (art/world2/tilemap.txt: pad column 256, 80 px)
@@ -693,6 +693,7 @@ void logicStartMission(tGame *g, uint8_t ubMission);
 // A mission of a world at once (the debug keys: Ctrl+L, W, 1-6): from a menu it
 // starts a game there; from play it moves to it (lives and score kept)
 void logicStartAt(tGame *g, uint8_t ubWorld, uint8_t ubMission);
+void logicReachedText(char *sz, uint8_t ubReached);   // the hall of fame's "MSN n" / "ALL" words for an entry's `reached` (sz: HI_REACHED_W + 1 bytes)
 void logicBeamLevel(tGame *g);   // after logicStartAt(W3_WORLD, 0): the beam test level (SPEC 11, World 4 searchlight beams)
 void logicUpdate(tGame *g, const tInput *pIn);
 // The battlefield's width: WORLD_W, or W2_W in world 2

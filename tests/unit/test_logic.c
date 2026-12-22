@@ -7003,9 +7003,9 @@ static void testW3M7CardAndMap(void) {
 	CHECK(nB == 4 && nH == 1 && nHere == 1 && nP == 5 && nLand == 1);
 }
 
-// The hall of fame: the mission reached is 1-9 and "all done" is 10 (it was 7: the same number as mission 7)
+// The hall of fame: the mission reached is 1-9 here and "all done" is 13 now (it was 7: the same number as mission 7, then 10, the same as mission 10)
 static void testW3M7HallOfFameIndex(void) {
-	CHECK(HI_VICTORY == 10 && g_sHiConfig.ubReachedMax == HI_VICTORY);
+	CHECK(HI_VICTORY == 13 && g_sHiConfig.ubReachedMax == HI_VICTORY);   // (10 until World 4 had three missions: SPEC 14.38)
 	m7Game(3);
 	g.score = 99999;
 	g.state = GS_OVER; g.stateTimer = 1;
@@ -7018,7 +7018,7 @@ static void testW3M7HallOfFameIndex(void) {
 	g.state = GS_VICTORY; g.stateTimer = 1;
 	step(NONE, 2);
 	CHECK(g.state == GS_ENTRY && g.hi.pEntries[g.newRank].reached == HI_VICTORY);
-	// the file takes 7 (mission 7) and 10 (all done) and refuses 11
+	// the file takes 7 (mission 7) and 13 (all done) and refuses 14
 	uint8_t pDisk[HI_BYTES];
 	logicInit(&g);
 	g.hi.pEntries[0].reached = 7; g.hi.pEntries[1].reached = HI_VICTORY;
@@ -7906,6 +7906,39 @@ static void w4Game(void) {
 	step(NONE, INTRO_FRAMES + 1);
 	g.spawnTimer = 60000;
 	g.ghost = 1;
+}
+// SPEC 14.38: the hall of fame knows World 4's missions 10-12 and "all done" is 13 (it was 10: the same number as mission 10)
+static void testW4HallOfFameIndex(void) {
+	CHECK(HI_MISSIONS == 12 && HI_VICTORY == 13 && g_sHiConfig.ubReachedMax == HI_VICTORY);
+	for(uint8_t m = 0; m < MISSION_COUNT; ++m) {
+		w4Game();
+		g.mission = m;
+		g.score = 99999;
+		g.state = GS_OVER; g.stateTimer = 1;
+		step(NONE, 2);
+		CHECK(g.state == GS_ENTRY && g.hi.pEntries[g.newRank].reached == 10 + m);
+	}
+	w4Game();
+	g.score = 99999;
+	g.state = GS_VICTORY; g.stateTimer = 1;
+	step(NONE, 2);
+	CHECK(g.state == GS_ENTRY && g.hi.pEntries[g.newRank].reached == HI_VICTORY);
+	// the file takes mission 12 and "all done" 13 and refuses 14; a 10 reads as mission 10, not as "all done"
+	uint8_t pDisk[HI_BYTES];
+	logicInit(&g);
+	g.hi.pEntries[0].reached = 12; g.hi.pEntries[1].reached = HI_VICTORY; g.hi.pEntries[2].reached = 10;
+	hiPack(&g.hi, &g_sHiConfig, pDisk);
+	CHECK(hiUnpack(&g.hi, &g_sHiConfig, pDisk) && g.hi.pEntries[0].reached == 12 && g.hi.pEntries[1].reached == HI_VICTORY && g.hi.pEntries[2].reached == 10);
+	g.hi.pEntries[1].reached = HI_VICTORY + 1;
+	hiPack(&g.hi, &g_sHiConfig, pDisk);
+	CHECK(!hiUnpack(&g.hi, &g_sHiConfig, pDisk));
+	// the table's words (6 columns: "MSN 10" fills them)
+	char sz[HI_REACHED_W + 1];
+	logicReachedText(sz, 1);  CHECK(!strcmp(sz, "MSN 1"));
+	logicReachedText(sz, 9);  CHECK(!strcmp(sz, "MSN 9"));
+	logicReachedText(sz, 10); CHECK(!strcmp(sz, "MSN 10"));
+	logicReachedText(sz, 12); CHECK(!strcmp(sz, "MSN 12"));
+	logicReachedText(sz, HI_VICTORY); CHECK(!strcmp(sz, "ALL"));
 }
 static int16_t w4PadCx(uint8_t b) { return (int16_t)(g.pBarracks[b].x + 48); }   // the bed's centre: the penthouse's centre + 48
 static int w4H(int col) { return g_pW4M10Height[col]; }
@@ -9147,6 +9180,7 @@ int main(void) {
 	testW3M7RadarMapsTheWholeMap();
 	testW3M7CardAndMap();
 	testW3M7HallOfFameIndex();
+	testW4HallOfFameIndex();
 	testW3M7ClearsAndGoesOn();
 	if(s_failures) {
 		printf("%d check(s) failed\n", s_failures);

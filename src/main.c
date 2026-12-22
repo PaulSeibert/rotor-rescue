@@ -4013,12 +4013,8 @@ static void msgCentre(char *szOut, const char *szText) {
 // hostages saved earned are this game's two words.
 __attribute__((noinline, optimize("Os"))) static void scoreRow(char *p, UBYTE i) {
 	const tHiScore *s = &s_sGame.hi.pEntries[i];
-	char szReached[HI_REACHED_W + 1] = "ALL";
-	if(s->reached <= HI_MISSIONS) {
-		szReached[0] = 'M'; szReached[1] = 'S'; szReached[2] = 'N'; szReached[3] = ' ';
-		szReached[4] = (char)('0' + s->reached);
-		szReached[5] = 0;
-	}
+	char szReached[HI_REACHED_W + 1];
+	logicReachedText(szReached, s->reached);
 	hiRow(p, &s_sGame.hi, i, i == s_sGame.newRank, szReached, logicRank(s->extra));
 }
 

@@ -278,6 +278,18 @@ COLD void logicScoresDefault(tGame *g) {
 	g->hiScore = hiTop(&g->hi);
 }
 
+// The table line's word for an entry's `reached`: "MSN 1" to "MSN 12" (HI_REACHED_W, 6, holds it) or "ALL" (HI_VICTORY; SPEC 14.38)
+COLD void logicReachedText(char *sz, uint8_t ubReached) {
+	sz[0] = 'A'; sz[1] = 'L'; sz[2] = 'L'; sz[3] = 0;
+	if(ubReached <= HI_MISSIONS) {
+		sz[0] = 'M'; sz[1] = 'S'; sz[2] = 'N'; sz[3] = ' ';
+		char *p = sz + 4;
+		if(ubReached >= 10) { *p++ = '1'; ubReached -= 10; }
+		*p++ = (char)('0' + ubReached);
+		*p = 0;
+	}
+}
+
 uint8_t logicIsMenu(const tGame *g) {
 	return g->state == GS_TITLE || g->state == GS_SCORES;
 }
