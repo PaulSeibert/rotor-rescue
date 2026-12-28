@@ -8,6 +8,10 @@ unit_sources = ["src/logic.c", "src/hiscore.c"]                     # host-compi
 [lint]
 allow = ["logicSkyColor", "logicSkyColorDither", "logicRotorThumpsX10", "copperMission", "copperWriteList", "w3Mission", "cwWorld3", "logicGrad24", "bobsCrop", "agkBlitBob", "logicRotorSynth", "logicBeamBlend12", "logicBeamFalloff", "beamStipple", "beamInit"]   # (the W4 beam spike's setup and fallback) host-test-only helpers (the skies, the thump rate); copperMission, w3Mission, cwWorld3 and copperWriteList (-Os; they patch or write a list at a mission's or a world's start), the gradients and the BOBs' templates and crop run once at a mission's or a world's start; logicRotorSynth makes the rotor loop once, after the splash (it was rotorSynth in main.c, a *Setup helper lint left out)
 
+[disk]                                               # agk build ends by counting the OFS blocks free on the finished ADF (SPEC 14.39)
+min_free_blocks = 100                                 # the build FAILS under this many free OFS blocks (about 48 KB: the reserve at every milestone gate)
+warn_free_blocks = 140                               # and warns under this many; below 40 blocks content moves to disk 2 (SPEC 14.39)
+
 [cmake]                                              # build options, see CMakeLists.txt
 # ACE_BOB_WRAP_Y = false
 
