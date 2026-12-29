@@ -1,10 +1,13 @@
 # The PAL wrap in a patched list (SPEC 14.40). After display line 255 (game line 211) the copper list has one more entry, the $FFDF WAIT, so
-# a mission change that patches the haze's COLOR00 MOVEs by a fixed stride wrote the last 44 haze lines (game lines 212-255) into the wrong words (OCS: the next
-# WAIT's mask; AGA: a BPLCON3 MOVE) and left those lines in the old mission's colours. World 3's 7 -> 8 -> 9 (tests/w3load.agk's path) is the
-# patch: mission 7 is a whole list, 8 and 9 are patched.
-#   Ctrl+L, W, C reads both game lists the way the copper does (every WAIT's mask $FFFE, the line count past the $FFDF WAIT, each line's
-#   first COLOR00 against its mission's sky and haze): it does not use the writer's slots or stride. 232 lines a list, 0 bad.
-#   The pixels below line 211 are checked in tests/w3load.agk (its m8 and m9 pictures).
+# a mission change that patches the haze's COLOR00 MOVEs by a fixed stride wrote the last 44 haze lines (game lines 212-255) into the wrong
+# words (OCS: the next WAIT's mask; AGA: a BPLCON3 MOVE) and left those lines in the old mission's colours. World 3's 7 -> 8 -> 9
+# (tests/w3load.agk's path) is the patch: mission 7 is a whole list, 8 and 9 are patched. Then missions 8 and 9 again as whole lists
+# (from world 1), the reference.
+# Each time both game lists are saved (COP1LC and chip RAM, a picture apart: the copper shows the other list the next picture).
+# tools/check_wrap.py reads them the way the copper does (every WAIT's mask $FFFE, the line count past the $FFDF WAIT, each line's first
+# COLOR00 after its WAIT at x 0, AGA's BPLCON3 pair and low nibbles): it does not use the game's slots, stride or colour tables, and
+# compares each patched list line by line with the whole list of the same mission. The game carries no checker code (SPEC 14.40: a
+# 660 B in-game checker cost a500-ks31's w4people 3 points of frame load).
 wait-serial "AGK t0" 1000
 key 0x63
 key 0x28
@@ -16,14 +19,11 @@ wait-serial "AGK world 3 loaded" 400
 wait 90
 press fire 2
 wait 60
-key 0x63
-key 0x28
-wait 5
-key 0x11
-wait 5
-key 0x33
-wait-serial "AGK copcheck list=1" 60
-wait 40
+regs p7ar copper
+dump-mem p7a 0 0x200000
+wait 1
+regs p7br copper
+dump-mem p7b 0 0x200000
 key 0x63
 key 0x28
 wait 5
@@ -34,14 +34,11 @@ wait-serial "AGK start world=3 mission=8" 200
 wait 90
 press fire 2
 wait 60
-key 0x63
-key 0x28
-wait 5
-key 0x11
-wait 5
-key 0x33
-wait-serial "AGK copcheck list=1 mission=8" 60
-wait 40
+regs p8ar copper
+dump-mem p8a 0 0x200000
+wait 1
+regs p8br copper
+dump-mem p8b 0 0x200000
 key 0x63
 key 0x28
 wait 5
@@ -52,18 +49,57 @@ wait-serial "AGK start world=3 mission=9" 200
 wait 90
 press fire 2
 wait 60
+regs p9ar copper
+dump-mem p9a 0 0x200000
+wait 1
+regs p9br copper
+dump-mem p9b 0 0x200000
 key 0x63
 key 0x28
 wait 5
 key 0x11
 wait 5
-key 0x33
-wait-serial "AGK copcheck list=1 mission=9" 60
-wait 40
-expect-serial "AGK copcheck list=0 mission=7 lines=232 bad=0"
-expect-serial "AGK copcheck list=1 mission=7 lines=232 bad=0"
-expect-serial "AGK copcheck list=0 mission=8 lines=232 bad=0"
-expect-serial "AGK copcheck list=1 mission=8 lines=232 bad=0"
-expect-serial "AGK copcheck list=0 mission=9 lines=232 bad=0"
-expect-serial "AGK copcheck list=1 mission=9 lines=232 bad=0"
+key 0x01
+wait-serial "AGK world 1 loaded" 400
+wait 90
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x08
+wait-serial "AGK world 3 loaded" 400
+wait 90
+press fire 2
+wait 60
+regs w8ar copper
+dump-mem w8a 0 0x200000
+wait 1
+regs w8br copper
+dump-mem w8b 0 0x200000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x01
+wait-serial "AGK world 1 loaded" 400
+wait 90
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x09
+wait-serial "AGK world 3 loaded" 400
+wait 90
+press fire 2
+wait 60
+regs w9ar copper
+dump-mem w9a 0 0x200000
+wait 1
+regs w9br copper
+dump-mem w9b 0 0x200000
+expect-serial "AGK start world=3 mission=8"
+expect-serial "AGK start world=3 mission=9"
 expect-no-serial "ERR|missing"

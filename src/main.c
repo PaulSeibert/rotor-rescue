@@ -401,7 +401,6 @@ static void beamFreezeKey(void);
 static void beamDiagKey(void);   // Ctrl+L, C: where the beams' CPU time goes (1: no per-picture edge writes, 2: only the lower, single-beam lines, 3: no sweep or hit test)
 static void beamStart(void);
 static void w4Start(UBYTE ubMode);   // (Ctrl+L, W, H: world 4's mission 10, SPEC 14.7; Ctrl+L, W, B: the same with the beams, SPEC 14.11; Ctrl+L, W, D: as the game starts it, SPEC 14.13)
-static void copCheck(void);   // (Ctrl+L, W, C: worlds 3 and 4's two game lists read as the copper reads them, SPEC 14.40)
 static UBYTE s_ubBeamList;   // (defined with the beam state below; skillKeys reads it for Ctrl+L, V)
 
 __attribute__((noinline, optimize("Os"))) static void beamKeys(void) {   // (Ctrl+L, then A / F / C: the beam spike's debug keys; V is in skillKeys, shared with world 3's shadow: one keyUse per key per picture)
@@ -447,11 +446,6 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		if(keyUse(KEY_P)) {   // (the same with the home pad's BOB while somebody is aboard: off by default, SPEC 14.20)
 			s_ubWorldKeyWait = 0;
 			w4Start(4);
-			return;
-		}
-		if(keyUse(KEY_C)) {   // (tests/w3wrap.agk: the lists' sky and haze lines checked, SPEC 14.40)
-			s_ubWorldKeyWait = 0;
-			copCheck();
 			return;
 		}
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
@@ -1920,44 +1914,6 @@ __attribute__((noinline, optimize("Os"))) static void w3Mission(tCopCmd *pList, 
 	for(UBYTE i = 0; i < 7; ++i) {
 		copSetMoveVal(&pList[s_pPalSlot[ubBfr][0] + i].sMove, W34_PAL(g_pW3FarPal, g_pW4FarPal, ubMission)[i + 1]);
 		copSetMoveVal(&pList[s_pPalSlot[ubBfr][1] + i].sMove, W34_PAL(g_pW3StripPal, g_pW4StripPal, ubMission)[i + 1]);
-	}
-}
-
-// Ctrl+L, W, C (tests/w3wrap.agk, SPEC 14.40): worlds 3 and 4's two game lists read the way the copper reads them, NOT by the writer's slots or strides:
-// every WAIT's mask must be $FFFE, the $FFDF WAIT moves the line count past 255, and each sky and haze line's first COLOR00 after its WAIT at x 0 must be
-// the list's mission's colour (AGA: then BPLCON3 LOCT, the low nibbles, BPLCON3 back). "AGK copcheck list=B mission=M lines=232 bad=0" is a good list.
-__attribute__((noinline, optimize("Os"))) static void copCheck(void) {
-	if(s_ubWorld < W3_WORLD) return;
-	const tCopList *pCl = s_pView->pCopList;
-	for(UBYTE b = 0; b < 2; ++b) {
-		const tCopBfr *pB = !b ? s_pCopBfrA : pCl->pBackBfr == s_pCopBfrA ? pCl->pFrontBfr : pCl->pBackBfr;
-		const ULONG *pL = (const ULONG *)pB->pList;
-		const UWORD *pG = s_pBeamListOn[b] ? s_pBeamBgGrad : s_pW3Grad + s_pW3GradOffs[s_pListMission[b] & 3];
-		UWORD uwHi = 0, uwLines = 0, uwBad = 0;
-		WORD wLast = -1;
-		for(UWORD k = 0; k < s_pListCap[b]; ++k) {
-			const ULONG c = pL[k];
-			const UWORD w1 = (UWORD)(c >> 16);
-			if(c == 0xFFFFFFFEUL) break;
-			if(!(w1 & 1)) continue;   // (a MOVE)
-			if((UWORD)c != 0xFFFE) { ++uwBad; continue; }   // (a WAIT's mask: a colour written here is the PAL-wrap bug on OCS)
-			if(w1 == 0xFFDF) { uwHi = 256; continue; }
-			if(w1 & 0xFE) continue;   // (not at x 0)
-			const WORD y = (WORD)(uwHi + (w1 >> 8) - s_pView->ubPosY - PLAY_TOP);
-			if(y <= wLast || y < 0 || y >= W3_SKY_LINES + W3_HAZE_LINES || (UWORD)(pL[k + 1] >> 16) != REG_COLOR00) continue;
-			wLast = y;
-			++uwLines;
-			const UWORD i = (UWORD)(y < W3_SKY_LINES ? y : W3_SKY_LINES + y);   // (sky, sky low, haze, haze low: cwWorld3's pG layout)
-			const UWORD uwLo = pG[i + (y < W3_SKY_LINES ? W3_SKY_LINES : W3_HAZE_LINES)];
-			if(pL[k + 1] != (((ULONG)REG_COLOR00 << 16) | pG[i])) ++uwBad;
-			else if(s_isAga && (pL[k + 2] != (((ULONG)REG_BPLCON3 << 16) | BPLCON3_LOCT) || pL[k + 3] != (((ULONG)REG_COLOR00 << 16) | uwLo) ||
-				pL[k + 4] != (((ULONG)REG_BPLCON3 << 16) | BPLCON3_OCS))) ++uwBad;
-		}
-		agkState("copcheck list", b);
-		agkState("mission", (s_pListMission[b] >> 2) * MISSION_COUNT + (s_pListMission[b] & 3) + 1);
-		agkState("lines", uwLines);
-		agkState("bad", uwBad);
-		agkEnd();
 	}
 }
 
