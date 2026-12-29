@@ -77,5 +77,12 @@ wait 90
 press fire 2
 wait 60
 screenshot again3
+# SPEC 14.40: missions 8 and 9 are patched lists. After display line 255 (game lines 212-255) the haze's colour MOVEs were one entry off (the $FFDF
+# WAIT): on OCS the overscan border kept mission 7's haze, on AGA a BPLCON3 got a colour (black and red rows in the terrain). These terrain
+# pixels are the same on every profile (12-bit); tests/w3wrap.agk checks the lists themselves.
+expect-color m8 128 212 0xA86
+expect-color m8 128 214 0x765
+expect-color m9 128 219 0x445
+expect-color m9 128 220 0x445
 expect-no-serial "ERR|missing"
 expect-no-dropped-frames
