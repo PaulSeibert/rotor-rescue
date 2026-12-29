@@ -7898,6 +7898,29 @@ static void testW4FlashAtTheLock(void) {
 	for(uint16_t c = 0; c < 0x1000; c = (uint16_t)(c + 0x111)) CHECK(logicFlashColor(c) == logicBeamBlend12(c, 0xFFF, 140));
 }
 
+// SPEC 14.40: the lock flash's colours by table are the blend's, bit for bit, for every word a palette can hold (65,536: the 4,096 colours with any
+// top nibble), against the blend as it was (written out here, not logicBeamBlend12, so a change there cannot hide one here) and against a checksum
+// of the 41f0518 results (FNV-1a over the 65,536 words, made from that formula on the host)
+static uint16_t flashRef(uint16_t c) {
+	uint16_t o = 0;
+	for(int s = 0; s < 12; s += 4) {
+		int a = (c >> s) & 15;
+		o = (uint16_t)(o | ((a + (((15 - a) * 140 + 128) >> 8)) << s));
+	}
+	return o;
+}
+static void testW4FlashColorsBitIdentical(void) {
+	uint32_t h = 2166136261u;
+	int bad = 0;
+	for(uint32_t c = 0; c < 0x10000; ++c) {
+		const uint16_t v = logicFlashColor((uint16_t)c);
+		if(v != flashRef((uint16_t)c) || v != logicBeamBlend12((uint16_t)c, 0xFFF, 140)) ++bad;
+		h = (h ^ v) * 16777619u;
+	}
+	CHECK(bad == 0);
+	CHECK(h == 0xCB0F9DC5u);
+}
+
 // ---- World 4 mission 10's people (SPEC 14.15): four penthouses on 6-column roofs, a 48 px pad bed beside each, home on the map's pad
 static void w4Game(void) {
 	logicInit(&g);
@@ -8913,6 +8936,7 @@ int main(void) {
 	testW4BeamUnrKindMatchesTheSort();
 	testW4BeamUnrKindHoldsForEveryTableOfAList();
 	testW4FlashAtTheLock();
+	testW4FlashColorsBitIdentical();
 	testBeamEdgesAreOrderedAndWiden();
 	testBeamHitTest();
 	testBeamSlopeIsInTheFan();

@@ -1495,6 +1495,7 @@ static void lineQueue(const tLineOp *pOp, UWORD uwMode) {
 // World 4's lock (SPEC 14.19, STYLE-world4 section 6): the chopper's 11 colours (17-27) 55 % toward white for its first LIT_FLASH_FRAMES pictures. CPU writes, right after
 // the vertical blank's tick (the main loop's wait for the swap): the list's top and every sky and haze line leave BPLCON3 at the OCS bank with LOCT clear, so on the A1200
 // a 12-bit write here sets both nibbles, as on OCS. Only on the two pictures where the state changes; put back when the world changes too.
+// (SPEC 14.40: logicFlashColor is a nibble table; through logicBeamBlend12 the 11 colours took 52 A500 lines of the lock's first picture)
 static UBYTE s_ubChopFlash;
 __attribute__((noinline, optimize("Os"))) static void chopFlash(void) {
 	const UBYTE isOn = (UBYTE)(s_ubWorld == W4_WORLD && logicLitFlash(&s_sGame));

@@ -4633,7 +4633,12 @@ COLD uint16_t logicBeamCopEntries(uint8_t ubLinesA, uint8_t ubLinesB, uint8_t is
 	return uwN;
 }
 
-COLD uint16_t logicFlashColor(uint16_t uwColor) { return logicBeamBlend12(uwColor, 0xFFF, 140); }
+// (SPEC 14.40: logicBeamBlend12(c, 0xFFF, 140) a nibble at a time, from a table: n + ((15 - n) * 140 + 128 >> 8). The blend took about 52 A500 raster
+// lines for the 11 colours of the lock's first picture; bit for bit the same colours: testW4FlashColorsBitIdentical)
+static const uint8_t s_pFlashNib[16] = {8, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15};
+uint16_t logicFlashColor(uint16_t uwColor) {
+	return (uint16_t)((s_pFlashNib[(uwColor >> 8) & 15] << 8) | (s_pFlashNib[(uwColor >> 4) & 15] << 4) | s_pFlashNib[uwColor & 15]);
+}
 
 COLD uint8_t logicBeamFalloff(uint8_t ubDy, uint8_t ubLines) {
 	if(!ubLines) return 255;
