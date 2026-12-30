@@ -117,6 +117,9 @@ uint8_t logicWeatherKind(uint8_t ubMission) {
 }
 
 static void weatherUpdate(tGame *g) {
+#if W4_STORM
+	if(g->storm.on) return;   // (the storm drives the rain itself: logicStormUpdate, SPEC 14.41)
+#endif
 	g->wxFall = (uint16_t)(g->wxFall + s_pWxFallQ[g->mission]);
 	int16_t d = (int16_t)(g->wxDrift + s_pWxDriftQ[g->mission]);
 	if(d >= 4 * SCREEN_W) d = (int16_t)(d - 4 * SCREEN_W);
@@ -534,7 +537,9 @@ COLD void logicStartMission(tGame *g, uint8_t ubMission) {
 	destroyerPlace(g);
 	if(logicIsW3(g)) w3Place(g);
 	if(g->world == W4_WORLD) logicBeamLevel(g);   // (SPEC 14.7: the stripped level: terrain, sky and chopper)
+#if W4_STORM
 	g->storm = (tStorm){0};   // (the M12 storm: off until logicStormStart)
+#endif
 	g->gustTell = g->gustOn = g->gustFx = 0;   // (the wind: its first tell no sooner than GUST_FIRST frames into the mission)
 	if(!g->gustSeed) g->gustSeed = 0xB5E1;
 	g->gustTimer = (uint16_t)(GUST_FIRST + gustGap(g) - GUST_GAP_MIN);
@@ -1199,7 +1204,12 @@ static inline uint8_t chopperHurtable(const tChopper *c) {
 
 // A hit on the chopper. The first one only damages it (smoke, slower, everyone
 // kept) and gives INVULN_FRAMES of grace; a hit while damaged destroys it.
+#if W4_STORM
+#define chopperDestroy logicChopperDestroy   // (storm.c's hit: the one out-of-line copy is shared)
+__attribute__((noinline)) void logicChopperDestroy(tGame *g) {
+#else
 static void chopperDestroy(tGame *g) {
+#endif
 	tChopper *c = &g->chop;
 	if(!c->alive) return;
 	if(g->difficulty == DIFFICULTY_INVINCIBLE || g->ghost) {
@@ -2721,7 +2731,9 @@ void logicUpdate(tGame *g, const tInput *pIn) {
 			if(!g->stateTimer || (pIn->fire && g->stateTimer < OVER_FRAMES - 100)) gameEnded(g);
 			break;
 	}
-	if(g->storm.on) logicStormUpdate(g);   // (the M12 storm: every other game pays this one test)
+#if W4_STORM
+	if(g->storm.on) logicStormUpdate(g);   // (the M12 storm, SPEC 14.41: the engine is compiled in only with W4_STORM)
+#endif
 	hintUpdate(g);
 }
 
@@ -4255,77 +4267,6 @@ __attribute__((noinline)) static void w3BarracksUpdate(tGame *g) {
 		h->dir = (r & 0x100) ? 1 : -1;
 		h->timer = (uint8_t)(20 + (r >> 10));
 	}
-}
-
-// ---- The M12 storm engine (SPEC 14.41): mission-agnostic, off until logicStormStart. Everything here is COLD and runs only while storm.on.
-static const uint8_t s_pStormTell[DIFFICULTY_MAX + 1] = {50, 50, 44, 38, 32, 26};
-COLD uint8_t logicStormTell(uint8_t ubSkill) { return s_pStormTell[ubSkill <= DIFFICULTY_MAX ? ubSkill : DIFFICULTY_MAX]; }
-
-// Frames from a strike to the next tell: 9-15 s from strike to strike (the tell's own frames taken off), from the game's LFSR
-COLD static uint16_t stormGap(tGame *g) {
-	uint16_t r = logicRandom(g);
-	return (uint16_t)(STORM_GAP_MIN + (r & 255) + ((r >> 8) & 31) - logicStormTell(g->difficulty));
-}
-
-COLD void logicStormStart(tGame *g, int16_t wBaseX) {
-	g->storm = (tStorm){0};
-	g->storm.on = 1;
-	g->storm.base = wBaseX;
-	g->storm.timer = stormGap(g);
-}
-
-// A tell that ends without its strike (a landing, a death, the clearing): the token back, a new gap
-COLD static void stormDropTell(tGame *g) {
-	tStorm *s = &g->storm;
-	if(!s->tell) return;
-	s->tell = 0;
-	if(g->atkLast == ATK_STORM) g->atkWait = 0;
-	s->timer = stormGap(g);
-}
-
-// The strike: the flash begins, the token goes back and, if the chopper is under the column (its x within STORM_HIT_HALF of the aim), one hit
-COLD static void stormStrike(tGame *g) {
-	tStorm *s = &g->storm;
-	const tChopper *c = &g->chop;
-	if(g->atkLast == ATK_STORM) g->atkWait = 0;
-	s->flash = 1;
-	s->timer = stormGap(g);
-	g->events5 |= EV5_STORMSTRIKE;
-	if(chopperHurtable(c) && absw((int16_t)(c->x - s->aim)) < STORM_HIT_HALF) {
-		g->events5 |= EV5_STORMHIT;
-		chopperDestroy(g);
-	}
-}
-
-// One attack at a time (the token, the guns' pair gap and their tells), none on a landed, winching or dead chopper or within 2 s of lift-off
-COLD static uint8_t stormMayTell(const tGame *g) {
-	const tChopper *c = &g->chop;
-	if(c->landed || g->winch || !c->alive || g->airGrace || g->atkWait || g->aaWait) return 0;
-	for(uint8_t i = 0; i < W3_NEST_MAX; ++i) if(g->nestTell[i]) return 0;
-	int16_t sx = (int16_t)(c->x - g->cam);
-	return sx >= STORM_AIM_MIN && sx <= SCREEN_W - STORM_AIM_MIN;
-}
-
-COLD void logicStormUpdate(tGame *g) {
-	tStorm *s = &g->storm;
-	const tChopper *c = &g->chop;
-	if(g->state != GS_PLAY || c->landed || g->winch || !c->alive) stormDropTell(g);
-	if(g->state != GS_PLAY) return;
-	if(s->tell) {
-		// the aim is a place (the glyph's roof) that the screen edge drags along when the camera scrolls it out: the bolt is always on the screen
-		int16_t wLo = (int16_t)(g->cam + STORM_AIM_MIN), wHi = (int16_t)(g->cam + SCREEN_W - STORM_AIM_MIN);
-		s->aim = s->aim < wLo ? wLo : s->aim > wHi ? wHi : s->aim;
-		if(!--s->tell) stormStrike(g);
-		return;
-	}
-	if(s->timer) { --s->timer; return; }
-	if(!stormMayTell(g)) return;
-	s->aim = c->x;
-	s->tell = logicStormTell(g->difficulty);
-	g->atkWait = (uint8_t)(s->tell + 1);
-	g->atkLast = ATK_STORM;
-	if(g->aaWait < s->tell) g->aaWait = s->tell;   // (no gun starts a tell inside it)
-	g->events5 |= EV5_STORMTELL;
 }
 
 __attribute__((noinline)) static void w3WorldUpdate(tGame *g) {

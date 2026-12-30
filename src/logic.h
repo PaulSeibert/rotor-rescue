@@ -308,6 +308,16 @@ typedef struct { int16_t lo, hi; } tZone;
 #define GUST_GAP_MIN 600         // frames from one gust's end to the next one's tell: 12-20 s
 #define GUST_GAP_MAX 1000
 #define GUST_BARRACKS_CLEAR 100  // skill 2-3: no gust within this many px of a barracks
+// W4_STORM (SPEC 14.41): the M12 storm's engine is compiled in only with it (CMake option W4_STORM, OFF: the shipped build is byte for byte the build
+// without the engine; the host tests always have it). a500-ks31's loads move by 2-4 points in one picture with the engine's hook linked in
+// (code before main.o moves, see src/storm.c), and w4people and w2frtr have no headroom, so M12's own job turns it on and pays for it there.
+#ifndef W4_STORM
+#ifdef __mc68000__
+#define W4_STORM 0
+#else
+#define W4_STORM 1
+#endif
+#endif
 // The M12 storm's engine (SPEC 14.41): OFF at every mission start; logicStormStart turns it on (the debug key Ctrl+L, X today, M12 later)
 #define STORM_GAP_MIN 450        // frames from one strike to the next: 9 s up (450 + 255 + 31 = 736 at most: 14.7 s)
 #define STORM_AIM_MIN 24         // a tell starts only while the chopper's screen x is in STORM_AIM_MIN .. SCREEN_W - STORM_AIM_MIN
@@ -565,8 +575,10 @@ typedef struct {
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
 	tLit lit;                        // the lit gauntlet: world 4 mission 10 only (logicLitDwell, logicLitStart, logicLitUpdate); zero elsewhere
+#if W4_STORM
 	tStorm storm;                    // the M12 storm (SPEC 14.41): zero (off) at every mission start
 	uint8_t stormReduced;            // the reduced-flash setting (Ctrl+L, U): kept across missions
+#endif
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
 
@@ -1389,10 +1401,22 @@ uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between th
 #define LIT_FLASH_FRAMES 40    // the lock's first pictures: the chopper's colours 55 % toward white (STYLE-world4 section 6, SPEC 14.19)
 static inline uint8_t logicLitFlash(const tGame *g) { return (uint8_t)(g->lit.age && g->lit.age <= LIT_FLASH_FRAMES); }
 uint16_t logicFlashColor(uint16_t uwColor);   // a chopper colour in the flash: 55 % toward white (12 bits)
-// ---- the M12 storm engine (SPEC 14.41)
+// ---- the M12 storm engine (SPEC 14.41): src/storm.c, linked last (CMakeLists.txt)
+// (logic.c's one helper it shares: the hit)
+void logicChopperDestroy(tGame *g);
 uint8_t logicStormTell(uint8_t ubSkill);     // the lightning tell's frames by skill: 50 / 44 / 38 / 32 / 26
 void logicStormStart(tGame *g, int16_t wBaseX);   // the storm on: gusts push away from wBaseX; the first tell a gap from now
 void logicStormUpdate(tGame *g);             // once a picture while storm.on (logicUpdate calls it)
+void logicStormClear(tGame *g);              // the clearing begins (gusts and lightning stop at once): 21 steps over 8 s to Last Light
+uint8_t logicStormClearStep(const tGame *g); // 0 (the storm) .. STORM_CLEAR_STEPS - 1 (Last Light)
+uint16_t logicStormStepF(uint8_t ubStep);    // the step as a blend factor of 256: 0 .. 256
+uint8_t logicStormMix(uint8_t ubA, uint8_t ubB, uint16_t uwF);   // a + (b - a) * f / 256, rounded (an 8-bit channel; AGA)
+uint16_t logicStormBlend12(uint16_t uwA, uint16_t uwB, uint16_t uwF);   // the same on a 12-bit colour word, per nibble (OCS)
+uint8_t logicStormRainItems(const tGame *g); // the rain's items a channel: 13, thinning to 0 over the clearing
+uint8_t logicStormScud(const tGame *g);      // 1: the storm scud; 0: the lens wisps (from the clearing's 50 %)
+uint8_t logicStormFlashF(const tGame *g);    // the flash picture now showing: its lift toward white, of 256 (0: none)
+uint8_t logicStormBolt(const tGame *g);      // its bolt shape: 1 lead-in, 2 forked peak, 3 thin; 0: none
+int8_t logicStormSlant(const tGame *g);      // the rain's lean: 0 no storm, -2 calm (left, World 1's rain), 3 x the gust's direction in a gust's tell and push
 #define LIT_VOLLEY_GAP 12      // pictures between a volley's shots
 #define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
 uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)

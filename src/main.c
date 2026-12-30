@@ -520,6 +520,27 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 		}
 		return;
 	}
+#if W4_STORM
+	if(keyUse(KEY_I)) {
+		// the M12 storm's engine (SPEC 14.41; nothing is drawn yet): on, then clearing, then off
+		s_ubSkillKeyWait = 0;
+		tStorm *pS = &s_sGame.storm;
+		if(!pS->on) logicStormStart(&s_sGame, logicHangarX(&s_sGame));
+		else if(!pS->clear) logicStormClear(&s_sGame);
+		else *pS = (tStorm){0};
+		agkState("storm", !pS->on ? 0 : pS->clear ? 2 : 1);
+		agkEnd();
+		return;
+	}
+	if(keyUse(KEY_U)) {
+		// the reduced-flash option (SPEC 14.41): the real in-game choice is a later decision
+		s_ubSkillKeyWait = 0;
+		s_sGame.stormReduced = !s_sGame.stormReduced;
+		agkState("storm reduced", s_sGame.stormReduced);
+		agkEnd();
+		return;
+	}
+#endif
 	if(keyUse(KEY_Q)) {
 		chipSqueeze(CHIP_SQUEEZE_KB);
 		s_ubSkillKeyWait = 0;
@@ -5508,6 +5529,15 @@ __attribute__((noinline)) static void reportState(UBYTE ubStateBefore) {
 	if(g->events & EV_CRASH) agkPrint("AGK chopper lost\n");
 	if(g->events & EV_SHRUG) agkPrint("AGK hit ignored (invincible)\n");
 	if(g->events & EV_TANKTELL) agkPrint("AGK tank tell\n");
+#if W4_STORM
+	if(g->events5 & ~EV5_BUMP) {   // (the M12 storm's engine, SPEC 14.41)
+		if(g->events5 & EV5_STORMTELL) agkPrint("AGK storm tell\n");
+		if(g->events5 & EV5_STORMSTRIKE) agkPrint("AGK storm strike\n");
+		if(g->events5 & EV5_STORMHIT) agkPrint("AGK storm hit\n");
+		if(g->events5 & EV5_STORMCLEARING) agkPrint("AGK storm clearing\n");
+		if(g->events5 & EV5_STORMCLEAR) agkPrint("AGK storm over\n");
+	}
+#endif
 	if(g->events3) {   // (one test a picture in world 1)
 		if(g->events3 & EV3_SINKSTAGE) { agkState("sink stage", g->sinkStage); agkEnd(); }
 		if(g->events3 & EV3_SUNK) { agkState("sunk lost", g->deckLost); agkEnd(); }

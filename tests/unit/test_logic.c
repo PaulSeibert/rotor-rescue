@@ -9143,7 +9143,429 @@ static void testW4StormDodgeByFlyingAway(void) {
 	}
 }
 
+// ---- the storm's gust (ruling 3): World 2's push and numbers, away from the base, the rain's slant as the tell
+typedef struct { int tell, start, end, nTells; int16_t x0, x1; } tGustLog;
+
+// Hover at x in the plain World 4 on a skill, ghost on, the base at wBase; the storm's lightning out of the way (its own tests)
+static void gustStorm(uint8_t ubSkill, int16_t x, int16_t wBase) {
+	stormWorld(ubSkill, x);
+	g.ghost = 1;
+	g.storm.base = wBase;
+	g.storm.timer = 60000;
+}
+
+// The first gust: frame of its tell, of its push, of its end, the chopper's x before and after the push
+static void gustFirst(tGustLog *pL, int nFrames) {
+	pL->tell = pL->start = pL->end = -1;
+	pL->nTells = 0;
+	pL->x0 = pL->x1 = g.chop.x;
+	for(int f = 0; f < nFrames; ++f) {
+		stormHold();
+		int16_t wBefore = g.chop.x;
+		step(NONE, 1);
+		CHECK(!(g.storm.gTell && g.storm.gOn));             // one at a time
+		if(g.events3 & EV3_GUSTTELL) { if(pL->tell < 0) pL->tell = f; ++pL->nTells; }
+		if(g.storm.gTell) CHECK(g.chop.x == wBefore);       // the tell does not move it
+		if(g.events3 & EV3_GUST) { if(pL->start < 0) { pL->start = f; pL->x0 = g.chop.x; } }
+		if(pL->start >= 0 && pL->end < 0 && !g.storm.gOn && !g.storm.gTell) { pL->end = f; pL->x1 = g.chop.x; }
+		if(pL->end >= 0) break;
+	}
+}
+
+static void testW4StormGustAwayFromTheBase(void) {
+	tGustLog L;
+	// the base to the left: pushed right (toward the sites); the base to the right: pushed left
+	for(int k = 0; k < 2; ++k) {
+		gustStorm(4, 2500, k ? 4000 : 100);
+		gustFirst(&L, 3000);
+		CHECK(L.tell >= GUST_FIRST - 3 && L.tell <= GUST_FIRST + (GUST_GAP_MAX - GUST_GAP_MIN) + 3);   // not before 18 s
+		CHECK(L.start - L.tell == GUST_TELL_FRAMES);                                                  // the tell: 50 frames
+		CHECK(L.end - L.start == GUST_FRAMES);                                                        // the push: 150 frames
+		int iMove = L.x1 - L.x0;
+		CHECK(k ? (iMove <= -36 && iMove >= -38) : (iMove >= 36 && iMove <= 38));                    // 0.25 px a frame: 37.5 px
+		CHECK(g.chop.y == 120);                                                                       // sideways only
+	}
+	// the direction is fixed at the tell: the base overtaken during the push does not turn it round
+	gustStorm(4, 2500, 100);
+	for(int f = 0; f < 3000 && !g.storm.gTell; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.gTell && g.storm.gDir == 1);
+	g.storm.base = 4000;
+	for(int f = 0; f < 80; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.gOn && g.storm.gDir == 1);
+}
+
+// Gaps of 12-20 s between one gust's end and the next one's tell, as in World 2 (a skill 5 run over several gusts)
+static void testW4StormGustGapsAndSkills(void) {
+	gustStorm(5, 2500, 100);
+	int iEnd = -1, iTells = 0;
+	uint8_t ubWasOn = 0;
+	for(int f = 0; f < 9000; ++f) {
+		stormHold();
+		step(NONE, 1);
+		if(g.events3 & EV3_GUSTTELL) { ++iTells; if(iEnd >= 0) CHECK(f - iEnd >= GUST_GAP_MIN - 2 && f - iEnd <= GUST_GAP_MAX + 2); }
+		if(ubWasOn && !g.storm.gOn) iEnd = f;
+		ubWasOn = g.storm.gOn;
+	}
+	CHECK(iTells >= 4);
+	// skill 1: never (the easiest skill gets no wind, as in World 2)
+	gustStorm(1, 2500, 100);
+	for(int f = 0; f < 4000; ++f) { stormHold(); step(NONE, 1); CHECK(!g.storm.gTell && !g.storm.gOn && !(g.events3 & EV3_GUSTTELL)); }
+	// skill 2-3: not within 100 px of a barracks, whatever the wait; skill 4-5 there too
+	for(uint8_t d = 2; d <= 5; ++d) {
+		gustStorm(d, 2500, 100);
+		for(uint8_t b = 0; b < BARRACKS_COUNT; ++b) g.pBarracks[b].x = 2520;
+		int iT = 0;
+		for(int f = 0; f < 3000; ++f) { stormHold(); step(NONE, 1); iT += (g.events3 & EV3_GUSTTELL) != 0; }
+		if(d <= 3) CHECK(iT == 0); else CHECK(iT >= 1);
+	}
+}
+
+// Never a tell on a landed or winching chopper or within 2 s of lift-off; a landing ends a tell or a push
+static void testW4StormGustNeverLandedOrJustAfterTakeoff(void) {
+	gustStorm(5, 2500, 100);
+	g.storm.gTimer = 0;
+	g.chop.landed = 1;
+	for(int f = 0; f < 3000; ++f) { step(NONE, 1); CHECK(!g.storm.gTell && !g.storm.gOn); g.chop.landed = 1; }
+	gustStorm(5, 2500, 100);
+	g.storm.gTimer = 0;
+	g.airGrace = JET_TAKEOFF_GRACE;
+	int iAt = -1;
+	for(int f = 0; f < 400 && iAt < 0; ++f) {
+		stormHold(); step(NONE, 1);
+		if(g.events3 & EV3_GUSTTELL) { iAt = f; CHECK(g.airGrace == 0); }
+	}
+	CHECK(iAt >= JET_TAKEOFF_GRACE - 3 && iAt <= JET_TAKEOFF_GRACE + 3);
+	for(int phase = 0; phase < 2; ++phase) {
+		gustStorm(5, 2500, 100);
+		g.storm.gTimer = 0;
+		for(int f = 0; f < 400 && (phase ? !g.storm.gOn : !g.storm.gTell); ++f) { stormHold(); step(NONE, 1); }
+		CHECK(phase ? g.storm.gOn : g.storm.gTell);
+		g.chop.landed = 1;
+		int16_t wL = g.chop.x;
+		step(NONE, 3);
+		CHECK(!g.storm.gTell && !g.storm.gOn && g.chop.x == wL);
+	}
+	// the clearing and the end of the storm stop it too (tested with the clearing); a chopper at the world's edge is not pushed out
+	gustStorm(5, logicWorldW(&g) - 30, 100);
+	g.storm.gTimer = 0;
+	for(int f = 0; f < 400; ++f) { stormHold(); step(NONE, 1); CHECK(g.chop.x <= logicWorldW(&g) - 24); }
+}
+
+// The rain's slant is the gust's tell: calm it leans left (-2, World 1's rain), in the tell and the push it swings to 3 x the direction;
+// the rain's slide and wind (wxFall, wxDrift) are driven by it; off, the storm leaves them to the mission as before
+static void testW4StormRainSlantIsTheGustTell(void) {
+	gustStorm(5, 2500, 100);
+	CHECK(logicStormSlant(&g) == -2);
+	g.storm.gTimer = 0;
+	for(int f = 0; f < 400 && !g.storm.gTell; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.gTell);
+	CHECK(logicStormSlant(&g) == 3);                     // away from a base on the left: toward +x
+	uint16_t uwFall = g.wxFall;
+	int16_t wDrift = g.wxDrift;
+	stormHold();
+	step(NONE, 1);
+	CHECK((uint16_t)(g.wxFall - uwFall) == 16);          // the night rain's fall: 4 px a frame
+	CHECK((int16_t)(g.wxDrift - wDrift) == 6 || (int16_t)(g.wxDrift - wDrift) == 6 - 4 * SCREEN_W);   // 2 x slant, 1/4 px (wrapped)
+	for(int f = 0; f < GUST_TELL_FRAMES + 5; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.gOn && logicStormSlant(&g) == 3);
+	for(int f = 0; f < GUST_FRAMES + 2; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(!g.storm.gOn && logicStormSlant(&g) == -2);
+	wDrift = g.wxDrift;
+	stormHold();
+	step(NONE, 1);
+	CHECK((int16_t)(g.wxDrift - wDrift) == -4 || (int16_t)(g.wxDrift - wDrift) == 4 * SCREEN_W - 4);   // calm: World 1's night rain
+	// the base to the right: the slant swings the other way
+	gustStorm(5, 2500, 4000);
+	g.storm.gTimer = 0;
+	for(int f = 0; f < 400 && !g.storm.gTell; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(logicStormSlant(&g) == -3);
+	// the storm off: no slant, and the weather is the mission's (world 4, mission 0: 1 and 2)
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	step(NONE, INTRO_FRAMES + 1);
+	CHECK(logicStormSlant(&g) == 0);
+	uwFall = g.wxFall;
+	wDrift = g.wxDrift;
+	step(NONE, 1);
+	CHECK((uint16_t)(g.wxFall - uwFall) == 1 && (int16_t)(g.wxDrift - wDrift) == 2);
+}
+
+// ---- the clearing (draft "Where it triggers", mock-up "The clearing"): 21 steps over 8 s, rain 13/10/6/3/0, scud until 50 %, no pen on a haze word
+static void testW4StormClearingTiming(void) {
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	CHECK(g.storm.on && !g.storm.clear && logicStormClearStep(&g) == 0 && logicStormRainItems(&g) == 13 && logicStormScud(&g));
+	logicStormClear(&g);
+	CHECK(g.storm.clear == 1 && logicStormClearStep(&g) == 0);
+	int iStepAt[STORM_CLEAR_STEPS] = {0}, iLast = 0, iClearEv = -1, iStartEv = -1;
+	for(int f = 0; f < 500; ++f) {
+		stormHold();
+		step(NONE, 1);
+		if(g.events5 & EV5_STORMCLEARING) iStartEv = f;
+		if(g.events5 & EV5_STORMCLEAR) iClearEv = f;
+		uint8_t ubStep = logicStormClearStep(&g);
+		CHECK(ubStep >= iLast && ubStep <= iLast + 1);          // one step at a time, never back
+		if(ubStep != iLast) { iStepAt[ubStep] = f + 1; iLast = ubStep; }
+	}
+	CHECK(iStartEv == 0);                                        // (the first picture of the clearing)
+	CHECK(iLast == STORM_CLEAR_STEPS - 1);
+	for(int k = 1; k < STORM_CLEAR_STEPS; ++k) CHECK(iStepAt[k] == k * 20);   // 20 frames a step (literal): step 20 after 400 frames = 8 s
+	CHECK(iClearEv == 399);
+	CHECK(g.storm.clear == STORM_CLEAR_STEPS && g.storm.on);     // it stays over until the next mission
+	// clearing a storm that is off or already clearing does nothing
+	logicInit(&g);
+	logicStormClear(&g);
+	CHECK(!g.storm.on && !g.storm.clear);
+	stormWorld(3, 2500);
+	logicStormClear(&g);
+	step(NONE, 100);
+	uint8_t ubClear = g.storm.clear;
+	logicStormClear(&g);
+	CHECK(g.storm.clear == ubClear);
+	logicStartAt(&g, W4_WORLD, 0);                               // a mission start: no storm, nothing left of the clearing
+	CHECK(!g.storm.on && !g.storm.clear && logicStormClearStep(&g) == 0 && logicStormRainItems(&g) == 0 && !logicStormScud(&g));
+}
+
+// Gusts and lightning stop at once (a tell and a push in progress are dropped, the token goes back), and none starts again; the strike
+// pending in the tell never comes
+static void testW4StormClearingStopsGustsAndLightning(void) {
+	for(int k = 0; k < 2; ++k) {
+		stormWorld(5, 2500);
+		g.ghost = 1;
+		g.storm.timer = k ? 60000 : 0;
+		g.storm.gTimer = k ? 0 : 60000;
+		for(int f = 0; f < 600 && !(k ? g.storm.gTell : g.storm.tell); ++f) { stormHold(); step(NONE, 1); }
+		CHECK(k ? g.storm.gTell : g.storm.tell);
+		if(!k) CHECK(g.atkLast == ATK_STORM && g.atkWait > 0);
+		logicStormClear(&g);
+		CHECK(!g.storm.tell && !g.storm.gTell && !g.storm.gOn);
+		CHECK(g.atkWait == 0 || g.atkLast != ATK_STORM);
+		int16_t wX = g.chop.x;
+		for(int f = 0; f < 3000; ++f) {
+			stormHold();
+			step(NONE, 1);
+			CHECK(!(g.events5 & (EV5_STORMTELL | EV5_STORMSTRIKE)) && !(g.events3 & (EV3_GUSTTELL | EV3_GUST)) && !g.storm.tell && !g.storm.gTell && !g.storm.gOn);
+		}
+		CHECK(g.chop.x == wX);                                   // (nothing pushed it)
+		CHECK(logicStormSlant(&g) == -2);                        // the rain is calm while it thins
+	}
+	// a push in progress
+	stormWorld(5, 2500);
+	g.ghost = 1;
+	g.storm.timer = 60000;
+	g.storm.gTimer = 0;
+	for(int f = 0; f < 600 && !g.storm.gOn; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.gOn);
+	logicStormClear(&g);
+	CHECK(!g.storm.gOn && !g.storm.gTell);
+}
+
+// The step table, the blend between the storm's words and Last Light's, the rain thinning and the scud
+static void testW4StormClearingTables(void) {
+	CHECK(logicStormStepF(0) == 0 && logicStormStepF(STORM_CLEAR_STEPS - 1) == 256);
+	for(uint8_t k = 1; k < STORM_CLEAR_STEPS; ++k) CHECK(logicStormStepF(k) > logicStormStepF((uint8_t)(k - 1)));
+	CHECK(logicStormStepF(10) == 128);                           // half way at 50 %
+	CHECK(logicStormStepF(5) == 64 && logicStormStepF(15) == 192);
+	CHECK(logicStormStepF(99) == 256);                           // (past the end: Last Light)
+	// the blend: per nibble, exact at both ends, between them in between
+	CHECK(logicStormBlend12(0x123, 0xFED, 0) == 0x123 && logicStormBlend12(0x123, 0xFED, 256) == 0xFED);
+	CHECK(logicStormBlend12(0x000, 0xFFF, 128) == 0x888);
+	CHECK(logicStormBlend12(0xF00, 0x00F, 128) == 0x808);        // red down, blue up, green still 0
+	CHECK(logicStormMix(0, 255, 128) == 128 && logicStormMix(40, 40, 77) == 40 && logicStormMix(255, 0, 256) == 0 && logicStormMix(255, 0, 0) == 255);
+	for(int a = 0; a < 16; ++a)
+		for(int b = 0; b < 16; ++b)
+			for(int f = 0; f <= 256; f += 16) {
+				int iMin = a < b ? a : b, iMax = a < b ? b : a;
+				int v = logicStormBlend12((uint16_t)a, (uint16_t)b, (uint16_t)f);
+				CHECK(v >= iMin && v <= iMax);
+			}
+	// the rain: 13 / 10 / 6 / 3 / 0 items a channel at 0 / 25 / 50 / 75 / 100 %, never more later, none left at the end
+	static const uint8_t pWant[5] = {13, 10, 6, 3, 0};
+	stormWorld(3, 2500);
+	logicStormClear(&g);
+	uint8_t ubPrev = 13;
+	for(int f = 0; f <= 20 * STORM_CLEAR_STEP_FRAMES; ++f) {
+		uint8_t ubStep = logicStormClearStep(&g);
+		uint8_t ubItems = logicStormRainItems(&g);
+		CHECK(ubItems <= ubPrev && ubItems <= 13);
+		ubPrev = ubItems;
+		if(ubStep % 5 == 0 && f % STORM_CLEAR_STEP_FRAMES == 0 && f / STORM_CLEAR_STEP_FRAMES == ubStep) CHECK(ubItems == pWant[ubStep / 5]);
+		CHECK(logicStormScud(&g) == (ubStep < 10));              // the scud hands over to the lens wisps at 50 %
+		stormHold();
+		step(NONE, 1);
+		if(g.storm.clear == STORM_CLEAR_STEPS) break;
+	}
+	CHECK(logicStormRainItems(&g) == 0 && !logicStormScud(&g));
+	// every step's items: the nearest of the five stages (0 / 25 / 50 / 75 / 100 % = steps 0 / 5 / 10 / 15 / 20)
+	for(int k = 0; k < STORM_CLEAR_STEPS; ++k) {
+		stormWorld(3, 2500);
+		logicStormClear(&g);
+		for(int f = 0; f < k * 20; ++f) { stormHold(); step(NONE, 1); }
+		CHECK(logicStormClearStep(&g) == k);
+		CHECK(logicStormRainItems(&g) == pWant[(k + 2) / 5]);
+	}
+}
+
+// No pen may equal a haze word at any step of the clearing. The tables here are stand-ins made from the mock-up's stops (the art job's
+// are not made): lines 24-255 of COLOR00, the sky down to line 129 and the haze below, line-dithered as OCS does it, the storm S3 and Last Light;
+// the far pens are seen against the sky lines 91-129, the strip pens against the haze 130-255. The converter nudges a pen's blue by one
+// level where the blend lands on a word (stormNudge is its reference); without it the stand-ins do collide
+static const uint16_t s_pStormStopsStorm[4] = {0x213, 0x435, 0x768, 0x324};   // top, mid, H, V
+static const uint16_t s_pStormStopsLight[4] = {0x426, 0xB57, 0xFA7, 0x634};
+static const uint16_t s_pStormPenStrip[2][7] = {{0x001, 0x102, 0x213, 0x946, 0xE74, 0xFDA, 0xFFE}, {0x213, 0x324, 0x535, 0x946, 0xE74, 0xFDA, 0xFFE}};
+static const uint16_t s_pStormPenFar[2][7] = {{0x102, 0x213, 0x324, 0x425, 0xE85, 0xFDA, 0xFFE}, {0x635, 0x746, 0x857, 0xA68, 0xE85, 0xFDA, 0xFFE}};
+
+// A table's word for display line ubLine (24-255): the stops at lines 24, 76, 129, 255 joined by lines, a 2-level dither on odd lines
+static uint16_t stormStandIn(const uint16_t *pStops, uint8_t ubLine) {
+	static const uint8_t pAt[4] = {24, 76, 129, 255};
+	uint8_t k = ubLine < pAt[1] ? 0 : ubLine < pAt[2] ? 1 : 2;
+	int iSpan = pAt[k + 1] - pAt[k], iOff = ubLine - pAt[k];
+	uint16_t uwW = 0;
+	for(int s = 0; s < 12; s += 4) {
+		int a = ((pStops[k] >> s) & 15) * 16, b = ((pStops[k + 1] >> s) & 15) * 16;
+		int v = a + (b - a) * iOff / iSpan + ((ubLine & 1) ? 8 : 0);
+		int n = v >> 4;
+		uwW |= (uint16_t)((n > 15 ? 15 : n) << s);
+	}
+	return uwW;
+}
+
+static uint16_t stormNudge(uint16_t uwPen, const uint16_t *pWords, int n) {
+	for(int tries = 0; tries < 15; ++tries) {
+		int isHit = 0;
+		for(int i = 0; i < n; ++i) isHit |= pWords[i] == uwPen;
+		if(!isHit) return uwPen;
+		uwPen = (uint16_t)((uwPen & 15) == 15 ? uwPen - 1 : uwPen + 1);   // the blue one level
+	}
+	return uwPen;
+}
+
+static void testW4StormClearingNoPenEqualsAHazeWord(void) {
+	int iCollide = 0, iNudged = 0;
+	for(uint8_t k = 0; k < STORM_CLEAR_STEPS; ++k) {
+		uint16_t f = logicStormStepF(k);
+		uint16_t pHaze[126], pSky[39];
+		for(int l = 130; l <= 255; ++l) pHaze[l - 130] = logicStormBlend12(stormStandIn(s_pStormStopsStorm, (uint8_t)l), stormStandIn(s_pStormStopsLight, (uint8_t)l), f);
+		for(int l = 91; l <= 129; ++l) pSky[l - 91] = logicStormBlend12(stormStandIn(s_pStormStopsStorm, (uint8_t)l), stormStandIn(s_pStormStopsLight, (uint8_t)l), f);
+		for(int p = 0; p < 7; ++p) {
+			uint16_t uwStrip = logicStormBlend12(s_pStormPenStrip[0][p], s_pStormPenStrip[1][p], f);
+			uint16_t uwFar = logicStormBlend12(s_pStormPenFar[0][p], s_pStormPenFar[1][p], f);
+			for(int i = 0; i < 126; ++i) iCollide += pHaze[i] == uwStrip;
+			for(int i = 0; i < 39; ++i) iCollide += pSky[i] == uwFar;
+			uint16_t uwS2 = stormNudge(uwStrip, pHaze, 126), uwF2 = stormNudge(uwFar, pSky, 39);
+			iNudged += uwS2 != uwStrip || uwF2 != uwFar;
+			for(int i = 0; i < 126; ++i) CHECK(pHaze[i] != uwS2);
+			for(int i = 0; i < 39; ++i) CHECK(pSky[i] != uwF2);
+			CHECK(absi((int)(uwS2 & 15) - (int)(uwStrip & 15)) <= 1 && (uwS2 >> 4) == (uwStrip >> 4));   // (a nudge is one blue level, nothing else)
+			CHECK(absi((int)(uwF2 & 15) - (int)(uwFar & 15)) <= 1 && (uwF2 >> 4) == (uwFar >> 4));
+		}
+		// the ends are the tables themselves
+		if(k == 0) CHECK(pHaze[0] == stormStandIn(s_pStormStopsStorm, 130));
+		if(k == STORM_CLEAR_STEPS - 1) CHECK(pHaze[125] == stormStandIn(s_pStormStopsLight, 255));
+	}
+	CHECK(iCollide > 0 && iNudged > 0);   // the check can fail: unnudged, the stand-ins put pens on haze words
+	printf("  clearing stand-ins: %d pen/haze collisions before the nudge, %d pens nudged, 0 after\n", iCollide, iNudged);
+}
+
+// With the storm off, none of it exists
+static void testW4StormClearingOffIsInert(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	step(NONE, INTRO_FRAMES + 1);
+	CHECK(logicStormClearStep(&g) == 0 && logicStormRainItems(&g) == 0 && !logicStormScud(&g) && logicStormFlashF(&g) == 0 && logicStormBolt(&g) == 0);
+}
+
+// ---- the flash sequence and the reduced-flash option (ruling 4): at most 2 pictures above 60 %, a lead-in so the bolt shows; reduced: no picture above
+// half level and a lead-in twice as long
+static void testW4StormFlashSequences(void) {
+	static const uint8_t pWant[2][8] = {{115, 230, 159, 108, 69, 41, 20, 8}, {64, 90, 128, 90, 61, 36, 18, 8}};   // 45 90 62 42 27 16 8 3 %; 25 35 50 35 24 14 7 3 %
+	static const uint8_t pBolt[2][8] = {{1, 2, 3, 0, 0, 0, 0, 0}, {1, 1, 2, 3, 0, 0, 0, 0}};
+	int iLead[2] = {0, 0}, iSum[2] = {0, 0};
+	for(int k = 0; k < 2; ++k) {
+		stormWorld(3, 2500);
+		g.ghost = 1;
+		g.stormReduced = (uint8_t)k;
+		g.storm.timer = 0;
+		CHECK(logicStormFlashF(&g) == 0 && logicStormBolt(&g) == 0);
+		for(int f = 0; f < 200 && !(g.events5 & EV5_STORMSTRIKE); ++f) { stormHold(); step(NONE, 1); }
+		CHECK(g.events5 & EV5_STORMSTRIKE);
+		CHECK((g.events5 & EV5_STORMHIT));                       // the hit is on the first picture, reduced or not
+		int pLev[12], pBo[12];
+		for(int i = 0; i < 12; ++i) {
+			pLev[i] = logicStormFlashF(&g);
+			pBo[i] = logicStormBolt(&g);
+			stormHold();
+			step(NONE, 1);
+		}
+		int iAbove = 0, iPeak = 0, iPeakAt = 0;
+		for(int i = 0; i < 8; ++i) {
+			CHECK(pLev[i] == pWant[k][i]);
+			CHECK(pBo[i] == pBolt[k][i]);
+			iAbove += pLev[i] * 100 > 60 * 256;
+			if(pLev[i] > iPeak) { iPeak = pLev[i]; iPeakAt = i; }
+			iSum[k] += pLev[i];
+		}
+		for(int i = 8; i < 12; ++i) CHECK(pLev[i] == 0 && pBo[i] == 0);   // over after 8 pictures
+		for(int i = iPeakAt + 1; i < 8; ++i) CHECK(pLev[i] <= pLev[i - 1]);   // it only decays after the peak
+		for(int i = 1; i <= iPeakAt; ++i) CHECK(pLev[i] >= pLev[i - 1]);      // and only rises before it
+		iLead[k] = iPeakAt;
+		if(k == 0) CHECK(iAbove <= 2 && iAbove == 2 && iPeak <= 235);     // WCAG 2.3.1: at most 2 pictures at the peak
+		else CHECK(iAbove == 0 && iPeak * 2 <= 256 + 1);                    // reduced: none above 60 %, at most about half level
+		for(int i = 0; i < iPeakAt; ++i) CHECK(pBo[i] == 1);              // the bolt is drawn on the lead-in (it vanishes in near white)
+	}
+	CHECK(iLead[0] == 1 && iLead[1] == 2 && iLead[1] == 2 * iLead[0]);   // the lead-in doubles
+	CHECK(iSum[1] < iSum[0]);
+}
+
+// The strike spacing, the tell and the hit do not depend on the setting; the setting is kept across missions, the storm is not
+static void testW4StormReducedSettingKeepsTheRules(void) {
+	tStormLog A, B;
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	stormRun(&A, 6000);
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.stormReduced = 1;
+	stormRun(&B, 6000);
+	CHECK(A.nS == B.nS && A.nS >= 7);
+	for(int i = 0; i < A.nS && i < B.nS; ++i) CHECK(A.strikes[i] == B.strikes[i] && A.tells[i] == B.tells[i]);
+	logicStartAt(&g, W4_WORLD, 0);
+	CHECK(g.stormReduced == 1 && !g.storm.on);
+	logicInit(&g);
+	CHECK(g.stormReduced == 0);                                    // (a new game: the full flash)
+}
+
+// A strike's flash finishes its 8 pictures when the clearing begins, and no other follows
+static void testW4StormFlashFinishesInTheClearing(void) {
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.storm.timer = 0;
+	for(int f = 0; f < 200 && !(g.events5 & EV5_STORMSTRIKE); ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.flash == 1);
+	logicStormClear(&g);
+	int iPics = 1;
+	for(int f = 0; f < 40; ++f) {
+		stormHold();
+		step(NONE, 1);
+		iPics += g.storm.flash != 0;
+		CHECK(!(g.events5 & EV5_STORMSTRIKE));
+	}
+	CHECK(iPics == STORM_FLASH_PICS && g.storm.flash == 0);
+}
+
 int main(void) {
+	testW4StormFlashSequences();
+	testW4StormReducedSettingKeepsTheRules();
+	testW4StormFlashFinishesInTheClearing();
+	testW4StormClearingTiming();
+	testW4StormClearingStopsGustsAndLightning();
+	testW4StormClearingTables();
+	testW4StormClearingNoPenEqualsAHazeWord();
+	testW4StormClearingOffIsInert();
+	testW4StormGustAwayFromTheBase();
+	testW4StormGustGapsAndSkills();
+	testW4StormGustNeverLandedOrJustAfterTakeoff();
+	testW4StormRainSlantIsTheGustTell();
 	testW4StormTellBySkill();
 	testW4StormStrikeSpacingAndDeterminism();
 	testW4StormOffByDefaultAndByMissionStart();

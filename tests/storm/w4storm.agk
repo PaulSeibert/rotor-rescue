@@ -1,0 +1,53 @@
+# NEEDS THE ENGINE COMPILED IN: agk build -D W4_STORM=ON, then agk run tests/storm/w4storm.agk -p PROFILE (the default build has no engine, so this is not in tests/*.agk;
+# afterwards agk build -D W4_STORM=OFF puts the shipped build back). The M12 storm's engine (SPEC 14.41), the debug path only: nothing is drawn yet, so this is a serial test, no screenshots and no goldens.
+# Ctrl+L, W, H starts World 4's plain level; Ctrl+L, G makes the chopper ghost (a hit only shows); Ctrl+L, I starts the storm (the next press: the clearing,
+# the next: off); Ctrl+L, U toggles the reduced flash. What it shows:
+#   storm=1          the storm is on; its first tell comes 9-15 s later (the chopper has lifted off: never within 2 s of take-off);
+#   tell, strike     the lightning's tell, and 26-50 frames later its strike; the chopper sits under the column, so one hit (shown, ghost);
+#   reduced          the setting toggles (the sequences themselves are the unit tests');
+#   clearing, over   the clearing begins at the second press and is over 400 frames (8 s) later; after it no gust or strike comes again.
+# The unit tests (testW4Storm*) hold the rules; this is the same engine inside the game, on all four profiles. No dropped frames.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 525
+wait 60
+press fire 2
+wait 100
+key 0x63
+key 0x28
+wait 5
+key 0x24
+wait 5
+press up 40
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x17
+wait-serial "storm=1" 60
+wait-serial "AGK storm tell" 1400
+wait-serial "AGK storm strike" 100
+wait-serial "AGK storm hit" 5
+expect-serial "AGK storm tell[\s\S]*AGK storm strike[\s\S]*AGK storm hit"
+key 0x63
+key 0x28
+wait 5
+key 0x16
+wait-serial "storm reduced=1" 60
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x17
+wait-serial "storm=2" 60
+wait-serial "AGK storm clearing" 30
+wait-serial "AGK storm over" 450
+wait 700
+expect-serial "AGK storm over(?![\s\S]*AGK storm (tell|strike))"
+expect-no-serial "chopper lost"
+expect-max-load 94
