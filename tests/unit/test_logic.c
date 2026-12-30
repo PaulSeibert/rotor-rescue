@@ -8878,7 +8878,280 @@ static void testHintTextsAreInTheFont(void) {
 	}
 }
 
+// ---- the M12 storm engine (SPEC 14.41): strike rules, gust, clearing, reduced flash. World 4's plain level: nothing in it hurts the chopper but the storm
+// Hover at screen x 160 (cam = x - 160), y 120, in the plain World 4 on a skill, the storm started with the base at the hangar
+static int16_t s_iSx = 160;   // where on the screen the chopper is held (the camera is pinned to it: stormHold)
+static void stormWorld(uint8_t ubSkill, int16_t x) {
+	s_iSx = 160;
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	logicSetDifficulty(&g, ubSkill);
+	step(NONE, INTRO_FRAMES + 1);
+	flyAt(x, 120);
+	logicStormStart(&g, logicHangarX(&g));
+}
+
+static void stormHold(void) {
+	g.chop.vx = g.chop.vy = 0;
+	g.chop.y = 120;
+	g.spawnTimer = 60000;
+	g.cam = (int16_t)(g.chop.x - s_iSx);   // (the camera's look-ahead moves the chopper on the screen: pin it so that the screen x is what the test says)
+	g.camLead = (int16_t)((160 - s_iSx) * 16 + 8);   // (+8: the look-ahead moves it by 2 either way, and the pixel must stay)
+	g.camLeadV = 0;
+	g.camStep = 0;
+}
+
+// Frames of every tell and strike over nFrames, the chopper held (ghost: the hits only show)
+typedef struct { int tells[40], strikes[40], nT, nS; } tStormLog;
+static void stormRun(tStormLog *pL, int nFrames) {
+	pL->nT = pL->nS = 0;
+	for(int f = 0; f < nFrames; ++f) {
+		stormHold();
+		step(NONE, 1);
+		if((g.events5 & EV5_STORMTELL) && pL->nT < 40) pL->tells[pL->nT++] = f;
+		if((g.events5 & EV5_STORMSTRIKE) && pL->nS < 40) pL->strikes[pL->nS++] = f;
+	}
+}
+
+static void testW4StormTellBySkill(void) {
+	static const uint8_t pWant[5] = {50, 44, 38, 32, 26};
+	for(uint8_t d = 1; d <= DIFFICULTY_MAX; ++d) CHECK(logicStormTell(d) == pWant[d - 1]);
+	CHECK(logicStormTell(0) == 50);      // (invincible: as the easiest)
+	for(uint8_t d = 0; d <= DIFFICULTY_MAX; ++d) CHECK(logicStormTell(d) >= 12);   // R4's floor
+	// the tell's length in play: the strike comes exactly that many frames after its tell began
+	for(uint8_t d = 1; d <= DIFFICULTY_MAX; ++d) {
+		stormWorld(d, 2500);
+		g.ghost = 1;
+		tStormLog L;
+		stormRun(&L, 2200);
+		CHECK(L.nT >= 2 && L.nS >= 2);
+		for(int i = 0; i < L.nS && i < L.nT; ++i) CHECK(L.strikes[i] - L.tells[i] == pWant[d - 1]);
+	}
+}
+
+// 9-15 s between strikes (the flash never twice in 9 s: WCAG 2.3.1's 3 a second with a margin), the first one that long after the start,
+// and the same game gives the same frames (the game's LFSR, nothing else)
+static void testW4StormStrikeSpacingAndDeterminism(void) {
+	tStormLog A, B;
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	stormRun(&A, 12000);
+	CHECK(A.nS >= 14);                                    // 12000 / 736 = 16 at least, 12000 / 450 = 26 at most
+	CHECK(A.strikes[0] >= STORM_GAP_MIN && A.strikes[0] <= STORM_GAP_MIN + 255 + 31 + 2);
+	for(int i = 1; i < A.nS; ++i) {
+		int iGap = A.strikes[i] - A.strikes[i - 1];
+		CHECK(iGap >= 450 && iGap <= 750);                // 9 to 15 s
+	}
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	stormRun(&B, 12000);
+	CHECK(A.nS == B.nS);
+	for(int i = 0; i < A.nS && i < B.nS; ++i) CHECK(A.strikes[i] == B.strikes[i] && A.tells[i] == B.tells[i]);
+	stormWorld(3, 2500);                                  // another seed: other frames (so it is the LFSR that picks them)
+	g.ghost = 1;
+	g.lfsr = (uint16_t)(g.lfsr ^ 0x1234);
+	stormRun(&B, 12000);
+	int iSame = A.nS == B.nS;
+	for(int i = 0; i < A.nS && i < B.nS; ++i) iSame &= A.strikes[i] == B.strikes[i];
+	CHECK(!iSame);
+}
+
+// The storm is off unless logicStormStart ran: nothing happens, nothing is touched, and a mission start puts it out again
+static void testW4StormOffByDefaultAndByMissionStart(void) {
+	logicInit(&g);
+	logicStartAt(&g, W4_WORLD, 0);
+	step(NONE, INTRO_FRAMES + 1);
+	flyAt(2500, 120);
+	g.ghost = 1;
+	uint16_t uwLfsr = g.lfsr;
+	for(int f = 0; f < 3000; ++f) { stormHold(); step(NONE, 1); CHECK(!g.events5); CHECK(!g.storm.on && !g.storm.tell); }
+	CHECK(!g.atkWait && !g.aaWait && g.atkLast == 0);
+	CHECK(g.storm.timer == 0 && g.storm.gTimer == 0);
+	(void)uwLfsr;
+	logicStormStart(&g, 100);
+	CHECK(g.storm.on);
+	logicStartAt(&g, W4_WORLD, 0);
+	CHECK(!g.storm.on && !g.storm.tell && !g.storm.timer);
+	logicStormStart(&g, 100);
+	logicStartMission(&g, 1);
+	CHECK(!g.storm.on);
+}
+
+// The one-attack token: the tell takes it (and holds the guns' pair gap) and the strike gives it back; another attack's token, a gun's tell
+// or its pair gap defers the tell, and the token is not taken from anyone
+static void testW4StormTakesAndRespectsTheAttackToken(void) {
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	int iTold = 0, iInTell = 0;
+	for(int f = 0; f < 1200 && !iTold; ++f) {
+		stormHold(); step(NONE, 1);
+		if(g.events5 & EV5_STORMTELL) iTold = 1;
+	}
+	CHECK(iTold && g.storm.tell == logicStormTell(3) );
+	CHECK(g.atkLast == ATK_STORM && g.atkWait > 0 && g.aaWait >= logicStormTell(3) - 1);
+	while(g.storm.tell) { stormHold(); step(NONE, 1); ++iInTell; CHECK(g.atkLast == ATK_STORM); }
+	CHECK(g.atkWait == 0);                                // the strike gave it back
+	CHECK(iInTell >= logicStormTell(3) - 2);
+	// somebody else holds the token / a gun is in its tell / its pair gap runs: no tell, however long it waits
+	for(int k = 0; k < 3; ++k) {
+		stormWorld(3, 2500);
+		g.ghost = 1;
+		g.storm.timer = 0;
+		for(int f = 0; f < 400; ++f) {
+			stormHold();
+			if(k == 0) { g.atkWait = 9; g.atkLast = ATK_NEST; }
+			if(k == 1) g.nestTell[0] = 9;
+			if(k == 2) g.aaWait = 9;
+			step(NONE, 1);
+			CHECK(!(g.events5 & EV5_STORMTELL) && !g.storm.tell);
+		}
+	}
+}
+
+// Never on a landed chopper, a winching or dead one, or within 2 s of lift-off; a landing or a death ends a tell without a strike
+static void testW4StormNeverLandedOrJustAfterTakeoff(void) {
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.storm.timer = 0;
+	g.chop.landed = 1;
+	for(int f = 0; f < 3000; ++f) { step(NONE, 1); CHECK(!g.events5); g.chop.landed = 1; }
+	// lift-off: the first tell no sooner than JET_TAKEOFF_GRACE (2 s) after
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.storm.timer = 0;
+	g.airGrace = JET_TAKEOFF_GRACE;
+	int iAt = -1;
+	for(int f = 0; f < 400 && iAt < 0; ++f) {
+		stormHold(); step(NONE, 1);
+		if(g.events5 & EV5_STORMTELL) { iAt = f; CHECK(g.airGrace == 0); }
+	}
+	CHECK(iAt >= JET_TAKEOFF_GRACE - 3 && iAt <= JET_TAKEOFF_GRACE + 3);
+	// a landing in the tell: no strike, the token back, a new gap
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.storm.timer = 0;
+	for(int f = 0; f < 200 && !g.storm.tell; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.storm.tell);
+	g.chop.landed = 1;
+	int iStrike = 0;
+	for(int f = 0; f < 100; ++f) { step(NONE, 1); iStrike |= (g.events5 & EV5_STORMSTRIKE) != 0; g.chop.landed = 1; }
+	CHECK(!iStrike && !g.storm.tell && g.atkWait == 0 && g.storm.timer + 100 >= STORM_GAP_MIN - 50 - 1 );
+	// winching (World 2's hover counts as landed): the same
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	g.storm.timer = 0;
+	g.winch = 5;
+	for(int f = 0; f < 600; ++f) { stormHold(); g.winch = 5; step(NONE, 1); CHECK(!(g.events5 & EV5_STORMTELL)); }
+}
+
+// The aim is the chopper's world x when the tell starts (a place: the glyph stands on the roof there) and it stays on the screen: a tell
+// starts only while that x is on it (24..296), and a camera that scrolls the aim out of the screen drags it along the edge, so the bolt
+// is always drawn (the spike's first bolt was drawn off the screen). A screen-fixed aim was tried and measured: it cannot be dodged by
+// flying on (the look-ahead keeps the chopper at the same screen x), see testW4StormDodgeByFlyingAway
+static void testW4StormAimStaysOnTheScreen(void) {
+	// chopper beside the screen's left edge: the tell waits (screen x 10 < 24), then starts when it is back in; the same at the right edge
+	for(int k = 0; k < 2; ++k) {
+		stormWorld(3, 2500);
+		g.ghost = 1;
+		g.storm.timer = 0;
+		s_iSx = k ? 310 : 10;
+		for(int f = 0; f < 300; ++f) { stormHold(); step(NONE, 1); CHECK(!g.storm.tell); }
+		s_iSx = k ? 296 : 24;                             // (the edge itself is in)
+		for(int f = 0; f < 5 && !g.storm.tell; ++f) { stormHold(); step(NONE, 1); }
+		CHECK(g.storm.tell && g.storm.aim == g.chop.x);
+	}
+	// the aim is the chopper's x at the start: it stays there while the camera moves, until the screen edge takes it along
+	for(int k = 0; k < 2; ++k) {
+		stormWorld(3, 2500);
+		g.ghost = 1;
+		g.storm.timer = 0;
+		for(int f = 0; f < 5 && !g.storm.tell; ++f) { stormHold(); step(NONE, 1); }
+		int16_t wAim = g.storm.aim;
+		CHECK(g.storm.tell && wAim == g.chop.x);
+		for(int f = 0; f < 10; ++f) { s_iSx = (int16_t)(s_iSx + 3); stormHold(); step(NONE, 1); CHECK(g.storm.aim == wAim); }   // (scrolled 30 px: still on it)
+		for(int f = 0; f < 10 && g.storm.tell > 1; ++f) {
+			s_iSx = (int16_t)(k ? -400 : 700);            // (the chopper far outside the screen: the aim is off it, unless it is dragged)
+			stormHold();
+			step(NONE, 1);
+			int16_t sx = (int16_t)(g.storm.aim - g.cam);
+			CHECK(sx >= STORM_AIM_MIN && sx <= SCREEN_W - STORM_AIM_MIN);
+		}
+	}
+}
+
+// Start a tell with the chopper at screen x 160; returns after its first frame
+static void stormTellStarted(uint8_t ubSkill, uint8_t ubGhost) {
+	stormWorld(ubSkill, 2500);
+	g.ghost = ubGhost;
+	g.storm.timer = 0;
+	for(int f = 0; f < 5 && !g.storm.tell; ++f) { stormHold(); step(NONE, 1); }
+}
+
+// One hit, like a shell: the chopper under the column at the strike is damaged (the second one destroys it); a chopper that has left it is
+// not touched; the screen decides, not the world (a camera that scrolled with the chopper keeps it under the column)
+static void testW4StormStrikeIsOneHit(void) {
+	// stays under the column: damaged, alive, one hit
+	stormWorld(3, 2500);
+	g.storm.timer = 0;
+	for(int f = 0; f < 200 && !(g.events5 & EV5_STORMSTRIKE); ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.events5 & EV5_STORMSTRIKE);
+	CHECK((g.events5 & EV5_STORMHIT) && g.chop.damaged && g.chop.alive && g.state == GS_PLAY);
+	// the second strike destroys it
+	g.chop.invuln = 0;
+	g.storm.timer = 0;
+	for(int f = 0; f < 200 && g.chop.alive; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(!g.chop.alive);
+	// dodged: 60 px away during the tell
+	stormTellStarted(3, 0);
+	CHECK(g.storm.tell);
+	g.chop.x = (int16_t)(g.chop.x + 60);
+	int iStrike = 0, iHit = 0;
+	for(int f = 0; f < 60; ++f) { stormHold(); step(NONE, 1); iStrike |= (g.events5 & EV5_STORMSTRIKE) != 0; iHit |= (g.events5 & EV5_STORMHIT) != 0; }
+	CHECK(iStrike && !iHit && !g.chop.damaged);
+	// the column's edge: 20 px from the aim is hit, 21 is not
+	for(int k = 0; k < 2; ++k) {
+		stormTellStarted(3, 0);
+		g.chop.x = (int16_t)(g.chop.x + 20 + k);   // (literal: the column is 8 + 13 = 21 px, whatever the define says)
+		for(int f = 0; f < 60; ++f) { stormHold(); step(NONE, 1); }
+		CHECK(g.chop.damaged == (k ? 0 : 1));
+	}
+	// the place decides, not the screen: the camera scrolls past a hovering chopper and it is still under the column
+	stormTellStarted(3, 0);
+	for(int f = 0; f < 60; ++f) { s_iSx = (int16_t)(160 + (f < 30 ? f : 30)); stormHold(); step(NONE, 1); }
+	CHECK(g.chop.damaged);
+	// invincible: the hit only shows
+	stormWorld(0, 2500);
+	g.storm.timer = 0;
+	for(int f = 0; f < 200 && !(g.events5 & EV5_STORMSTRIKE); ++f) { stormHold(); step(NONE, 1); }
+	CHECK((g.events5 & EV5_STORMHIT) && !g.chop.damaged && g.chop.alive);
+}
+
+// Flying away at full speed for the whole tell (the real camera, nothing pinned) clears the column on every skill: the aim is a screen
+// column, so the camera's look-ahead has to be enough; this is the check that screen-relative aim is dodgeable
+static void testW4StormDodgeByFlyingAway(void) {
+	for(uint8_t d = 1; d <= DIFFICULTY_MAX; ++d) {
+		stormTellStarted(d, 0);
+		CHECK(g.storm.tell);
+		int iStrike = 0;
+		for(int f = 0; f < 120 && !iStrike; ++f) {
+			g.chop.y = 120; g.chop.vy = 0; g.spawnTimer = 60000;
+			step((tInput){.dx = 1}, 1);
+			iStrike = (g.events5 & EV5_STORMSTRIKE) != 0;
+		}
+		CHECK(iStrike);
+		CHECK(!g.chop.damaged);
+	}
+}
+
 int main(void) {
+	testW4StormTellBySkill();
+	testW4StormStrikeSpacingAndDeterminism();
+	testW4StormOffByDefaultAndByMissionStart();
+	testW4StormTakesAndRespectsTheAttackToken();
+	testW4StormNeverLandedOrJustAfterTakeoff();
+	testW4StormAimStaysOnTheScreen();
+	testW4StormStrikeIsOneHit();
+	testW4StormDodgeByFlyingAway();
 	testW4RadarScale();
 	testW4RadarMarks();
 	testW4HintLandWhereAndWhen();

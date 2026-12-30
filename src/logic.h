@@ -308,6 +308,27 @@ typedef struct { int16_t lo, hi; } tZone;
 #define GUST_GAP_MIN 600         // frames from one gust's end to the next one's tell: 12-20 s
 #define GUST_GAP_MAX 1000
 #define GUST_BARRACKS_CLEAR 100  // skill 2-3: no gust within this many px of a barracks
+// The M12 storm's engine (SPEC 14.41): OFF at every mission start; logicStormStart turns it on (the debug key Ctrl+L, X today, M12 later)
+#define STORM_GAP_MIN 450        // frames from one strike to the next: 9 s up (450 + 255 + 31 = 736 at most: 14.7 s)
+#define STORM_AIM_MIN 24         // a tell starts only while the chopper's screen x is in STORM_AIM_MIN .. SCREEN_W - STORM_AIM_MIN
+#define STORM_HIT_HALF 21        // the bolt's half width 8 + the chopper's 13
+#define STORM_FLASH_PICS 8       // pictures a strike's flash lasts
+#define STORM_CLEAR_STEPS 21     // the clearing's steps: 0 = the storm, 20 = Last Light
+#define STORM_CLEAR_STEP_FRAMES 20   // 20 steps x 20 frames = 8 s
+typedef struct {
+	uint8_t on;          // 0: no storm (the default); 1: it runs
+	uint8_t tell;        // frames left of the lightning's tell (0: none)
+	uint8_t flash;       // 0: no flash; else the flash picture now showing, 1 .. STORM_FLASH_PICS
+	uint8_t clear;       // 0: not clearing; 1 .. STORM_CLEAR_STEPS: the step + 1 (STORM_CLEAR_STEPS: over)
+	uint8_t clearT;      // frames into the clearing's step
+	uint8_t gTell, gOn;  // the gust's tell and push frames left
+	uint8_t gFx;         // the push's sub-pixel accumulator
+	int8_t gDir;         // the gust's direction: -1 / +1, away from the base
+	uint16_t timer;      // frames to the next lightning tell
+	uint16_t gTimer;     // frames to the next gust's tell
+	int16_t aim;         // the lightning's aim: a world x (the chopper's at the tell's start), dragged along the screen edge if the camera scrolls it out
+	int16_t base;        // the base's world x: gusts push away from it
+} tStorm;
 // World 2's ship deck (mission 5; SPEC 11, "World 2, slice 2", slice C): a moored cargo ship replaces the third island's barracks. 16
 // people wait on it; the chopper hovers in a 24 x 20 px box above its flat deck and a rope brings one up every DECK_PERSON_FRAMES
 #define DECK_X 1730              // the hull's left edge, world px (124 x 30, art/world2/deck_ship.txt); its top is DECK_TOP
@@ -544,6 +565,8 @@ typedef struct {
 	uint8_t w4People;                // world 4 mission 10 with its people: the penthouses, their pad beds and roofs are in (every world 4 start; Ctrl+L, W, H, the plain level of jobs 2-3, takes them out: logicW4NoPeople, SPEC 14.15)
 	uint8_t beamTest;                // the stripped level (the beam test level, Ctrl+L, W, 0, logicBeamLevel; every world 4 mission, SPEC 14.7): the terrain without pads, lodges, hangar, nests and roofs; cleared by every mission start
 	tLit lit;                        // the lit gauntlet: world 4 mission 10 only (logicLitDwell, logicLitStart, logicLitUpdate); zero elsewhere
+	tStorm storm;                    // the M12 storm (SPEC 14.41): zero (off) at every mission start
+	uint8_t stormReduced;            // the reduced-flash setting (Ctrl+L, U): kept across missions
 	uint8_t w3Shadow;                // world 3's shadow on the terrain: OFF until Paul decides (SPEC 13.8: about 7 points of frame load); Ctrl+L, V toggles it
 } tGame;
 
@@ -592,6 +615,11 @@ typedef struct {
 #define EV2_BOATTELL 0x40     // a gunboat started its wind-up (a shell follows)
 #define EV2_BOATFIRE 0x80     // a gunboat fired
 #define EV5_BUMP     0x01     // the chopper's body met a wall (world 3): speed lost, no damage
+#define EV5_STORMTELL 0x02    // the storm's lightning began its tell
+#define EV5_STORMSTRIKE 0x04  // it struck (the first flash picture)
+#define EV5_STORMHIT 0x08     // and the chopper was under it
+#define EV5_STORMCLEARING 0x10   // the clearing began
+#define EV5_STORMCLEAR 0x20      // the clearing is over: Last Light
 
 // --------------------------------------------------------------- tuning ---
 #define VX_MAX 48            // 3 px/frame
@@ -751,6 +779,7 @@ uint8_t logicPatrolTell(const tGame *g);
 #define ATK_JET 0xFE         // atkLast when a jet started the attack (world 2: jets and boats take turns)
 #define ATK_TURRET 0xF0      // atkLast when a destroyer's turret did (+ its index), and ATK_BARRAGE for its barrage
 #define ATK_BARRAGE 0xF2
+#define ATK_STORM 0xEE      // atkLast when the storm's lightning started the attack (SPEC 14.41)
 #define BOAT_BOTTOM_Y 248    // the waterline: a boat's last row
 #define BOAT_MUZZLE_Y 224    // where a gunboat's shell leaves
 #define SPLASH_FRAMES 20     // the splash's life (5 frames of 4)
@@ -1360,6 +1389,10 @@ uint8_t logicW4BlinkGap(uint8_t isBeacon);                // pictures between th
 #define LIT_FLASH_FRAMES 40    // the lock's first pictures: the chopper's colours 55 % toward white (STYLE-world4 section 6, SPEC 14.19)
 static inline uint8_t logicLitFlash(const tGame *g) { return (uint8_t)(g->lit.age && g->lit.age <= LIT_FLASH_FRAMES); }
 uint16_t logicFlashColor(uint16_t uwColor);   // a chopper colour in the flash: 55 % toward white (12 bits)
+// ---- the M12 storm engine (SPEC 14.41)
+uint8_t logicStormTell(uint8_t ubSkill);     // the lightning tell's frames by skill: 50 / 44 / 38 / 32 / 26
+void logicStormStart(tGame *g, int16_t wBaseX);   // the storm on: gusts push away from wBaseX; the first tell a gap from now
+void logicStormUpdate(tGame *g);             // once a picture while storm.on (logicUpdate calls it)
 #define LIT_VOLLEY_GAP 12      // pictures between a volley's shots
 #define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
 uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)
