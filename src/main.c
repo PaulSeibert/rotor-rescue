@@ -81,6 +81,9 @@ static inline void cwFastPtrs(tAgkCopWriter *pW, UBYTE ubPlane, ULONG ulAddr) {
 #include "world4_art.h" // art/tools/make_world4_disk.py: world 4's palettes and mission blocks (SPEC 14)
 #include "sound.h"      // generated from sound/ by agk (agk help-sound)
 #include "logic.h"
+#if W4_STORM
+#include "stormhw.h"   // (the M12 storm's hardware half: src/stormhw.c, SPEC 14.42)
+#endif
 #include "splash.h"
 #include "hiscore.h"
 #include "sky_gfx.h"    // tools/mkclouds.py
@@ -448,6 +451,18 @@ __attribute__((noinline, optimize("Os"))) static void skillKeys(void) {
 			w4Start(4);
 			return;
 		}
+#if W4_STORM
+		if(keyUse(KEY_K)) {   // (the M12 storm, SPEC 14.42: a lightning tell as soon as the rules allow, and the per-picture probe)
+			s_ubWorldKeyWait = 0;
+			stormHwKey(&s_sGame, 0);
+			return;
+		}
+		if(keyUse(KEY_Y)) {   // (its hardware mode: the storm; no flash; no flash and no rain: the twins that measure their cost)
+			s_ubWorldKeyWait = 0;
+			stormHwKey(&s_sGame, 1);
+			return;
+		}
+#endif
 		static const UBYTE pMissionKeys[9] = {KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};   // (7-9: world 3, the pilot)
 		for(UBYTE m = 0; m < 9; ++m) {
 			if(keyUse(pMissionKeys[m])) {
@@ -2847,10 +2862,16 @@ __attribute__((noinline)) static void copperUpdate(UBYTE ubBfr) {
 		// another mission of this world: the same layout, new colours
 		s_pListMission[ubBfr] = (UBYTE)((s_ubWorld << 2) | s_sGame.mission);
 		copperMission(pList, ubBfr, s_sGame.mission);
+#if W4_STORM
+		g_pStormListNew[ubBfr] = 1;   // (the storm reads its slots and colours again: SPEC 14.42)
+#endif
 	}
 	else if(s_pListMission[ubBfr] != (UBYTE)((s_ubWorld << 2) | s_sGame.mission)) {
 		s_pListMission[ubBfr] = (UBYTE)((s_ubWorld << 2) | s_sGame.mission);
 		copperWriteList(pList, ubBfr, s_sGame.mission, 0);
+#if W4_STORM
+		g_pStormListNew[ubBfr] = 1;
+#endif
 		pListCam[0][ubBfr] = -1;
 		s_pStripLive[ubBfr] = 0xFF;   // (its strip pointers: written again)
 		// (a whole list is about 1.3 A500 frames of CPU: the second list after a world's
@@ -5162,7 +5183,49 @@ static void weatherDestroy(void) {
 }
 
 // Call first in the picture (the vertical blank): see above
+#if W4_STORM
+// The storm's main.c side (SPEC 14.42): where the list writer puts the colours (the storm checks each one in the list)
+static const tStormHwIo s_sStormIo = {
+	{s_pSkySlot[0], s_pSkySlot[1]}, s_uwHazeSlot, {s_pPalSlot[0], s_pPalSlot[1]}, s_pBeamListOn, &s_pVPort, &s_isAga, &s_ulFrameVbl,
+};
+// (with the storm: World 1's night rain on channels 4-5, colour 25, in World 4 while it runs; logicStormWeather)
+__attribute__((noinline)) static void weatherStorm(void) {
+	const tGame *g = &s_sGame;
+	tCopCmd *pList = s_pView->pCopList->pBackBfr->pList;
+	tWeatherFrame sW;
+	UBYTE ubKind;
+	if(stormHwRain() != STORMHW_RAIN_OFF && logicStormWeather(g, &sW)) ubKind = WX_RAIN;
+	else {
+		skyPointer(pList, WX_CH0, s_pBlankRow);       // two zero words: nothing
+		skyPointer(pList, WX_CH0 + 1, s_pBlankRow);
+		return;
+	}
+	UWORD *const *pLists = s_pWxList[ubKind];
+	if(!(ubKind == WX_RAIN && g->world && stormHwRain() == STORMHW_RAIN_STILL)) {   // (Ctrl+L, W, Y mode 3: the rain's DMA without its update)
+		// (gcc's loop, as World 1's: two 68000 versions were measured at 6.1 and 5.3 A500 lines against its 5.4, SPEC 14.42: bound by the chip bus)
+		const UBYTE c = (UBYTE)(g->frame & 1);
+		UWORD *p = pLists[c];
+		const UWORD *pH = s_pWxH[c];
+		const UWORD *pV = s_pWxV[c][sW.off][0];
+		const UWORD uwWrapH = (UWORD)(s_pView->ubPosX - 1 + SCREEN_W);
+		UWORD uwShift = (UWORD)sW.shift;
+		UBYTE ubP = (UBYTE)(-sW.wraps);
+		for(UBYTE k = WX_SLOTS; k--; ++ubP, pV += 2, p += WX_ITEM_WORDS) {
+			UWORD uwH = (UWORD)(pH[ubP & (WX_PARTICLES - 1)] + uwShift);
+			if(uwH >= uwWrapH) uwH = (UWORD)(uwH - SCREEN_W);
+			p[0] = (UWORD)(pV[0] | (uwH >> 1));
+			p[1] = (UWORD)(pV[1] | (uwH & 1));
+		}
+	}
+	skyPointer(pList, WX_CH0, pLists[0]);
+	skyPointer(pList, WX_CH0 + 1, pLists[1]);
+}
+#endif
+// Call first in the picture (the vertical blank): see above
 __attribute__((noinline)) static void weatherUpdate(void) {
+#if W4_STORM
+	if(s_sGame.storm.on) { weatherStorm(); return; }   // (the storm's rain: one byte test in every other picture, SPEC 14.42)
+#endif
 	const tGame *g = &s_sGame;
 	tCopCmd *pList = s_pView->pCopList->pBackBfr->pList;
 	tWeatherFrame sW;
@@ -5764,6 +5827,11 @@ void genericProcess(void) {
 	BLITQ_POLL();
 	if(s_ubBeamList) beamLogic(s_uwBeamLines);
 	copperUpdate(ubBfr);
+#if W4_STORM
+	if(s_sGame.storm.on || g_ubStormHwLive)   // (the flash's level into the back list: SPEC 14.42)
+		stormHwList(&s_sStormIo, &s_sGame, s_pView->pCopList->pBackBfr->pList, ubBfr,
+			(UBYTE)(s_ubWorld == W4_WORLD && s_sGame.world == W4_WORLD && !s_pListTitle[ubBfr] && s_pListMission[ubBfr] == (UBYTE)((W4_WORLD << 2) | s_sGame.mission)));
+#endif
 	BLITQ_POLL();
 	chopperUpdate(ubBfr);
 	skyUpdate(ubBfr);
@@ -5799,6 +5867,9 @@ void genericProcess(void) {
 		while(timerGet() == s_ulFrameVbl) continue;
 		while(getRayPos().bfPosY < 60) continue;
 	}
+#if W4_STORM
+	if(g_ubStormProbe) stormHwPicEnd(&s_sStormIo, &s_sGame);   // (Ctrl+L, W, K's probe: this picture's lines)
+#endif
 	copProcessBlocks();
 	s_ulSwapVbl = timerGet();
 	if(s_ubBeamList) beamPictureEnd();
@@ -5809,6 +5880,9 @@ void genericProcess(void) {
 	// tenth of the A500's frame, beside the explosions and the HUD's typing)
 	if(!s_isPaused) playSounds(ubStateBefore);
 	rotorUpdate();
+#if W4_STORM
+	if(!s_isPaused && (s_sGame.events5 & EV5_STORMSTRIKE)) stormHwAfterSwap();   // (the thunder, channel 3)
+#endif
 	reportState(ubStateBefore);
 	// The new list is on screen from the next vertical blank (COP1LC): wait for
 	// the first one after the swap. (Waiting for one after this picture's start
@@ -5817,6 +5891,9 @@ void genericProcess(void) {
 	// Such a picture now costs a whole frame, not a tear.)
 	while(timerGet() == s_ulSwapVbl) continue;
 	if(s_ubWorld == W4_WORLD || s_ubChopFlash) chopFlash();   // (in the vertical blank: SPEC 14.19)
+#if W4_STORM
+	if(g_ubStormHwLive || g_ubStormProbe) stormHwVbl(&s_sStormIo, &s_sGame);   // (the storm's chopper colours 18-27 for the list now on screen)
+#endif
 	if(s_sGame.scoresChanged) scoresSave();
 
 	if(s_sGame.frame == 2) {
@@ -5838,6 +5915,9 @@ void genericDestroy(void) {
 	agkDebugAsync(0);
 	agkBlitqFinish();
 	systemUse();
+#if W4_STORM
+	stormHwDestroy();
+#endif
 	splashDestroy();
 	rotorDestroy();
 	soundDestroy();
