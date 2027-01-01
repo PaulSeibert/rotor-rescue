@@ -1,0 +1,116 @@
+# The M12 storm (SPEC 14.42), mode 1: the flash off. One of the twins w4flash*.agk with the same ticks, written by
+# tools/gen_stormflash.py (edit that, not this). NEEDS THE STORM COMPILED IN: agk build -D W4_STORM=ON, then
+# agk run -f tests/storm/w4flash1.agk -p PROFILE (the default build has no storm; agk build -D W4_STORM=OFF after).
+# Ctrl+L, W, H: World 4's plain level; Ctrl+L, G ghost (the strikes only show); Ctrl+L, I the storm on; Ctrl+L, W, Y the mode; Ctrl+L,
+# W, K a tell as soon as the rules allow, and the per-picture probe; the strike, its 8 flash pictures and the put-back; Ctrl+L, U the
+# reduced flash and a second strike; then flying in the rain. tools/check_storm.py and tools/storm_pl.py read the results. No goldens.
+wait-serial "AGK t0" 1000
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x25
+wait-serial "AGK world 4 loaded" 525
+wait 60
+press fire 2
+wait 100
+key 0x63
+key 0x28
+wait 5
+key 0x24
+wait 5
+press up 40
+wait 20
+key 0x63
+key 0x28
+wait 5
+key 0x17
+wait-serial "storm=1" 60
+wait 40
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x15
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+wait 30
+regs b0r copper
+dump-mem b0m 0 0x200000
+screenshot b0
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x27
+wait-serial "AGK storm strike" 200
+regs s0r copper
+dump-mem s0m 0 0x200000
+wait 1
+regs s1r copper
+dump-mem s1m 0 0x200000
+screenshot s1
+wait 1
+regs s2r copper
+dump-mem s2m 0 0x200000
+wait 5
+regs s7r copper
+dump-mem s7m 0 0x200000
+wait 1
+regs s8r copper
+dump-mem s8m 0 0x200000
+wait 1
+regs s9r copper
+dump-mem s9m 0 0x200000
+wait 3
+regs s12r copper
+dump-mem s12m 0 0x200000
+screenshot s12
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x16
+wait-serial "storm reduced=1" 60
+wait 30
+key 0x63
+key 0x28
+wait 5
+key 0x11
+wait 5
+key 0x27
+wait-serial "AGK storm strike" 200
+wait 2
+regs r2r copper
+dump-mem r2m 0 0x200000
+screenshot r2
+wait 10
+regs r12r copper
+dump-mem r12m 0 0x200000
+press right 120
+wait 30
+press left 140
+wait 30
+press right 100
+wait 80
+expect-serial "AGK storm slots list=0 words=\d+ skip=1 bad=0"
+expect-serial "AGK storm slots list=1 words=\d+ skip=1 bad=0"
+expect-serial "AGK storm tables reduced=0[\s\S]*AGK storm tables reduced=1"
+expect-serial "AGK storm hw mode=1"
+expect-serial "AGK storm thunder ch=3[\s\S]*AGK storm strike[\s\S]*AGK storm thunder ch=3[\s\S]*AGK storm strike"
+expect-no-serial "ERR"
+expect-no-serial "chopper lost"
+expect-max-load 94
