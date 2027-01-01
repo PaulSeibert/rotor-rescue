@@ -1417,6 +1417,12 @@ uint8_t logicStormScud(const tGame *g);      // 1: the storm scud; 0: the lens w
 uint8_t logicStormFlashF(const tGame *g);    // the flash picture now showing: its lift toward white, of 256 (0: none)
 uint8_t logicStormBolt(const tGame *g);      // its bolt shape: 1 lead-in, 2 forked peak, 3 thin; 0: none
 int8_t logicStormSlant(const tGame *g);      // the rain's lean: 0 no storm, -2 calm (left, World 1's rain), 3 x the gust's direction in a gust's tell and push
+// ---- the storm's hardware half (SPEC 14.42; src/stormhw.c draws with these): the rain's frame, the flash's level tables, the chopper's cap
+#define STORM_CHOP_CAP 141      // the chopper's colours 18-27 lift at most this far toward white, of 256 (55 %: SPEC 14.21); colour 17, the outline, never
+uint8_t logicStormWeather(const tGame *g, tWeatherFrame *pW);   // the storm's rain (World 4, in play or lost): World 1's night rain on sprite channels 4-5; 0: none now
+uint8_t logicStormChopF(uint8_t ubF);        // the chopper's lift for a flash lift ubF: ubF, at most STORM_CHOP_CAP
+void logicStormLiftN12(const uint16_t *pSrc, uint16_t *pDst, uint16_t uwN, uint8_t ubF);       // uwN 12-bit colours ubF/256 toward white (logicStormBlend12 to 0xFFF)
+void logicStormLiftN24(const uint16_t *pSrc, uint16_t *pDst, uint16_t uwPairs, uint8_t ubF);   // uwPairs AGA colours (high nibbles, low nibbles): each 8-bit channel ubF/256 toward 255
 #define LIT_VOLLEY_GAP 12      // pictures between a volley's shots
 #define LIT_VOLLEY_DX 14       // px between a volley's puffs on x: shot k bursts at (k - 1) * this from the lit position
 uint8_t logicBeamDwell(uint8_t ubSkill);   // frames a beam must rest on the chopper before it locks: 60 / 50 / 40 / 34 / 28 (GODMODE: normal)

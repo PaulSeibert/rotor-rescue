@@ -9553,7 +9553,114 @@ static void testW4StormFlashFinishesInTheClearing(void) {
 	CHECK(iPics == STORM_FLASH_PICS && g.storm.flash == 0);
 }
 
+// ---- the storm's hardware half (SPEC 14.42): the portable pieces src/stormhw.c draws with
+// The rain: World 1's night rain frame (the same arithmetic as logicWeather) in World 4 while the storm runs, in play and in the lost picture only
+static void testW4StormWeatherFrame(void) {
+	tWeatherFrame W, R;
+	stormWorld(3, 2500);
+	g.ghost = 1;
+	for(int f = 0; f < 137; ++f) { stormHold(); step(NONE, 1); }
+	CHECK(g.state == GS_PLAY && g.storm.on);
+	for(int k = 0; k < 40; ++k) {
+		stormHold();
+		step(NONE, 1);
+		W.off = W.wraps = 0xEE; W.shift = -7;
+		CHECK(logicStormWeather(&g, &W) == 1);
+		tGame g0 = g;                       // the reference: logicWeather on the same fall, drift and camera in World 1
+		g0.world = 0;
+		CHECK(logicWeather(&g0, &R) == 1);
+		CHECK(W.off == R.off && W.wraps == R.wraps && W.shift == R.shift);
+		CHECK(W.off < WX_PITCH && W.shift >= 0 && W.shift < SCREEN_W);
+	}
+	{   // every camera and drift (both sides of the wrap, the camera past the world's first screens): the same frame as logicWeather's
+		int iBad = 0, iNeg = 0;
+		for(int16_t cam = -40; cam < 3600; cam = (int16_t)(cam + 37)) {
+			for(int16_t d = 0; d < 4 * SCREEN_W; d = (int16_t)(d + 53)) {
+				g.cam = cam; g.wxDrift = d; g.wxFall = (uint16_t)(cam * 7 + d);
+				tGame g0 = g;
+				g0.world = 0;
+				logicStormWeather(&g, &W);
+				logicWeather(&g0, &R);
+				iBad += W.off != R.off || W.wraps != R.wraps || W.shift != R.shift;
+				int16_t c = cam;
+				while(c >= SCREEN_W) c = (int16_t)(c - SCREEN_W);
+				while(c < 0) c = (int16_t)(c + SCREEN_W);
+				iNeg += (d >> 2) < c;
+			}
+		}
+		CHECK(iBad == 0 && iNeg > 100);
+	}
+	CHECK(logicWeather(&g, &W) == 0);                  // (World 4 itself has no weather: only the storm)
+	g.state = GS_LOST;
+	CHECK(logicStormWeather(&g, &W) == 1);
+	g.state = GS_TITLE;
+	CHECK(logicStormWeather(&g, &W) == 0);
+	g.state = GS_PLAY;
+	g.storm.on = 0;
+	CHECK(logicStormWeather(&g, &W) == 0);             // storm off: none
+	g.storm.on = 1;
+	g.world = 1;
+	CHECK(logicStormWeather(&g, &W) == 0);             // another world: none (the storm is World 4's)
+	g.world = W4_WORLD;
+	CHECK(logicStormWeather(&g, &W) == 1);
+}
+
+// The chopper's lift: the flash's, capped at 55 % toward white (SPEC 14.21; the outline, colour 17, is not in the table at all: stormhw.c)
+static void testW4StormChopperCap(void) {
+	CHECK(STORM_CHOP_CAP == 141);
+	for(int f = 0; f < 256; ++f) CHECK(logicStormChopF((uint8_t)f) == (f < 141 ? f : 141));
+	CHECK(logicStormChopF(230) * 100 <= 60 * 256 && logicStormChopF(230) * 100 >= 55 * 256);   // the peak: 55-60 %
+	CHECK(logicStormChopF(0) == 0);
+}
+
+// The flash's level tables: bit for bit the engine's blend (logicStormBlend12 / logicStormMix) for every colour and every lift the sequences use
+static void testW4StormLiftTables(void) {
+	static const uint8_t pF[] = {0, 8, 18, 20, 36, 41, 61, 64, 69, 90, 108, 115, 128, 141, 159, 230, 255};
+	static uint16_t pSrc[4096], pDst[4096];
+	for(int c = 0; c < 4096; ++c) pSrc[c] = (uint16_t)c;
+	for(unsigned k = 0; k < sizeof(pF); ++k) {
+		for(int c = 0; c < 4096; ++c) pDst[c] = 0xBAD;
+		logicStormLiftN12(pSrc, pDst, 4096, pF[k]);
+		int iBad = 0;
+		for(int c = 0; c < 4096; ++c) iBad += pDst[c] != logicStormBlend12((uint16_t)c, 0xFFF, pF[k]);
+		CHECK(iBad == 0);
+		CHECK(pDst[0xFFF] == 0xFFF);                   // white stays white
+	}
+	logicStormLiftN12(pSrc, pDst, 4096, 0);
+	for(int c = 0; c < 4096; ++c) CHECK(pDst[c] == c);  // no lift: the same colours
+	pDst[7] = 0x123;
+	logicStormLiftN12(pSrc, pDst, 7, 230);            // (exactly n words)
+	CHECK(pDst[7] == 0x123);
+	// AGA: pairs (high nibbles, low nibbles); every 8-bit channel through logicStormMix toward 255
+	static uint16_t pA[2 * 256], pB[2 * 256];
+	for(int v = 0; v < 256; ++v) {                     // channel v in R, 255 - v in G, v ^ 0x5A in B
+		int r = v, gg = 255 - v, b = v ^ 0x5A;
+		pA[2 * v] = (uint16_t)(((r >> 4) << 8) | ((gg >> 4) << 4) | (b >> 4));
+		pA[2 * v + 1] = (uint16_t)(((r & 15) << 8) | ((gg & 15) << 4) | (b & 15));
+	}
+	for(unsigned k = 0; k < sizeof(pF); ++k) {
+		logicStormLiftN24(pA, pB, 256, pF[k]);
+		int iBad = 0;
+		for(int v = 0; v < 256; ++v) {
+			int pC[3] = {v, 255 - v, v ^ 0x5A};
+			for(int s = 0; s < 3; ++s) {
+				int want = logicStormMix((uint8_t)pC[s], 255, pF[k]);
+				int sh = 8 - 4 * s;
+				int got = (((pB[2 * v] >> sh) & 15) << 4) | ((pB[2 * v + 1] >> sh) & 15);
+				iBad += got != want;
+			}
+			iBad += (pB[2 * v] | pB[2 * v + 1]) >> 12 != 0;
+		}
+		CHECK(iBad == 0);
+	}
+	logicStormLiftN24(pA, pB, 256, 0);
+	for(int i = 0; i < 512; ++i) CHECK(pB[i] == pA[i]);
+}
+
 int main(void) {
+	testW4StormWeatherFrame();
+	testW4StormChopperCap();
+	testW4StormLiftTables();
 	testW4StormFlashSequences();
 	testW4StormReducedSettingKeepsTheRules();
 	testW4StormFlashFinishesInTheClearing();

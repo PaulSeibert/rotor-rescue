@@ -245,4 +245,50 @@ COLD void logicStormUpdate(tGame *g) {
 	g->events5 |= EV5_STORMTELL;
 }
 
+// ---- the storm's hardware half (SPEC 14.42): portable pieces, tested on the host. src/stormhw.c (the Amiga side, linked after this) draws with them.
+// The rain: World 1's night rain (main.c's WX_RAIN lists on sprite channels 4-5, colour 25 only) in World 4 while the storm runs; logicWeather's
+// arithmetic on the storm's own fall and drift (stormWeather). logicWeather itself keeps World 4 dry: logic.c is not touched (SPEC 14.41's layout rule)
+COLD uint8_t logicStormWeather(const tGame *g, tWeatherFrame *pW) {
+	if(!g->storm.on || g->world != W4_WORLD || (g->state != GS_PLAY && g->state != GS_LOST)) return 0;
+	uint16_t uwPos = (uint16_t)(g->wxFall >> 2);
+	pW->off = (uint8_t)(uwPos & (WX_PITCH - 1));
+	pW->wraps = (uint8_t)(uwPos >> 4);
+	int16_t c = g->cam;
+	while(c >= SCREEN_W) c = (int16_t)(c - SCREEN_W);
+	while(c < 0) c = (int16_t)(c + SCREEN_W);
+	int16_t sh = (int16_t)((g->wxDrift >> 2) - c);
+	if(sh < 0) sh = (int16_t)(sh + SCREEN_W);
+	pW->shift = sh;
+	return 1;
+}
+
+COLD uint8_t logicStormChopF(uint8_t ubF) { return ubF < STORM_CHOP_CAP ? ubF : STORM_CHOP_CAP; }
+
+// A level table: every colour lifted through a 16-entry nibble table (logicStormMix toward 15): about 70 cycles a word on the 68000,
+// where logicStormBlend12 itself is about 600. The flash's 8 levels are made once, at the storm's first picture (stormhw.c)
+COLD void logicStormLiftN12(const uint16_t *pSrc, uint16_t *pDst, uint16_t uwN, uint8_t ubF) {
+	uint8_t pL[16];
+	for(uint8_t n = 0; n < 16; ++n) pL[n] = logicStormMix(n, 15, ubF);
+	for(uint16_t i = 0; i < uwN; ++i) {
+		uint16_t c = pSrc[i];
+		pDst[i] = (uint16_t)((pL[(c >> 8) & 15] << 8) | (pL[(c >> 4) & 15] << 4) | pL[c & 15]);
+	}
+}
+
+// AGA: a colour is two words, its high and its low nibbles (BPLCON3 LOCT); each 8-bit channel toward 255
+COLD void logicStormLiftN24(const uint16_t *pSrc, uint16_t *pDst, uint16_t uwPairs, uint8_t ubF) {
+	uint8_t pL[256];
+	for(uint16_t v = 0; v < 256; ++v) pL[v] = logicStormMix((uint8_t)v, 255, ubF);
+	for(uint16_t i = 0; i < uwPairs; ++i) {
+		uint16_t uwH = pSrc[2 * i], uwL = pSrc[2 * i + 1], uwOh = 0, uwOl = 0;
+		for(uint8_t sh = 0; sh < 12; sh = (uint8_t)(sh + 4)) {
+			uint8_t v = pL[(((uwH >> sh) & 15) << 4) | ((uwL >> sh) & 15)];
+			uwOh = (uint16_t)(uwOh | ((v >> 4) << sh));
+			uwOl = (uint16_t)(uwOl | ((v & 15) << sh));
+		}
+		pDst[2 * i] = uwOh;
+		pDst[2 * i + 1] = uwOl;
+	}
+}
+
 #endif   // W4_STORM
